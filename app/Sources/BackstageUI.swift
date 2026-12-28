@@ -1,4 +1,3 @@
-import QuickLook
 import SwiftUI
 
 /// 设置 → 外部连接 → 新家后台：粘贴或扫电脑给的邀请，配好以后看它能用哪几种方式干活
@@ -408,7 +407,7 @@ struct TaskDetail: View {
         .navigationTitle(task["title"] as? String ?? "").navigationBarTitleDisplayMode(.inline)
         .refreshable { await done() }
         .task { await Jobs.shared.follow(taskID) }
-        .quickLookPreview($preview)
+        .doc($preview)
         .alert("未能打开文件", isPresented: Binding { fileTrouble != nil } set: { if !$0 { fileTrouble = nil } }) { Button("好") {} } message: { Text(fileTrouble ?? "") }
     }
 

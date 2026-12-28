@@ -199,7 +199,7 @@ struct CardsPage: View {
                 Section {
                     ForEach(cards) { c in
                         Button { editing = c } label: { Row(card: c) }.buttonStyle(.plain)
-                            .swipeActions(allowsFullSwipe: false) { Button("删除", role: .destructive) { binning = c } }
+                            .swipeActions(allowsFullSwipe: false) { Button("删除") { binning = c }.tint(.red) }
                     }
                     .onMove { cards.move(fromOffsets: $0, toOffset: $1); Board.save(cards) }
                 } header: { Text("我的小组件").head() } footer: { Text("添加到首页：在首页长按，选择「编辑首页」→「添加」。\n添加到主屏幕：长按主屏幕空白处，选择「编辑」→「添加小组件」→「Yowo」，添加后长按小组件选择要显示的内容。").foot() }

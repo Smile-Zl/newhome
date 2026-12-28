@@ -74,7 +74,7 @@ struct LoreList: View {
                     }
                     .buttonStyle(.plain)
                     .swipeActions(allowsFullSwipe: false) {
-                        Button("删除", role: .destructive) { binning = l }
+                        Button("删除") { binning = l }.tint(.red)
                         Button(l.on ? "停用" : "启用") { if let i = home.lore.firstIndex(where: { $0.id == l.id }) { home.lore[i].on.toggle() } }
                     }
                 }

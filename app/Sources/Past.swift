@@ -346,7 +346,7 @@ struct Past: View {
         .listRowSeparatorTint(ink.opacity(0.12))
         .listRowSeparator(.hidden, edges: last ? .all : .top)
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            Button(role: .destructive) { dropping = e } label: { Past.glyph("trash", .systemRed, String(localized: "删除")) }.tint(ink.opacity(0.08))
+            Button { dropping = e } label: { Past.glyph("trash", .systemRed, String(localized: "删除")) }.tint(ink.opacity(0.08))
             Button { newName = e.title; renaming = e } label: { Past.glyph("pencil", UIColor(ink), String(localized: "重命名")) }.tint(ink.opacity(0.08))
             // 三样都在这一边，不用猜往哪边滑
             Button { withAnimation(Motion.pick(Motion.layout)) { home.pin(e.id, e.pinned != true) } } label: {

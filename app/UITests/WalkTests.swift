@@ -733,6 +733,32 @@ final class WalkTests: XCTestCase {
                 XCTAssert(unpin.waitForExistence(timeout: 4), "置顶的左滑没有「取消置顶」")
                 if unpin.exists { unpin.tap(); sleep(2) }
                 XCTAssert(dinner.frame.minY > tomato.frame.minY, "取消置顶以后还在最上面")
+                // 左滑删除：先问，没确认之前那一行还在（12-28 她碰到的：没点确认就不见了，再删一段就闪退）
+                for row in [dinner, tomato] {
+                    row.swipeLeft()
+                    let bin = app.buttons["删除"].firstMatch
+                    XCTAssert(bin.waitForExistence(timeout: 4), "左滑没有「删除」")
+                    bin.tap()
+                    let ask = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '删除「'")).firstMatch
+                    XCTAssert(ask.waitForExistence(timeout: 5), "没问就删")
+                    sleep(1)
+                    XCTAssert(row.exists, "还没确认，那一行就不见了")
+                    shot("列表-删除先问")
+                    if app.buttons["取消"].exists { app.buttons["取消"].tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap() }
+                    XCTAssert(ask.waitForNonExistence(timeout: 5))
+                    XCTAssert(row.exists, "点了取消，那一行不见了")
+                }
+                for row in [dinner] {      // 真删一段：只少这一段，不闪退
+                    row.swipeLeft()
+                    XCTAssert(app.buttons["删除"].firstMatch.waitForExistence(timeout: 4))
+                    app.buttons["删除"].firstMatch.tap()
+                    XCTAssert(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '删除「'")).firstMatch.waitForExistence(timeout: 5))
+                    sleep(1)
+                    let yes = app.buttons.matching(NSPredicate(format: "label == '删除'")).allElementsBoundByIndex.last { $0.isHittable }
+                    yes?.tap()
+                    XCTAssert(row.waitForNonExistence(timeout: 6), "确认了，没删掉")
+                }
+                XCTAssert(first.exists && third.exists && tomato.exists, "删了一段，别的也没了")
             } else { XCTFail("演示对话没列出来，拖不了") }
             app.buttons["folder.DeepSeek"].tap()
             sleep(1)
@@ -1632,6 +1658,59 @@ final class WalkTests: XCTestCase {
         sleep(1)
         shot("任务卡动完")
         live.terminate()
+    }
+
+    /// 文档：点开是排好版的，分享只有一个，编辑在里面；列表里能多选
+    @MainActor func testZDocs() {
+        continueAfterFailure = true
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-chatFirst", "-docDemo", "-appearance.mode", "light"]
+        start(app)
+        let card = app.buttons.matching(NSPredicate(format: "label CONTAINS '周报.md'")).firstMatch
+        XCTAssert(card.waitForExistence(timeout: 15), "聊天里没有文件卡片")
+        shot("文档1-聊天里")
+        card.tap()
+        XCTAssert(app.navigationBars["周报"].waitForExistence(timeout: 8), "点开没有出来")
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '看完 14 份资料'")).firstMatch.waitForExistence(timeout: 8), "内容没出来")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '## ' OR label CONTAINS '**'")).firstMatch.exists, "露着井号星号")
+        XCTAssertEqual(app.navigationBars["周报"].buttons.matching(NSPredicate(format: "label == '分享'")).count, 1, "分享不是只有一个")
+        sleep(1)
+        shot("文档2-点开")
+        app.navigationBars["周报"].buttons["编辑"].tap()
+        XCTAssert(app.navigationBars["周报.md"].buttons["保存"].waitForExistence(timeout: 8), "编辑没出来")
+        shot("文档3-编辑")
+        app.navigationBars["周报.md"].buttons["取消"].tap()
+        XCTAssert(app.navigationBars["周报"].buttons["分享"].waitForExistence(timeout: 8))
+        app.navigationBars["周报"].buttons["分享"].tap()
+        sleep(3)
+        shot("文档4-分享")
+        app.terminate()
+        // 列表：多选
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-docDemo", "-appearance.mode", "light"]
+        start(app)
+        if !app.buttons["作品"].firstMatch.waitForExistence(timeout: 8) {
+            for _ in 0..<3 where !app.buttons["作品"].firstMatch.exists { app.navigationBars.buttons.firstMatch.tap(); sleep(1) }
+        }
+        app.buttons["作品"].firstMatch.tap()
+        XCTAssert(app.buttons["library.文档"].waitForExistence(timeout: 8))
+        if !app.buttons["library.文档"].isHittable { app.swipeUp() }
+        app.buttons["library.文档"].tap()
+        XCTAssert(app.navigationBars["文档"].buttons["选择"].waitForExistence(timeout: 8), "没有「选择」")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS '预算.csv'")).firstMatch.tap()
+        XCTAssert(app.navigationBars["预算"].waitForExistence(timeout: 8))
+        sleep(3)
+        shot("文档5-表格")
+        app.navigationBars["预算"].buttons.firstMatch.tap()
+        XCTAssert(app.navigationBars["文档"].buttons["选择"].waitForExistence(timeout: 8))
+        app.navigationBars["文档"].buttons["选择"].tap()
+        sleep(1)
+        for n in ["周报.md", "预算.csv"] { app.cells.containing(NSPredicate(format: "label CONTAINS %@", n)).firstMatch.tap() }
+        XCTAssert(app.staticTexts["已选择 2 项"].waitForExistence(timeout: 5), "挑了两份，没记上")
+        shot("文档6-多选")
+        app.buttons["分享"].firstMatch.tap()
+        sleep(3)
+        shot("文档7-一起分享")
+        app.terminate()
     }
 
     /// 一段聊了一千多句：打开只有最近一截，翻到头接上更早的、画面停在原来那句，再能回到最新

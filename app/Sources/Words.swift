@@ -222,7 +222,7 @@ struct Sheets: View {
     }
 }
 
-private struct PieceView: View {
+struct PieceView: View {
     let piece: Piece
     @Environment(\.paint) private var paint
     @Environment(\.flowing) private var flowing

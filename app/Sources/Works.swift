@@ -1,5 +1,4 @@
 import SwiftUI
-import QuickLook
 import UniformTypeIdentifiers
 import CryptoKit
 import ImageIO
@@ -158,7 +157,9 @@ struct Works: View {
         case home = "应用", out = "文档", media = "媒体", project = "项目"
         var title: String { String(localized: String.LocalizationValue(rawValue)) }
     }
-    @State private var editing: URL?
+    @State private var selecting = false           // 文档：正在挑几份一起分享、删除
+    @State private var picked = Set<URL>()
+    @State private var tossingAll = false
     @State private var showing: String?
     @State private var hiding: String?      // 正看着的这张点了移除：关上以后再拿掉
     @State private var binning: Thing?      // 要删的应用：先问一声
@@ -169,8 +170,7 @@ struct Works: View {
         let _ = home.filesVersion
         page
             .sheet(item: $peek, onDismiss: { home.playWaiting() }) { ThingPreview(thing: $0).modifier(Follow()) }
-            .quickLookPreview($file, in: home.files())
-            .sheet(item: Binding { editing.map(Doc.init) } set: { editing = $0?.url }) { DocEditor(url: $0.url).modifier(Follow()) }
+            .doc($file, own: true)
             .fullScreenCover(item: Binding { showing.map(Pic.init) } set: { showing = $0?.name }, onDismiss: { if let n = hiding { hiding = nil; home.hideMedia(n) } }) { p in      // 要移除的等缩回去了再拿掉，不然没地方缩
                 PictureViewer(name: p.name) { hiding = p.name }.zoomTarget("pic." + p.name)
             }
@@ -178,17 +178,46 @@ struct Works: View {
 
     /// 列表本身和它的标题、工具栏、删除确认（拆开写：一串太长编译器算不过来）
     private var page: some View {
-        lists
+        chosen
             .askDelete($binning, title: { String(localized: "删除「\($0.name)」？") }, message: { _ in DeleteNote.app }) { home.bin($0) }
-            .askDelete($tossing, title: { String(localized: "删除「\($0.deletingPathExtension().lastPathComponent)」？") }, message: { _ in DeleteNote.file }) { u in
-                try? FileManager.default.removeItem(at: u); try? FileManager.default.removeItem(at: home.past(u)); Home.goneFiles.append(u.lastPathComponent); home.filesVersion += 1
-            }
+            .askDelete($tossing, title: { String(localized: "删除「\($0.deletingPathExtension().lastPathComponent)」？") }, message: { _ in DeleteNote.file }) { toss([$0]) }
             .navigationTitle(only?.title ?? String(localized: "作品")).navigationBarTitleDisplayMode(.inline)
             .toolbar(tabbed && only == nil && !home.editing("works") ? .hidden : .automatic, for: .navigationBar)      // 点着改这一页时顶栏要在：「完成」在上面
             .task(id: home.filesVersion) { if only == nil || only == .media { await home.findMedia() } }
             .navigationDestination(item: $opened) { Works(only: $0).toolbarVisibility(.hidden, for: .tabBar) }
             .onChange(of: home.pageAsk) { if home.pageWanted == "works" { opened = nil } }      // 要来装饰作品页：资料库子页先收回来
             .toolbar { if only == .home, !home.apps.isEmpty { ToolbarItem(placement: .topBarTrailing) { viewMenu } } }
+    }
+
+    private func toss(_ all: [URL]) {
+        for u in all { try? FileManager.default.removeItem(at: u); try? FileManager.default.removeItem(at: home.past(u)); Home.goneFiles.append(u.lastPathComponent) }
+        home.filesVersion += 1
+    }
+
+    /// 文档页能多选：右上角「选择」，挑好的一起分享、一起删
+    private var chosen: some View {
+        lists
+            .environment(\.editMode, .constant(selecting ? .active : .inactive))
+            .navigationBarBackButtonHidden(selecting)
+            .toolbar { if only == .out, !home.files().isEmpty { picking } }
+            .confirmationDialog("删除所选的 \(picked.count) 份文档？", isPresented: $tossingAll, titleVisibility: .visible) {
+                Button("删除", role: .destructive) { toss(Array(picked)); pick(false) }
+            } message: { Text(DeleteNote.file) }
+    }
+
+    private func pick(_ on: Bool) { withAnimation(Motion.pick(Motion.layout)) { (selecting, picked) = (on, []) } }
+
+    @ToolbarContentBuilder private var picking: some ToolbarContent {
+        let all = home.files()
+        if selecting {
+            ToolbarItem(placement: .topBarLeading) { Button(picked.count == all.count ? "取消全选" : "全选") { picked = picked.count == all.count ? [] : Set(all) } }
+            ToolbarItem(placement: .bottomBar) { Button("分享", systemImage: "square.and.arrow.up") { Share.present(all.filter(picked.contains)) }.disabled(picked.isEmpty) }
+            ToolbarSpacer(.flexible, placement: .bottomBar)
+            ToolbarItem(placement: .bottomBar) { Text(picked.isEmpty ? "选择文档" : "已选择 \(picked.count) 项").font(.ui(.subheadline)).foregroundStyle(.secondary).fixedSize() }.sharedBackgroundVisibility(.hidden)
+            ToolbarSpacer(.flexible, placement: .bottomBar)
+            ToolbarItem(placement: .bottomBar) { Button("删除", systemImage: "trash") { tossingAll = true }.disabled(picked.isEmpty) }
+        }
+        ToolbarItem(placement: .topBarTrailing) { Button(selecting ? "完成" : "选择") { pick(!selecting) } }
     }
 
     private var viewMenu: some View {
@@ -203,7 +232,7 @@ struct Works: View {
     }
 
     private var lists: some View {
-        List {
+        List(selection: only == .out ? $picked : nil) {
           Group {
             if let only {
                 switch only {
@@ -258,7 +287,7 @@ struct Works: View {
                                 .accessibilityLabel("「\(t.name)」的作品详情")
                         }
                         .contextMenu { appMenu(t) }
-                        .swipeActions { Button("删除", systemImage: "trash", role: .destructive) { binning = t } }
+                        .swipeActions { Button("删除", systemImage: "trash") { binning = t }.tint(.red) }
                     }
                 }
             } else {
@@ -416,11 +445,8 @@ struct Works: View {
             Section {
                 ForEach(all, id: \.self) { u in
                     Button { file = u } label: { FileRow(url: u) }.buttonStyle(.plain)
-                        .swipeActions {
-                            Button("删除", role: .destructive) { tossing = u }
-                            if u.pathExtension.lowercased() != "mp4" { Button("编辑") { editing = u }.tint(.orange) }
-                            ShareLink(item: u) { Label("分享", systemImage: "square.and.arrow.up") }.tint(.blue)
-                        }
+                        .allowsHitTesting(!selecting)      // 挑的时候点一下是选中，不是打开
+                        .swipeActions { Button("删除") { tossing = u }.tint(.red) }
                 }
             }
         }
@@ -529,7 +555,7 @@ struct ThingPreview: View {
             .navigationTitle(now.name).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } }
-                if !now.scene, let p = page { ToolbarItem(placement: .primaryAction) { ShareLink(item: p) { Image(systemName: "square.and.arrow.up") }.accessibilityLabel("分享") } }
+                if !now.scene, let p = page { ToolbarItem(placement: .primaryAction) { Button("分享", systemImage: "square.and.arrow.up") { Share.present(p) } } }
                 ToolbarItem(placement: .primaryAction) { Button("代码", systemImage: "chevron.left.forwardslash.chevron.right") { coding = true } }
                 // 每改一次都留着一版：改坏了退回去
                 let older = home.things.filter { $0.root == now.root && $0.id != now.id }.sorted { $0.date > $1.date }
@@ -600,7 +626,7 @@ struct FileRow: View {
     }
 }
 
-/// 聊天里 AI 刚写好的文件：点开预览，旁边能分享
+/// 聊天里 AI 刚写好的文件：点开看，在里面编辑、分享
 struct FileCard: View {
     @Environment(Home.self) private var home
     let name: String
@@ -608,13 +634,10 @@ struct FileCard: View {
 
     var body: some View {
         if let u = home.fileURL(name) {
-            HStack {
-                Button { open = u } label: { FileRow(url: u) }.buttonStyle(.plain)
-                ShareLink(item: u) { Image(systemName: "square.and.arrow.up") }.accessibilityLabel("分享")
-            }
-            .padding(12)
-            .card()
-            .quickLookPreview($open)
+            Button { open = u } label: { FileRow(url: u) }.buttonStyle(.plain)      // 分享、编辑都在点开的那一页
+                .padding(12)
+                .card()
+                .doc($open, own: true)
         }
     }
 }
@@ -671,10 +694,28 @@ enum Share {
         top.present(a, animated: true)
     }
 
+    /// 交给别的 App 的是抄出来的一份，放在临时文件夹、不上锁：直接给原件，微信要拿的时候读不到，报「发生异常，无法分享」（12-28 她碰到的）
+    private static func copies(_ urls: [URL]) -> [URL] {
+        let fm = FileManager.default, room = fm.temporaryDirectory.appending(path: "share")
+        for old in (try? fm.contentsOfDirectory(at: room, includingPropertiesForKeys: [.creationDateKey])) ?? [] {      // 一天前抄的不要了：刚抄的对方可能还在读
+            if let d = (try? old.resourceValues(forKeys: [.creationDateKey]))?.creationDate, d.timeIntervalSinceNow < -86_400 { try? fm.removeItem(at: old) }
+        }
+        return urls.map { u in
+            guard u.isFileURL else { return u }
+            let dir = room.appending(path: UUID().uuidString), to = dir.appending(path: u.lastPathComponent)
+            do {
+                try fm.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.none])
+                try fm.copyItem(at: u, to: to)
+                try? fm.setAttributes([.protectionKey: FileProtectionType.none], ofItemAtPath: to.path(percentEncoded: false))
+                return to
+            } catch { return u }
+        }
+    }
+
     static func present(_ url: URL) { present([url]) }
     static func present(_ urls: [URL]) {
         guard let top = top() else { return }
-        let vc = UIActivityViewController(activityItems: urls, applicationActivities: nil)
+        let vc = UIActivityViewController(activityItems: copies(urls), applicationActivities: nil)
         if let pop = vc.popoverPresentationController {
             pop.sourceView = top.view
             pop.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.midY, width: 0, height: 0)
@@ -893,7 +934,6 @@ struct IncomingTheme: View {
     }
 }
 
-private struct Doc: Identifiable { var id: URL { url }; let url: URL }
 private struct Pic: Identifiable { var id: String { name }; let name: String }
 
 extension Home {
@@ -966,7 +1006,7 @@ extension Home {
 }
 
 /// 改文档：直接编辑文字，保存
-private struct DocEditor: View {
+struct DocEditor: View {
     @Environment(Home.self) private var home
     @Environment(\.dismiss) private var dismiss
     let url: URL

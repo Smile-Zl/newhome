@@ -742,14 +742,14 @@ struct SitesPage: View {
             if !opened.isEmpty {
                 Section(header: Text("允许 AI 查看").head()) {
                     ForEach(Set(opened.map(SitesPage.site)).sorted(), id: \.self) { s in
-                        Text(s).swipeActions { Button("移除", role: .destructive) { WebDesk.opened = WebDesk.opened.filter { SitesPage.site($0) != s }; opened = WebDesk.opened } }
+                        Text(s).swipeActions { Button("移除") { WebDesk.opened = WebDesk.opened.filter { SitesPage.site($0) != s }; opened = WebDesk.opened }.tint(.red) }
                     }
                 }
             }
             if !sites.isEmpty {
                 Section(header: Text("网站数据").head()) {
                     ForEach(sites, id: \.self) { s in
-                        Text(s).swipeActions { Button("删除", role: .destructive) { Task { await drop([s]) } } }
+                        Text(s).swipeActions { Button("删除") { Task { await drop([s]) } }.tint(.red) }
                     }
                 }
                 Section { Button("清除所有网站数据", role: .destructive) { asking = true } }

@@ -143,7 +143,7 @@ struct AboutIt: View {
                         if m.head.facts.review != .accepted { Text("待确认").font(.ui(.caption)).foregroundStyle(.secondary) }
                     }
                 }
-                .swipeActions { Button("删除", role: .destructive) { erasing = m } }
+                .swipeActions { Button("删除") { erasing = m }.tint(.red) }
                 .swipeActions(edge: .leading) {
                     if m.head.facts.review != .accepted { Button("确认保留") { Task { missed = await home.touch(m) { $0.review = .accepted; $0.proactive = true } } }.tint(.green) }
                 }

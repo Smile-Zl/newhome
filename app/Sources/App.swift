@@ -114,6 +114,7 @@ import UserNotifications
                 if CommandLine.arguments.contains("-longDemo") { home.seatLong() }
                 if CommandLine.arguments.contains("-richDemo") { home.seatRich() }
                 if CommandLine.arguments.contains("-jobDemo") { home.seatJobs() }
+                if CommandLine.arguments.contains("-docDemo") { home.seatDocs() }
                 if CommandLine.arguments.contains("-jobLive") { home.playJobs() }
                 if CommandLine.arguments.contains("-bigDemo") { home.seatBig() }
             }
@@ -429,10 +430,10 @@ struct Grips: View {
             if !home.grants.filter({ $0.kind != "no" }).isEmpty || !home.aids.isEmpty {
                 Section {
                     ForEach(home.grants.filter { $0.kind != "no" }, id: \.self) { g in
-                        Text(String(localized: "\(g.name) · 授权给 \(home.aiName(g.ai))")).swipeActions { Button("撤销授权", role: .destructive) { home.revoke(g) } }
+                        Text(String(localized: "\(g.name) · 授权给 \(home.aiName(g.ai))")).swipeActions { Button("撤销授权") { home.revoke(g) }.tint(.red) }
                     }
                     ForEach(home.aids) { h in
-                        Text(String(localized: "\(h.what) · 授权给 \(h.who)")).swipeActions { Button("撤销授权", role: .destructive) { home.revoke(h) } }
+                        Text(String(localized: "\(h.what) · 授权给 \(h.who)")).swipeActions { Button("撤销授权") { home.revoke(h) }.tint(.red) }
                     }
                 } header: { Text("已授权的内容").head() } footer: { Text("向左轻扫可撤销授权。撤销后，AI 再次使用时会重新请求许可。").foot() }
                 .id(home.consentVersion)

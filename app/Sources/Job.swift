@@ -1,4 +1,3 @@
-import QuickLook
 import SwiftUI
 import UserNotifications
 
@@ -293,7 +292,7 @@ struct JobCard: View {
             .onChange(of: seen, initial: true) {
                 if job.moved(from: saved) { home.keepJob(act, in: bubble, job) } else if seen?.ask != nil { Jobs.remember(job, chat: home.id) }      // 又问了一件：对方在卡上看到了，后台不再为它发通知
             }
-            .quickLookPreview($open)
+            .doc($open)
             .confirmationDialog("停止此任务？", isPresented: $stopping, titleVisibility: .visible) {
                 Button("停止", role: .destructive) { send("cancel", ["task": saved.id]) }
             }

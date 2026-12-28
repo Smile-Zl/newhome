@@ -178,7 +178,7 @@ struct QueuedPage: View {
                     .frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }
                     .buttonStyle(.plain)
                     .accessibilityHint(q.place == nil ? String(localized: "更改时间") : "")
-                    .swipeActions { Button("取消", role: .destructive) { cancel(q) } }
+                    .swipeActions { Button("取消") { cancel(q) }.tint(.red) }
                 }
             }
             .themedRow()

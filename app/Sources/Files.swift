@@ -1,4 +1,3 @@
-import QuickLook
 import SwiftUI
 
 /// 消息上的一份文件：图标、名字、大小。点开用系统的预览看。底跟着「卡片」的材质走。
@@ -36,7 +35,7 @@ struct AttachmentCard: View {
             .accessibilityLabel(String(localized: "文件，\(name)"))
             if locked { Button("输入密码", systemImage: "lock.open") { (password, wrong, asking) = ("", false, true) }.font(.ui(.footnote)) }
         }
-        .quickLookPreview($showing)
+        .doc($showing)
         .task(id: name) { await load() }
         .alert(wrong ? "密码不正确" : "输入密码", isPresented: $asking) {
             SecureField("密码", text: $password)

@@ -556,3 +556,9 @@ Sources	语音通话：%@		Voice call: %@
 Sources	位置提醒：%@		Location reminder: %@
 Sources	路线：%@		Route: %@
 Sources	详情		Details
+Sources	删除所选的 %lld 份文档？		one:Delete %lld selected document?|other:Delete %lld selected documents?
+Sources	已选择 %lld 项		%lld Selected
+Sources	选择文档		Select Documents
+Sources	全选		Select All
+Sources	取消全选		Deselect All
+Sources	选择		Select

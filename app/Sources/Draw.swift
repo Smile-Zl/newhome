@@ -572,7 +572,7 @@ struct PictureViewer: View {
             HStack {
                 Button { dismiss() } label: { Image(systemName: "xmark") }.accessibilityLabel("关闭")
                 Spacer()
-                if let u = home.pictureURL(name) { ShareLink(item: u) { Image(systemName: "square.and.arrow.up") }.accessibilityLabel("分享") }
+                if let u = home.pictureURL(name) { Button { Share.present(u) } label: { Image(systemName: "square.and.arrow.up") }.accessibilityLabel("分享") }
                 if let remove {
                     Button { asking = true } label: { Image(systemName: "trash") }.accessibilityLabel("从资料库移除")
                         .alert("从资料库移除此图片？", isPresented: $asking) {

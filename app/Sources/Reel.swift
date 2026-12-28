@@ -274,7 +274,7 @@ struct FilmCard: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(String(localized: "播放视频：\(name)"))
-            .contextMenu { ShareLink(item: u) { Label("分享", systemImage: "square.and.arrow.up") } }
+            .contextMenu { Button("分享", systemImage: "square.and.arrow.up") { Task { try? await Task.sleep(for: .milliseconds(250)); Share.present(u) } } }      // 等菜单收起来
             .quickLookPreview($open)
             .task(id: u) {
                 let g = AVAssetImageGenerator(asset: AVURLAsset(url: u))
