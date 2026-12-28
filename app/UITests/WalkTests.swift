@@ -1678,11 +1678,27 @@ final class WalkTests: XCTestCase {
         XCTAssertEqual(app.navigationBars["周报"].buttons.matching(NSPredicate(format: "label == '分享'")).count, 1, "分享不是只有一个")
         sleep(1)
         shot("文档2-点开")
-        app.navigationBars["周报"].buttons["编辑"].tap()
-        XCTAssert(app.navigationBars["周报.md"].buttons["保存"].waitForExistence(timeout: 8), "编辑没出来")
-        shot("文档3-编辑")
-        app.navigationBars["周报.md"].buttons["取消"].tap()
-        XCTAssert(app.navigationBars["周报"].buttons["分享"].waitForExistence(timeout: 8))
+        // 点开、编辑、取消、关掉，来五回：换了主题以后有一回点了「编辑」没弹（12-28 全套里碰到的）
+        for i in 1...5 {
+            let edit = app.navigationBars["周报"].buttons["编辑"], save = app.navigationBars["周报.md"].buttons["保存"]
+            XCTAssert(edit.waitForExistence(timeout: 8))
+            edit.tap()
+            if !save.waitForExistence(timeout: 8) {
+                shot("文档3-第\(i)回没弹")
+                edit.tap()
+                let again = save.waitForExistence(timeout: 8)
+                XCTFail("第 \(i) 回点「编辑」没弹，再点一下\(again ? "弹了" : "还是没弹")")
+                if !again { app.navigationBars["周报"].buttons["关闭"].tap(); if card.waitForExistence(timeout: 8) { card.tap() }; continue }
+            }
+            if i == 1 { shot("文档3-编辑") }
+            app.navigationBars["周报.md"].buttons["取消"].tap()
+            XCTAssert(app.navigationBars["周报"].buttons["分享"].waitForExistence(timeout: 8))
+            guard i < 5 else { break }
+            app.navigationBars["周报"].buttons["关闭"].tap()
+            XCTAssert(app.navigationBars["周报"].waitForNonExistence(timeout: 8))
+            card.tap()
+        }
+        if !app.navigationBars["周报"].exists { card.tap(); _ = app.navigationBars["周报"].waitForExistence(timeout: 8) }
         app.navigationBars["周报"].buttons["分享"].tap()
         sleep(3)
         shot("文档4-分享")
