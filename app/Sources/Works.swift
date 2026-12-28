@@ -159,7 +159,7 @@ struct Works: View {
     }
     @State private var selecting = false           // 文档：正在挑几份一起分享、删除
     @State private var picked = Set<URL>()
-    @State private var tossingAll = false
+    @State private var tossingAll: [URL]?          // 问的时候就定下是哪几份
     @State private var showing: String?
     @State private var hiding: String?      // 正看着的这张点了移除：关上以后再拿掉
     @State private var binning: Thing?      // 要删的应用：先问一声
@@ -190,8 +190,16 @@ struct Works: View {
     }
 
     private func toss(_ all: [URL]) {
-        for u in all { try? FileManager.default.removeItem(at: u); try? FileManager.default.removeItem(at: home.past(u)); Home.goneFiles.append(u.lastPathComponent) }
+        var left: [URL] = []
+        for u in all {
+            try? FileManager.default.removeItem(at: u)
+            if FileManager.default.fileExists(atPath: u.path(percentEncoded: false)) { left.append(u); continue }      // 没删成：上一版留着，也不记成删了
+            try? FileManager.default.removeItem(at: home.past(u))
+            Home.goneFiles.append(u.lastPathComponent)
+        }
         home.filesVersion += 1
+        if !left.isEmpty { home.flash(String(localized: "\(left.count) 份文档未能删除，请重试")) }
+        if selecting { if left.isEmpty { pick(false) } else { picked = Set(left) } }
     }
 
     /// 文档页能多选：右上角「选择」，挑好的一起分享、一起删
@@ -200,9 +208,12 @@ struct Works: View {
             .environment(\.editMode, .constant(selecting ? .active : .inactive))
             .navigationBarBackButtonHidden(selecting)
             .toolbar { if only == .out, !home.files().isEmpty { picking } }
-            .confirmationDialog("删除所选的 \(picked.count) 份文档？", isPresented: $tossingAll, titleVisibility: .visible) {
-                Button("删除", role: .destructive) { toss(Array(picked)); pick(false) }
-            } message: { Text(DeleteNote.file) }
+            .askDelete($tossingAll, title: { String(localized: "删除所选的 \($0.count) 份文档？") }, message: { _ in DeleteNote.file }) { toss($0) }
+            .onChange(of: home.filesVersion) {      // 挑着的时候少了几份：只留还在的；一份都没了就退出来，不然没有「完成」可点
+                guard selecting else { return }
+                let now = home.files()
+                if now.isEmpty { pick(false) } else { picked.formIntersection(now) }
+            }
     }
 
     private func pick(_ on: Bool) { withAnimation(Motion.pick(Motion.layout)) { (selecting, picked) = (on, []) } }
@@ -215,7 +226,7 @@ struct Works: View {
             ToolbarSpacer(.flexible, placement: .bottomBar)
             ToolbarItem(placement: .bottomBar) { Text(picked.isEmpty ? "选择文档" : "已选择 \(picked.count) 项").font(.ui(.subheadline)).foregroundStyle(.secondary).fixedSize() }.sharedBackgroundVisibility(.hidden)
             ToolbarSpacer(.flexible, placement: .bottomBar)
-            ToolbarItem(placement: .bottomBar) { Button("删除", systemImage: "trash") { tossingAll = true }.disabled(picked.isEmpty) }
+            ToolbarItem(placement: .bottomBar) { Button("删除", systemImage: "trash") { tossingAll = all.filter(picked.contains) }.disabled(picked.isEmpty) }
         }
         ToolbarItem(placement: .topBarTrailing) { Button(selecting ? "完成" : "选择") { pick(!selecting) } }
     }
@@ -444,9 +455,10 @@ struct Works: View {
         if !all.isEmpty {
             Section {
                 ForEach(all, id: \.self) { u in
-                    Button { file = u } label: { FileRow(url: u) }.buttonStyle(.plain)
-                        .allowsHitTesting(!selecting)      // 挑的时候点一下是选中，不是打开
-                        .swipeActions { Button("删除") { tossing = u }.tint(.red) }
+                    if selecting { FileRow(url: u) } else {      // 挑的时候点一下是选中，不是打开
+                        Button { file = u } label: { FileRow(url: u) }.buttonStyle(.plain)
+                            .swipeActions { Button("删除") { tossing = u }.tint(.red) }
+                    }
                 }
             }
         }
@@ -695,27 +707,33 @@ enum Share {
     }
 
     /// 交给别的 App 的是抄出来的一份，放在临时文件夹、不上锁：直接给原件，微信要拿的时候读不到，报「发生异常，无法分享」（12-28 她碰到的）
-    private static func copies(_ urls: [URL]) -> [URL] {
+    private nonisolated static func copies(_ urls: [URL]) -> [URL]? {
         let fm = FileManager.default, room = fm.temporaryDirectory.appending(path: "share")
         for old in (try? fm.contentsOfDirectory(at: room, includingPropertiesForKeys: [.creationDateKey])) ?? [] {      // 一天前抄的不要了：刚抄的对方可能还在读
             if let d = (try? old.resourceValues(forKeys: [.creationDateKey]))?.creationDate, d.timeIntervalSinceNow < -86_400 { try? fm.removeItem(at: old) }
         }
-        return urls.map { u in
+        return try? urls.map { u in
             guard u.isFileURL else { return u }
             let dir = room.appending(path: UUID().uuidString), to = dir.appending(path: u.lastPathComponent)
-            do {
-                try fm.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.none])
-                try fm.copyItem(at: u, to: to)
-                try? fm.setAttributes([.protectionKey: FileProtectionType.none], ofItemAtPath: to.path(percentEncoded: false))
-                return to
-            } catch { return u }
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.none])
+            try fm.copyItem(at: u, to: to)
+            try fm.setAttributes([.protectionKey: FileProtectionType.none], ofItemAtPath: to.path(percentEncoded: false))
+            return to
         }
     }
 
     static func present(_ url: URL) { present([url]) }
     static func present(_ urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        Task {      // 抄在后台：大视频不卡住这一页。抄不成就明说，不拿原件凑数
+            if let ready = await Task.detached(operation: { Share.copies(urls) }).value { panel(ready) }
+            else { alert(String(localized: "无法分享"), String(localized: "文件可能已移除，或存储空间不足。")) }
+        }
+    }
+
+    private static func panel(_ urls: [URL]) {
         guard let top = top() else { return }
-        let vc = UIActivityViewController(activityItems: copies(urls), applicationActivities: nil)
+        let vc = UIActivityViewController(activityItems: urls, applicationActivities: nil)
         if let pop = vc.popoverPresentationController {
             pop.sourceView = top.view
             pop.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.midY, width: 0, height: 0)

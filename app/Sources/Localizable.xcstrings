@@ -553,6 +553,34 @@
         }
       }
     },
+    "%lld 份文档未能删除，请重试": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld document couldn’t be deleted. Please try again."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld documents couldn’t be deleted. Please try again."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 份文档未能删除，请重试"
+          }
+        }
+      }
+    },
     "%lld 张图片未能添加": {
       "localizations": {
         "en": {
@@ -15369,6 +15397,38 @@
         }
       }
     },
+    "文件可能已移除，或存储空间不足。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file may have been removed, or there isn’t enough storage."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件可能已移除，或存储空间不足。"
+          }
+        }
+      }
+    },
+    "文件已移除": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File Removed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件已移除"
+          }
+        }
+      }
+    },
     "文件，%@": {
       "localizations": {
         "en": {
@@ -15749,6 +15809,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法写入本机存储，撤销失败"
+          }
+        }
+      }
+    },
+    "无法分享": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unable to Share"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法分享"
           }
         }
       }

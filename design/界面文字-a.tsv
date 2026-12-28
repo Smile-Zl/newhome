@@ -562,3 +562,7 @@ Sources	选择文档		Select Documents
 Sources	全选		Select All
 Sources	取消全选		Deselect All
 Sources	选择		Select
+Sources	文件已移除		File Removed
+Sources	%lld 份文档未能删除，请重试		one:%lld document couldn’t be deleted. Please try again.|other:%lld documents couldn’t be deleted. Please try again.
+Sources	无法分享		Unable to Share
+Sources	文件可能已移除，或存储空间不足。		The file may have been removed, or there isn’t enough storage.

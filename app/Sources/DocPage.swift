@@ -18,7 +18,9 @@ struct DocPage: View {
     @Environment(\.dismiss) private var dismiss
     let url: URL
     let own: Bool
-    @State private var text: String?
+    @State private var parts: [Piece]?
+    @State private var stamp: Date?      // 现在画的是哪一版：别的文件变了不重画，视频不从头放
+    @State private var gone = false
     @State private var editing = false
 
     private var kind: String { url.pathExtension.lowercased() }
@@ -27,12 +29,14 @@ struct DocPage: View {
     var body: some View {
         NavigationStack {
             Group {
-                if !rich {
-                    QuickView(url: url).id(home.filesVersion).ignoresSafeArea(edges: .bottom)
-                } else if let text {
+                if gone {
+                    ContentUnavailableView("文件已移除", systemImage: "doc")
+                } else if !rich, let stamp {
+                    QuickView(url: url).id(stamp).ignoresSafeArea(edges: .bottom)
+                } else if let parts {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 11) {      // 几万字的也打得开：露出来的才排
-                            ForEach(Array(Piece.split(text).enumerated()), id: \.offset) { PieceView(piece: $0.element) }
+                            ForEach(Array(parts.enumerated()), id: \.offset) { PieceView(piece: $0.element) }
                         }
                         .textSelection(.enabled)
                         .frame(maxWidth: 680, alignment: .leading).frame(maxWidth: .infinity).padding(20)
@@ -44,15 +48,23 @@ struct DocPage: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } }
                 ToolbarItemGroup(placement: .primaryAction) {
-                    if own, kind != "mp4" { Button("编辑", systemImage: "square.and.pencil") { editing = true } }
-                    Button("分享", systemImage: "square.and.arrow.up") { Share.present(url) }
+                    if own, kind != "mp4" { Button("编辑", systemImage: "square.and.pencil") { editing = true }.disabled(gone) }
+                    Button("分享", systemImage: "square.and.arrow.up") { Share.present(url) }.disabled(gone)
                 }
             }
         }
         .task(id: home.filesVersion) {      // 改过、AI 换过：跟着变
-            guard rich else { return }
             let u = url
-            text = await Task.detached { (try? Data(contentsOf: u)).map(Home.unpack) ?? "" }.value
+            let now = (try? FileManager.default.attributesOfItem(atPath: u.path(percentEncoded: false)))?[.modificationDate] as? Date
+            gone = now == nil
+            guard let now, now != stamp else { return }
+            if rich {      // 读和拆都在后台：几十万字的也不卡这一页
+                parts = await Task.detached { () -> [Piece] in
+                    guard let d = try? Data(contentsOf: u) else { return [] }
+                    return Piece.split(Home.unpack(Data((FileText.plain(d) ?? String(decoding: d, as: UTF8.self)).utf8)))
+                }.value
+            }
+            stamp = now
         }
         .sheet(isPresented: $editing) { DocEditor(url: url).modifier(Follow()) }
     }

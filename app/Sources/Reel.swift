@@ -1,5 +1,4 @@
 import AVFoundation
-import QuickLook
 import SwiftUI
 
 /// 生成视频：走图片服务里的火山方舟（Seedance）或 fal（Happy Wan），用同一把密钥。
@@ -275,7 +274,7 @@ struct FilmCard: View {
             .buttonStyle(.plain)
             .accessibilityLabel(String(localized: "播放视频：\(name)"))
             .contextMenu { Button("分享", systemImage: "square.and.arrow.up") { Task { try? await Task.sleep(for: .milliseconds(250)); Share.present(u) } } }      // 等菜单收起来
-            .quickLookPreview($open)
+            .doc($open)
             .task(id: u) {
                 let g = AVAssetImageGenerator(asset: AVURLAsset(url: u))
                 g.appliesPreferredTrackTransform = true
