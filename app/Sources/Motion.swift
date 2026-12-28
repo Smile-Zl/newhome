@@ -72,7 +72,10 @@ extension View {
 
 extension AnyTransition {
     /// 聊天里办成了一件事摆出来的卡：淡入、轻轻往上浮，下面的字一起让开；收走只淡出。开了「减弱动态效果」就只淡
-    static var rise: AnyTransition { UIAccessibility.isReduceMotionEnabled ? .opacity : .asymmetric(insertion: .offset(y: 14).combined(with: .opacity), removal: .opacity) }
+    static var rise: AnyTransition { UIAccessibility.isReduceMotionEnabled ? .opacity : .asymmetric(insertion: .offset(y: 14).combined(with: .opacity).animation(Motion.settle.delay(0.07)), removal: .opacity) }
+
+    /// 卡里面换内容：进来的等卡先长出地方再淡入，走的先淡掉、卡再缩。不然半秒里新的旧的两层字叠在一起（12-28 录像里一帧帧看出来的）
+    static var swap: AnyTransition { .asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.18).delay(0.12)), removal: .opacity.animation(.easeOut(duration: 0.07))) }
 }
 
 /// 全 App 一套动效节奏（系统导航、sheet、键盘、轻扫返回由系统管，这里只给 App 自己的状态变化用）

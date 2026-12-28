@@ -125,10 +125,8 @@ extension Home {
 
     func fileURL(_ name: String) -> URL? {
         guard !name.isEmpty, !name.contains("/"), !name.contains("\\"), name != ".", name != "..", !name.hasPrefix(".") else { return nil }
-        let u = fileDir.appending(path: name).standardizedFileURL
-        guard u.deletingLastPathComponent().standardizedFileURL.path(percentEncoded: false) == fileDir.standardizedFileURL.path(percentEncoded: false),
-              (try? u.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true else { return nil }
-        return u
+        let u = fileDir.appending(path: name)      // 名字里没有斜杠，出不了这个文件夹；链接不算普通文件
+        return (try? u.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true ? u : nil
     }
 
     /// 结果里写的文件名

@@ -98,7 +98,8 @@ extension Home {
         try? FileManager.default.createDirectory(at: fileDir, withIntermediateDirectories: true)
         for (n, t) in all { try? Home.pack(t, (n as NSString).pathExtension).write(to: fileDir.appending(path: n), options: .atomic) }
         filesVersion += 1
-        var line = Page.Line(id: UUID(), mine: false, text: "写好了。", at: .now)
+        // 没写成的把原因露在截图上
+        var line = Page.Line(id: UUID(), mine: false, text: fileURL("周报.md") == nil ? "没写成：\(files().map(\.lastPathComponent)) \(fileDir.path(percentEncoded: false))" : "写好了。", at: .now)
         line.acts = [Act(id: "f", name: "make_file", input: "{}", result: "存好了「周报.md」")]
         seat("文档", [Page.Line(id: UUID(), mine: true, text: "写一份本周小结", at: .now), line])
     }

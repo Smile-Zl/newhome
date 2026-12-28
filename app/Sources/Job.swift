@@ -304,15 +304,16 @@ struct JobCard: View {
             Button { detail = true } label: { head(job).contentShape(.rect) }.buttonStyle(.plain).disabled(!here)
             steps(job)
             if job.state == .asking, let ask = seen?.ask {
-                Divider()
-                JobAsk(task: saved.id, ask: ask).id(ask.id)
+                Divider().transition(AnyTransition.swap)
+                JobAsk(task: saved.id, ask: ask).id(ask.id).transition(AnyTransition.swap)
             }
-            results(job)
+            results(job).transition(AnyTransition.swap)
             if let trouble { Text(trouble).font(.ui(.caption)).foregroundStyle(.red) }
             Text(note(job) ?? job.foot).font(.ui(.caption)).foregroundStyle(.secondary)
         }
         .padding(14)
         .frame(maxWidth: 480, alignment: .leading)
+        .clipped()      // 正在长高、缩回去的时候，按钮和字不露到卡外面
         .card()
     }
 
@@ -331,11 +332,12 @@ struct JobCard: View {
         if [.running, .asking].contains(job.state) {
             let all = Array(Job.rows(job.steps).enumerated()), some = all.suffix(4)      // 按第几步认行：新的一步从下面进来，最早那行淡出，不是四行字一起换
             if some.isEmpty {
-                line(String(localized: "正在准备"), going: true)
+                line(String(localized: "正在准备"), going: true).transition(AnyTransition.swap)
             } else {
                 VStack(alignment: .leading, spacing: 8) {
-                    ForEach(some, id: \.offset) { i, l in line(l.text, going: job.state == .running && i == all.count - 1).transition(AnyTransition.rise) }
+                    ForEach(some, id: \.offset) { i, l in line(l.text, going: job.state == .running && i == all.count - 1).transition(AnyTransition.swap) }
                 }
+                .transition(AnyTransition.swap)
             }
         }
     }

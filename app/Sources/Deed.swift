@@ -103,10 +103,11 @@ struct DeedCard: View {
                 Text(live ? "进行中" : "已完成").font(.ui(.footnote)).foregroundStyle(.secondary).contentTransition(.opacity).animation(Motion.pick(Motion.fade), value: live)
             }
             .accessibilityElement(children: .combine)
-            ForEach(items) { i in row(i, title).transition(AnyTransition.rise) }
+            ForEach(items) { i in row(i, title).transition(AnyTransition.swap) }
         }
         .padding(14)
         .frame(maxWidth: 480, alignment: .leading)
+        .clipped()      // 正在长高、缩回去的时候，字不露到卡外面
         .card()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("办好的事")
