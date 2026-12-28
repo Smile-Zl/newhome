@@ -1614,6 +1614,16 @@ final class WalkTests: XCTestCase {
             sleep(1)
             for i in 1...3 { area.swipeDown(velocity: .slow); if i == 3 { sleep(1) } }
             shot("任务卡\(name)1")
+            // 点开卡片：升上来的过程连拍几张，看底色有没有先灰一下
+            for (title, status, words) in [("整理本周资料", "进行中", "运行中"), ("删除旧资料", "等待允许", "等待批准")] {
+                app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", title, status)).firstMatch.tap()
+                for i in 1...4 { shot("任务详情\(name)-\(status)-升\(i)") }
+                XCTAssert(app.navigationBars[title].waitForExistence(timeout: 6), "点「\(title)」没出来详情")
+                XCTAssert(has(words), "「\(title)」的详情没读出来")
+                shot("任务详情\(name)-\(status)")
+                app.navigationBars[title].buttons["关闭"].tap()
+                XCTAssert(app.navigationBars[title].waitForNonExistence(timeout: 6), "详情关不掉")
+            }
             if !dark {
                 XCTAssert(has("读取 14 个文件"), "步骤没并成一行")
                 XCTAssert(has("等待允许"), "没写在等点头")
@@ -1672,6 +1682,7 @@ final class WalkTests: XCTestCase {
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '连接 AI 服务后' OR label BEGINSWITH '想问什么'")).firstMatch.exists, "聊天里有话了，读屏还念得到欢迎页")
         shot("文档1-聊天里")
         card.tap()
+        for i in 1...4 { shot("文档2-升\(i)") }
         XCTAssert(app.navigationBars["周报"].waitForExistence(timeout: 8), "点开没有出来")
         XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '看完 14 份资料'")).firstMatch.waitForExistence(timeout: 8), "内容没出来")
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '## ' OR label CONTAINS '**'")).firstMatch.exists, "露着井号星号")

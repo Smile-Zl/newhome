@@ -225,6 +225,13 @@ nonisolated struct Job: Codable, Equatable, Sendable {
     /// 自动测试、截图用：摆好的几张卡，不真去问电脑
     @ObservationIgnored private(set) var demo = false
     func put(_ all: [String: Job.Seen]) { withAnimation(Motion.pick(Motion.layout)) { (seen, demo) = (all, true) } }
+    /// 点开那几张假卡时，电脑本来会给的那一份
+    func sample(_ id: String, _ title: String) -> [String: Any] {
+        let s = seen[id] ?? Job.Seen()
+        let task: [String: Any] = ["id": id, "title": title, "prompt": title, "state": s.active ? "active" : "ended", "mode": "auto", "schedule": ["kind": "once"]]
+        let run: [String: Any] = ["id": s.run ?? "", "task": id, "state": s.state, "wait": s.ask == nil ? "" : "approval", "files": s.files, "summary": s.words ?? ""]
+        return ["tasks": [task], "runs": [run]]
+    }
 }
 
 extension Job {
@@ -529,6 +536,7 @@ struct JobSheet: View {
     }
 
     private func load() async {
+        if Jobs.shared.demo { try? await Task.sleep(for: .milliseconds(800)); data = Jobs.shared.sample(id, title); return }
         do { data = try await Backstage.call("list", ["since": Backstage.quiet]) as? [String: Any]; trouble = nil }
         catch { if !Task.isCancelled { trouble = Backstage.words(error) } }
     }
