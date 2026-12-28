@@ -506,13 +506,15 @@ struct JobSheet: View {
 
     var body: some View {
         NavigationStack {
-            Group {
+            ZStack {      // 不能用 Group：换内容那一下标题栏会跟着拆了重装
                 if data != nil {
                     TaskDetail(taskID: id, data: $data) { await load() }
                 } else if let trouble {
                     ContentUnavailableView { Label("无法连接电脑", systemImage: "desktopcomputer.trianglebadge.exclamationmark") } description: { Text(trouble) } actions: { Button("重试") { Task { await load() } } }
-                } else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
+                } else { ProgressView() }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .modifier(Floor())
             .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
         }

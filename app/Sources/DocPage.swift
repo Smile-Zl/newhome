@@ -115,19 +115,21 @@ struct DocPage: View {
 
     var body: some View {
         NavigationStack {
-            Group {
+            ZStack {      // 不能用 Group：内容读出来那一下标题栏会跟着拆了重装，正好点在上面的「编辑」就没反应；底色也套在外面，不然升上来先是灰的
                 if gone {
                     ContentUnavailableView("文件已移除", systemImage: "doc")
                 } else {
                     switch content {
                     case .pieces(let all): page(all, 11) { PieceView(piece: $0) }
                     case .lines(let all, let mono): page(all, 0) { Text(verbatim: $0).font(mono ? Font.ui(.callout).monospaced() : Font.ui(.body)).lineSpacing(4) }
-                    case .rows(let all): RowsView(rows: all).modifier(Floor())
+                    case .rows(let all): RowsView(rows: all)
                     case .system(let u): QuickView(url: u).id(stamp).ignoresSafeArea(edges: .bottom)
-                    case nil: ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                    case nil: ProgressView()
                     }
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .modifier(Floor())
             .navigationTitle(url.deletingPathExtension().lastPathComponent).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } }
@@ -155,7 +157,6 @@ struct DocPage: View {
                 .textSelection(.enabled)
                 .frame(maxWidth: 680, alignment: .leading).frame(maxWidth: .infinity).padding(20)
         }
-        .modifier(Floor())
     }
 }
 
