@@ -29,11 +29,13 @@ extension Shop {
 
     /// 首页：日程、一张照片、便签、倒数日
     @MainActor static func slabs(_ photo: String) -> [Slab] {
-        [Slab(kind: .timeline, w: 4, h: 2, x: 0, y: 0),
+        let up = UIDevice.current.userInterfaceIdiom == .pad ? 1.25 : 0      // iPad 的格子大：往上收，一屏放得下
+        let all = [Slab(kind: .timeline, w: 4, h: 2, x: 0, y: 0),
          Slab(kind: .photo, text: l("周末的山", "Weekend hike"), photo: photo, turn: -4, x: 0, y: 2.25, style: "polaroid", tape: "#F2D6A2"),
          Slab(kind: .note, text: l("带给小雨\n· 那本书\n· 陶瓷杯\n· 桂花糕", "For Emma\n· that novel\n· ceramic mug\n· ginger cookies"), turn: 2.5, x: 2, y: 2.4, style: "lined"),
          Slab(kind: .countdown, text: l("京都", "Kyoto"), date: Calendar.current.date(byAdding: .day, value: 12, to: .now), turn: 1.5, x: 0.1, y: 4.65),
          Slab(kind: .note, h: 1, text: l("先做最难的那件", "Hardest thing first"), turn: -2, x: 2, y: 4.8, style: "sticky", paper: "#CFE3CF")]
+        return all.map { var s = $0; if let y = s.y, y > 0 { s.y = y - up }; return s }
     }
 
     /// 一张清早的山：天，三层远近不一的山
@@ -88,6 +90,7 @@ extension Home {
             x.who = who
             return x
         }
+        unseat()
         if ["act", "group", "computer", "look"].contains(page) {      // iPad 上左边看得到对话列表：先垫几段
             let had: [(String, String, String, Double)] = [("three", l("搬家清单", "Moving checklist"), l("先从不常用的柜子开始收", "Start with the closets you rarely open"), 9), ("two", l("读书笔记", "Reading notes"), l("第三章的重点我列在下面了", "Key points from chapter 3 are below"), 5),
                                                            ("one", l("一周的晚饭", "Dinners this week"), l("周四换成番茄牛腩，买菜清单也改好了", "Thursday is now beef stew. Shopping list updated."), 2), ("two", l("给房东的邮件", "Email to landlord"), l("改短了，语气也客气些", "Shorter now, and a bit more polite"), 1)]
@@ -107,10 +110,9 @@ extension Home {
             (bell.ticket, bell.at) = ("later.demo", day.addingTimeInterval(-3600).timeIntervalSince1970)
             let set = [Act(id: "k", name: "calendar_add", input: JSON.write(["title": l("看牙", "Dentist"), "start": f.string(from: day)]), result: "加好了"), bell,
                        Act(id: "m", name: "maps", input: JSON.write(["action": "time", "place": l("城西口腔医院", "Westside Dental")]), result: "路程：18 分钟，6.2 公里")]
-            seat(l("看牙", "Dentist"), [say(true, l("周五下午三点去看牙，别让我忘了", "Dentist at 3 on Friday. Don’t let me forget.")), say(false, "", set),
-                                       say(false, l("都安排好了，两点提醒你出门。", "All set. I’ll remind you at 2 to head out.")),
-                                       say(true, l("那天要带伞吗", "Will I need an umbrella?")),
-                                       say(false, l("要带。那天下午有小雨，十三度左右。伞我写进出门的提醒里了。", "Yes. Light rain that afternoon, around 55°F. I added the umbrella to your reminder."))])
+            seat(l("看牙", "Dentist"), [say(true, l("周五会下雨吗", "Is it going to rain on Friday?")), say(false, l("会。下午有小雨，十三度左右，出门带把伞。", "Yes. Light rain in the afternoon, around 55°F. Bring an umbrella.")),
+                                       say(true, l("那天三点去看牙，别让我忘了", "I have a dentist appointment at 3 that day. Don’t let me forget.")), say(false, "", set),
+                                       say(false, l("都安排好了，两点提醒你出门，伞也写进去了。", "All set. I’ll remind you at 2 to head out, umbrella included."))], who: "one", last: l("都安排好了，两点提醒你出门", "All set. I’ll remind you at 2"))
         case "app":
             guard let p = Preset.all.first(where: { $0.name == "记账" }) else { return }
             _ = await install(p)
@@ -157,10 +159,10 @@ extension Home {
             Jobs.shared.put(["g": going, "c": done])
             seat(l("周报", "Weekly report"), [say(true, l("把三家的报价做成一张表", "Put the three quotes into one spreadsheet")), say(false, "", [job("c", l("整理报价", "Compare Quotes"))]),
                                             say(false, l("做好了。第二家最便宜，但要多等一周。", "Done. The second one is cheapest, but takes a week longer.")),
-                                            say(true, l("再把这周的资料整理成一份文档", "Now turn this week’s files into one document")), say(false, l("好，交给电脑了。", "On it. Your computer is working on this."), [job("g", l("整理本周资料", "Organize This Week"))])])
+                                            say(true, l("再把这周的资料整理成一份文档", "Now turn this week’s files into one document")), say(false, l("好，交给电脑了。", "On it. Your computer is working on this."), [job("g", l("整理本周资料", "Organize This Week"))])], who: "one", last: l("好，交给电脑了。", "On it. Your computer is working on this."))
         case "look":
             let act = Act(id: "l", name: "change_look", input: JSON.write(["looks": Shop.looks]), result: "摆出来了，等对方挑")
-            seat(l("换个样子", "New look"), [say(true, l("换个安静一点的样子", "Give this a calmer look")), say(false, l("挑了四种，喜欢哪个点一下就换上。", "Here are four. Tap one to use it."), [act])])
+            seat(l("换个样子", "New look"), [say(true, l("换个安静一点的样子", "Give this a calmer look")), say(false, l("挑了四种，喜欢哪个点一下就换上。", "Here are four. Tap one to use it."), [act])], who: "one", last: l("挑了四种，喜欢哪个点一下就换上", "Here are four. Tap one to use it"))
             var pushed = false
             var fog = Look(Shop.looks[1])
             fog.name = nil

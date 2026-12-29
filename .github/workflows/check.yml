@@ -51,7 +51,8 @@ jobs:
           git log -1 --format=%s | sed 's/：.*//' | grep -q 看文档 && ONLY="$ONLY -only-testing:NewhomeUITests/WalkTests/testZDocs -only-testing:NewhomeTests"      # 说明里写了看文档：只跑点开、编辑、分享、多选那一段
           git log -1 --format=%s | sed 's/：.*//' | grep -q 看接着聊 && ONLY="$ONLY -only-testing:NewhomeUITests/WalkTests/testZFerry -only-testing:NewhomeTests"      # 说明里写了看接着聊：只跑手机和电脑两头对的那一段
           git log -1 --format=%s | sed 's/：.*//' | grep -q 看任务卡 && ONLY="$ONLY -only-testing:NewhomeUITests/WalkTests/testZJobs -only-testing:NewhomeTests"      # 说明里写了看任务卡：只跑交给电脑的卡那一段
-          SHOP=$(git log -1 --format=%s | sed 's/：.*//' | grep -c 看商店); [ "$SHOP" = 1 ] && { ONLY="-only-testing:NewhomeUITests/WalkTests/testZShop"; export TEST_RUNNER_YOWO_SHOP=1; }      # 说明里写了看商店：只截商店图，iPhone、iPad 各一回
+          SHOP=$(git log -1 --format=%s | sed 's/：.*//' | grep -c 看商店); [ "$SHOP" = 1 ] && { ONLY="-only-testing:NewhomeUITests/WalkTests/testZShop"; export TEST_RUNNER_YOWO_SHOP=1; }      # 说明里写了看商店：只截商店图（iPhone）；看商店大屏：iPad
+          git log -1 --format=%s | sed 's/：.*//' | grep -q 看手表 && ONLY="$ONLY -only-testing:NewhomeTests"      # 说明里写了看手表：只跑单元测试，加上后面手表那几页
           [ -n "$ONLY" ] && { SKIP="$ONLY"; QUICK=1; }      # 写了几样就跑几段
           mkdir -p out
           { sw_vers; xcodebuild -version; xcrun simctl list devices available | grep iPhone; } > out/mac.txt 2>&1
@@ -73,15 +74,11 @@ jobs:
           echo "电脑后台起来了没：$(curl -s http://127.0.0.1:18787/hello | cut -c1-40)" >> ../out/fake.txt
           for i in $(seq 30); do curl -s -o /dev/null -H "Authorization: Bearer good" http://127.0.0.1:8099/v1/models && break; sleep 1; done
           echo "假 AI 起来了没：$(curl -s -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer good' http://127.0.0.1:8099/v1/models)" >> ../out/fake.txt
-          UDID=$(xcrun simctl list devices available | grep -E 'iPhone [0-9]+ Pro \(' | tail -1 | grep -oE '[0-9A-F-]{36}')
+          KIND='iPhone [0-9]+ Pro \('; git log -1 --format=%s | sed 's/：.*//' | grep -q 看商店大屏 && KIND='iPad Pro 13'      # 一趟只开一台：两台一起开，机器忙不过来
+          UDID=$(xcrun simctl list devices available | grep -E "$KIND" | tail -1 | grep -oE '[0-9A-F-]{36}')
           xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
-          PAD=""
-          if [ "$SHOP" = 1 ]; then      # 商店图：再开一台 13 寸 iPad；状态栏写成 9:41、满格
-            PADID=$(xcrun simctl list devices available | grep -E 'iPad Pro 13' | tail -1 | grep -oE '[0-9A-F-]{36}'); xcrun simctl boot "$PADID"; xcrun simctl bootstatus "$PADID" -b
-            for d in "$UDID" "$PADID"; do xcrun simctl status_bar "$d" override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100; done
-            PAD="-destination id=$PADID -parallel-testing-enabled NO -maximum-concurrent-test-simulator-destinations 1"
-          fi
+          [ "$SHOP" = 1 ] && xcrun simctl status_bar "$UDID" override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState discharging --batteryLevel 100      # 商店图：状态栏写成 9:41、满格
           if [ "$FILM" = 1 ]; then xcrun simctl io "$UDID" recordVideo --codec h264 --force out.mov > /dev/null 2>&1 & film=$!; fi
           # 界面卡死了（测试记录半分钟没动静，或者 App 一直占满一个核）：把主线程停在哪记下来，最多记四十回
           ( n=0; hot=0
@@ -97,7 +94,7 @@ jobs:
                 sleep 20
               fi
             done ) & watch=$!
-          xcodebuild test -project Newhome.xcodeproj -scheme Newhome -destination "id=$UDID" $PAD -derivedDataPath build $SKIP -test-timeouts-enabled YES -default-test-execution-time-allowance 1200 -maximum-test-execution-time-allowance 1500 -resultBundlePath r.xcresult > ../out/full.log 2>&1
+          xcodebuild test -project Newhome.xcodeproj -scheme Newhome -destination "id=$UDID" -derivedDataPath build $SKIP -test-timeouts-enabled YES -default-test-execution-time-allowance 1200 -maximum-test-execution-time-allowance 1500 -resultBundlePath r.xcresult > ../out/full.log 2>&1
           code=$?
           kill "$watch" 2>/dev/null
           echo "测完假 AI 还在不在：$(curl -s -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer good' http://127.0.0.1:8099/v1/models)" >> ../out/fake.txt
@@ -107,13 +104,15 @@ jobs:
           # 小应用打开时走到哪一步、花了多久（见 Plug.step），连同网页进程的动静；最多等一分半
           ( xcrun simctl spawn "$UDID" log show --last 100m --style compact --predicate 'subsystem == "app.newhome" OR (process == "Newhome" AND subsystem == "com.apple.WebKit" AND category == "Process")' 2>&1 | tail -c 3000000 > ../out/web.txt ) & show=$!
           for i in $(seq 90); do kill -0 "$show" 2>/dev/null || break; sleep 1; done; kill "$show" 2>/dev/null
-          if [ "$SHOP" = 1 ]; then      # 手表那三页：装到一块 46 毫米的表上，中英各截一遍
-            W=$(xcrun simctl list devices available | grep -E 'Apple Watch Series 1[0-9] \(46mm\)' | tail -1 | grep -oE '[0-9A-F-]{36}')
-            { xcrun simctl boot "$W"; xcrun simctl bootstatus "$W" -b; xcrun simctl install "$W" build/Build/Products/Debug-watchsimulator/NewhomeWatch.app
-              for g in zh-Hans en; do for p in ask today heart; do
-                xcrun simctl terminate "$W" app.newhome.watchkitapp; xcrun simctl launch "$W" app.newhome.watchkitapp -shop $p -AppleLanguages "($g)"; sleep 12; xcrun simctl io "$W" screenshot "$PWD/../out/watch-$g-$p.png"
-              done; done; } > ../out/watch.txt 2>&1
-          fi
+          # 手表：装到一块 46 毫米的表上，三页中英各开一遍、再来回翻几遍，看还活着没有（12-30 头一回看：「今天」那页一开就闪退）
+          xcrun simctl shutdown "$UDID"      # 腾出地方，一台一台来
+          W=$(xcrun simctl list devices available | grep -E 'Apple Watch Series 1[0-9] \(46mm\)' | tail -1 | grep -oE '[0-9A-F-]{36}')
+          { xcrun simctl boot "$W"; xcrun simctl bootstatus "$W" -b; xcrun simctl install "$W" build/Build/Products/Debug-watchsimulator/NewhomeWatch.app
+            for g in zh-Hans en; do for p in ask today heart flip; do
+              pid=$(xcrun simctl launch --terminate-running-process "$W" app.newhome.watchkitapp -shop $p -AppleLanguages "($g)" | grep -oE '[0-9]+$'); [ $p = flip ] && sleep 20 || sleep 10
+              kill -0 "$pid" && echo "手表 $g $p：好" || echo "手表 $g $p：✘ 没了"; xcrun simctl io "$W" screenshot "$PWD/../out/watch-$g-$p.png"
+            done; done; } > ../out/watch.txt 2>&1
+          xcrun simctl shutdown "$W"; xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b > /dev/null
           xcrun simctl ui "$UDID" appearance dark
           xcrun simctl launch "$UDID" app.newhome -AppleLanguages "(zh-Hans)"; sleep 6
           xcrun simctl io "$UDID" screenshot "$PWD/../out/dark.png"
@@ -128,6 +127,7 @@ jobs:
           echo "手表 App：编译记录 $(grep -c "in target 'NewhomeWatch'" out/full.log) 行，成品提到 $(grep -c "NewhomeWatch.app" out/full.log) 处" >> out/log.txt      # 是 0 就是根本没编它
           tail -40 out/full.log >> out/log.txt
           cat out/asked.txt out/sense.txt >> out/log.txt 2>/dev/null
+          grep "^手表 " out/watch.txt >> out/log.txt
           { echo 电脑后台在 Mac 上的测试：; tail -15 out/gotest.txt; } >> out/log.txt 2>/dev/null
           tail -20 out/fake.txt >> out/log.txt 2>/dev/null
           sleep 5; python3 tools/crash.py > out/crash.txt 2>&1; cat out/crash.txt >> out/log.txt      # App 闪退过的话：为什么、停在哪

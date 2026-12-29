@@ -1688,19 +1688,24 @@ final class WalkTests: XCTestCase {
         live.terminate()
     }
 
-    /// 商店截图：七个画面，中文英文各一遍（内容在 Shop.swift）。iPhone、iPad 各跑一回，图名里写着是哪台
+    /// 商店截图：七个画面，中文英文各一遍（内容在 Shop.swift）。iPhone、iPad 各推一趟，图名里写着是哪台
     @MainActor func testZShop() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["YOWO_SHOP"] == "1", "平常不跑")
         continueAfterFailure = true
         let pad = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
         for zh in [true, false] {
             let lang = zh ? ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"] : ["-AppleLanguages", "(en-US)", "-AppleLocale", "en_US"]
-            for (page, wait) in [("home", "交初稿|Submit first draft"), ("act", "要带。|Light rain"), ("app", "围巾|Scarf"), ("memory", "靠窗|window seat"), ("group", "第三天不排|rainy-day"), ("computer", "交给电脑了|Your computer"), ("look", "挑了四种|Here are four")] {
+            for (page, wait) in [("home", "交初稿|Submit first draft"), ("act", "都安排好了|All set"), ("app", "围巾|Scarf"), ("memory", "靠窗|window seat"), ("group", "第三天不排|rainy-day"), ("computer", "交给电脑了|Your computer"), ("look", "挑了四种|Here are four")] {
                 let app = XCUIApplication()
                 app.launchArguments = lang + ["-tabs", "-shop", page, "-home.board.free", "YES", "-appearance.mode", "light"]
                 app.launch()
                 let word = String(wait.split(separator: "|")[zh ? 0 : 1])
-                let seen = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", word)).firstMatch.waitForExistence(timeout: 40)
+                let seen = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", word)).firstMatch.waitForExistence(timeout: page == "app" ? 100 : 40)
+                sleep(2)
+                if ["act", "group", "computer"].contains(page) {      // 打开时最后一问顶在最上面：往上翻到头一句
+                    let at = app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.45))
+                    for _ in 0..<2 { at.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.85))) }
+                }
                 sleep(3)
                 shot("商-\(pad)-\(zh ? "中" : "英")-\(page)")
                 XCTAssert(seen, "「\(page)」没摆出来")

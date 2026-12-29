@@ -610,6 +610,11 @@ import UserNotifications
         seat("各种排版", [Page.Line(id: UUID(), mine: true, text: "各种排版都来一份", at: now), Page.Line(id: UUID(), mine: false, text: Home.rich, at: now)])
     }
 
+#if DEBUG
+    /// 商店截图用：上一张摆的几段先拿掉（见 Shop）
+    func unseat() { entries = [] }
+#endif
+
     /// 测试用：摆一段写好的对话，打开它
     func seat(_ title: String, _ lines: [Page.Line], who: String? = nil, date: Date = .now, last: String? = nil) {
         let page = Page(id: UUID(), lines: lines, recap: nil, owner: who ?? mind?.id, parts: [])

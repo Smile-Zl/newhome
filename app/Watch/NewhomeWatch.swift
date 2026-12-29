@@ -9,16 +9,22 @@ import WatchKit
 @main struct NewhomeWatch: App {
     @State private var link = Link()
     @State private var heart = Heart()
-    @State private var page = WatchShop.page ?? "ask"
+    @State private var page = WatchShop.page.flatMap { ["ask", "today", "heart"].contains($0) ? $0 : nil } ?? "ask"
 
     var body: some Scene {
         WindowGroup {
-            TabView(selection: $page) {
-                AskPage().tag("ask")
-                TodayPage().tag("today")
-                HeartPage().tag("heart")
+            NavigationStack {      // 只在最外面套一层：三页各套一层的话，带按钮的那页（今天）一出来就闪退（系统的两条标题栏抢同一个标题）
+                TabView(selection: $page) {
+                    AskPage().tag("ask")
+                    TodayPage().tag("today")
+                    HeartPage().tag("heart")
+                }
+                .tabViewStyle(.verticalPage)
             }
-            .tabViewStyle(.verticalPage)
+            .task {      // 自动测试：来回翻几遍，看会不会闪退
+                guard WatchShop.page == "flip" else { return }
+                for _ in 0..<3 { for p in ["ask", "today", "heart", "today"] { withAnimation { page = p }; try? await Task.sleep(for: .seconds(1)) } }
+            }
             .environment(link)
             .environment(heart)
         }
@@ -109,29 +115,28 @@ struct AskPage: View {
     @State private var voice = AVSpeechSynthesizer()
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    TextField("发消息", text: $text).onSubmit(ask)      // 点一下出来听写、手写、键盘
-                    if !asked.isEmpty { Text(asked).font(.footnote).foregroundStyle(.secondary) }
-                    if !waiting.isEmpty {
-                        HStack(spacing: 8) { ProgressView(); Text("正在回复") }.font(.footnote).foregroundStyle(.secondary)
-                    }
-                    if !answer.isEmpty {
-                        Text(answer)
-                        Button("朗读", systemImage: "speaker.wave.2") { speak() }
-                    }
-                    if !note.isEmpty {
-                        Text(note).font(.footnote).foregroundStyle(.secondary)
-                    } else if !link.reachable, waiting.isEmpty, WatchShop.page == nil {
-                        Text("无法连接 iPhone。请将 iPhone 放在附近。").font(.footnote).foregroundStyle(.secondary)
-                    }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                TextField("发消息", text: $text).onSubmit(ask)      // 点一下出来听写、手写、键盘
+                if !asked.isEmpty { Text(asked).font(.footnote).foregroundStyle(.secondary) }
+                if !waiting.isEmpty {
+                    HStack(spacing: 8) { ProgressView(); Text("正在回复") }.font(.footnote).foregroundStyle(.secondary)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                if !answer.isEmpty {
+                    Text(answer)
+                    Button("朗读", systemImage: "speaker.wave.2") { speak() }
+                }
+                if !note.isEmpty {
+                    Text(note).font(.footnote).foregroundStyle(.secondary)
+                } else if !link.reachable, waiting.isEmpty, WatchShop.page == nil {
+                    Text("无法连接 iPhone。请将 iPhone 放在附近。").font(.footnote).foregroundStyle(.secondary)
+                }
             }
-            .onAppear { if WatchShop.page != nil { (asked, answer) = WatchShop.said } }
-            .navigationTitle("Yowo")
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .scenePadding(.horizontal)      // 不留的话字贴着边，圆角屏会切掉
         }
+        .onAppear { if WatchShop.page != nil { (asked, answer) = WatchShop.said } }
+        .navigationTitle("Yowo")
     }
 
     private func ask() {
@@ -246,17 +251,15 @@ struct TodayPage: View {
     @State private var sending: Set<String> = []      // 正在勾的那几条：没回来之前不让再点
 
     var body: some View {
-        NavigationStack {
-            List {
-                ForEach(day.rows) { r in row(r) }
-                if loaded {
-                    if let h = day.hint { Text(h).font(.footnote).foregroundStyle(.secondary) }
-                }
-                if failed || !loaded { Text(failed ? "未能读取。请将 iPhone 放在附近，然后轻点右上角的刷新。" : "正在读取").font(.footnote).foregroundStyle(.secondary) }
+        List {
+            ForEach(day.rows) { r in row(r) }
+            if loaded {
+                if let h = day.hint { Text(h).font(.footnote).foregroundStyle(.secondary) }
             }
-            .navigationTitle(day.title.isEmpty ? String(localized: "今天") : day.title)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("刷新", systemImage: "arrow.clockwise") { Task { await load(byHand: true) } } } }
+            if failed || !loaded { Text(failed ? "未能读取。请将 iPhone 放在附近，然后轻点右上角的刷新。" : "正在读取").font(.footnote).foregroundStyle(.secondary) }
         }
+        .navigationTitle(day.title.isEmpty ? String(localized: "今天") : day.title)
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("刷新", systemImage: "arrow.clockwise") { Task { await load(byHand: true) } } } }
         .task(id: phase) {      // 抬腕看一眼就取一次；一直亮着的，两分钟再取：手机上改过、过了零点都跟着
             guard phase == .active || !loaded else { return }
             while !Task.isCancelled {
@@ -431,36 +434,35 @@ struct HeartPage: View {
     @State private var working = false
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    Toggle("实时心率", isOn: Binding { heart.on } set: { on in
-                        guard !working else { return }
-                        working = true
-                        Task {
-                            if on { await heart.start() } else { await heart.stop() }
-                            working = false
-                        }
-                    })
-                    .disabled(working)
-                    if heart.on {
-                        if heart.bpm > 0 {
-                            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                                Text("\(heart.bpm)").font(.system(.largeTitle, design: .rounded).weight(.semibold)).monospacedDigit()
-                                Text("次/分").font(.footnote).foregroundStyle(.secondary)
-                            }
-                            .accessibilityElement(children: .combine)
-                        } else {
-                            HStack(spacing: 8) { ProgressView(); Text("正在测量") }.font(.footnote).foregroundStyle(.secondary)
-                        }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                Toggle("实时心率", isOn: Binding { heart.on } set: { on in
+                    guard !working else { return }
+                    working = true
+                    Task {
+                        if on { await heart.start() } else { await heart.stop() }
+                        working = false
                     }
-                    Text(heart.note.isEmpty ? String(localized: "开启后，Apple Watch 将持续测量心率，AI 可以了解你当前的心率。这会消耗更多电量；关闭后不保存体能训练记录。") : heart.note)
-                        .font(.footnote).foregroundStyle(.secondary)
+                })
+                .disabled(working)
+                if heart.on {
+                    if heart.bpm > 0 {
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
+                            Text("\(heart.bpm)").font(.system(.largeTitle, design: .rounded).weight(.semibold)).monospacedDigit()
+                            Text("次/分").font(.footnote).foregroundStyle(.secondary)
+                        }
+                        .accessibilityElement(children: .combine)
+                    } else {
+                        HStack(spacing: 8) { ProgressView(); Text("正在测量") }.font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                Text(heart.note.isEmpty ? String(localized: "开启后，Apple Watch 将持续测量心率，AI 可以了解你当前的心率。这会消耗更多电量；关闭后不保存体能训练记录。") : heart.note)
+                    .font(.footnote).foregroundStyle(.secondary)
             }
-            .onAppear { if WatchShop.page != nil { (heart.on, heart.bpm) = (true, 68) } }
-            .navigationTitle("心率")
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .scenePadding(.horizontal)
         }
+        .onAppear { if WatchShop.page != nil { (heart.on, heart.bpm) = (true, 68) } }
+        .navigationTitle("心率")
     }
 }
