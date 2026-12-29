@@ -2745,16 +2745,21 @@ struct CoreTests {
         Companion.forget(a); Companion.forget(b)
         #expect(Companion.sees(a, owner: a, subject: .us))                  // 自己的
         #expect(Companion.sees(a, owner: Recall.ai, subject: .user))        // 以前没分的
-        #expect(!Companion.sees(a, owner: b, subject: .user))               // 默认互不知道
+        // 「看不到」先算出来再查：#expect 里直接写 !Companion.sees(…)，Xcode 27 编不过（跟主线程走的）
+        var seen = Companion.sees(a, owner: b, subject: .user)
+        #expect(!seen)               // 默认互不知道
         Companion.save(a, Companion(memory: .split)); Companion.save(b, Companion(memory: .split))
-        #expect(Companion.sees(a, owner: b, subject: .user))      // 跟主线程走的两句不用 && 连着：Xcode 27 编不过
-        #expect(!Companion.sees(a, owner: b, subject: .us))
+        #expect(Companion.sees(a, owner: b, subject: .user))
+        seen = Companion.sees(a, owner: b, subject: .us)
+        #expect(!seen)
         Companion.save(a, Companion(memory: .shared)); Companion.save(b, Companion(memory: .shared))
         #expect(Companion.sees(a, owner: b, subject: .us))
         Companion.save(b, Companion(memory: .own))
-        #expect(!Companion.sees(a, owner: b, subject: .user))               // 对方要互不知道：不给
+        seen = Companion.sees(a, owner: b, subject: .user)
+        #expect(!seen)               // 对方要互不知道：不给
         #expect(Companion.sees(a, chat: Entry(id: UUID(), title: "", date: .now, who: a)))
-        #expect(!Companion.sees(a, chat: Entry(id: UUID(), title: "", date: .now, who: b)))
+        seen = Companion.sees(a, chat: Entry(id: UUID(), title: "", date: .now, who: b))
+        #expect(!seen)
     }
 
     @Test func 主动消息自己定() {
