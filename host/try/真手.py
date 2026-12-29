@@ -70,6 +70,7 @@ def part(k, name, f):
     print('——', name)
     try: f()
     except Exception as e: k.ok(False, f'{name}：{e}'); shot(name + '-坏了')
+PLAIN = 'PATH PATHEXT SYSTEMROOT WINDIR COMSPEC SYSTEMDRIVE TEMP TMP HOME USERPROFILE HOMEDRIVE HOMEPATH APPDATA LOCALAPPDATA PROGRAMFILES PROGRAMFILES(X86) PROGRAMW6432 PROGRAMDATA COMMONPROGRAMFILES PSMODULEPATH LANG USERNAME OS NUMBER_OF_PROCESSORS PROCESSOR_ARCHITECTURE'.split()      # 跟 run.go 的 plainEnv 一样
 def hands():
     print('PSModulePath', os.environ.get('PSModulePath'))
     with Hands('真手', real=True, hands=True, before=two) as k:
@@ -103,9 +104,9 @@ def hands():
             vk(0x7A); k.ok(until(lambda: not seen(), 6), '浏览器全屏（看片），岛躲起来'); shot('浏览器全屏'); vk(0x7A); k.ok(until(seen, 6), '退出浏览器全屏，岛回来'); subprocess.run(['taskkill', '/T', '/F', '/PID', str(e.pid)], capture_output=True)
         def black():
             k.nub(); w1 = Watch()
-            for env in (None, {x: y for x, y in os.environ.items() if x.upper() != 'PSMODULEPATH'}):      # 这台机器自己跑一条要多久
-                at = time.time(); subprocess.run(['powershell', '-NoProfile', '-NonInteractive', '-Command', 'Get-ChildItem .'], capture_output=True, stdin=subprocess.DEVNULL, env=env, creationflags=0x08000000); print('直接跑一条', '原样' if env is None else '去掉 PSModulePath', f'{time.time() - at:.1f} 秒')
-            with w1: click(*k.at('#l-nub')); k.see('write'); time.sleep(.5); say('看看资料'); at = time.time(); vk(13); k.see('permit', 100); print(f'到等点头用了 {time.time() - at:.1f} 秒'); shot('等点头'); k.hit('#l-permit .yes'); k.paper(100)
+            for env in (None, {x: y for x, y in os.environ.items() if x.upper() in PLAIN}):      # 这台机器自己跑一条要多久
+                at = time.time(); subprocess.run(['powershell', '-NoProfile', '-NonInteractive', '-Command', 'Get-ChildItem .'], capture_output=True, stdin=subprocess.DEVNULL, env=env, cwd=k.data, creationflags=0x08000000); print('直接跑一条', '原样' if env is None else '只留后台给的那些', f'{time.time() - at:.1f} 秒')
+            with w1: click(*k.at('#l-nub')); k.see('write'); time.sleep(.5); say('看看资料'); at = time.time(); vk(13); k.see('permit', 100); print(f'到等点头用了 {time.time() - at:.1f} 秒'); [print('  ', e['at'][11:23], e['kind'], e['text'][:50]) for e in json.load(open(k.data + r'\state.json', encoding='utf-8'))['events'][-6:]]; print('  AI', [x[:60] for x in open(k.room + r'\ai.log', encoding='utf-8').read().splitlines()[-3:]]); shot('等点头'); k.hit('#l-permit .yes'); k.paper(100)
             k.ok(not w1.black(), '它跑命令的时候不冒黑窗口：' + str(w1.black()))
         for n, f in (('焦点', focus), ('拖出去', give), ('拖到桌面', desktop), ('拖进来', bring), ('单子', pick), ('点到后面', through), ('跑命令', black), ('全屏', full)): part(k, n, f)
         subprocess.run(['taskkill', '/T', '/F', '/PID', str(t.pid)], capture_output=True)
