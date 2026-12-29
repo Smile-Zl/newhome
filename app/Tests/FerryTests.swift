@@ -187,5 +187,9 @@ struct FerryTests {
         Ferry.open()
         await home.ferry()
         #expect(try await onPC(open).count == 4)
+        // 走之前收拾好：旁边那个后台一会儿还要给模拟点屏幕的用
+        Ferry.close(Backstage.link)
+        await home.ferry()
+        #expect(try await onPC(open).isEmpty)
     }
 }

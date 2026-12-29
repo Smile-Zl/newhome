@@ -1739,9 +1739,13 @@ final class WalkTests: XCTestCase {
         XCTAssert(sure.waitForExistence(timeout: 5))
         sure.tap()
         XCTAssert(app.buttons["连接电脑"].firstMatch.waitForExistence(timeout: 8), "没断开")
-        try await Task.sleep(for: .seconds(4))
-        let left = try JSONSerialization.jsonObject(with: Data(try await ask("isle").utf8)) as? [String: Any]
-        XCTAssertEqual((left?["chats"] as? [Any])?.count, 0, "断开了，电脑上还留着对话")
+        var left = ["还没问"]
+        for _ in 0..<15 where !left.isEmpty {
+            try await Task.sleep(for: .seconds(1))
+            let d = try JSONSerialization.jsonObject(with: Data(try await ask("isle").utf8)) as? [String: Any]
+            left = (d?["chats"] as? [[String: Any]] ?? []).compactMap { $0["title"] as? String }
+        }
+        XCTAssertEqual(left, [], "断开了，电脑上还留着对话")
         app.terminate()
     }
 

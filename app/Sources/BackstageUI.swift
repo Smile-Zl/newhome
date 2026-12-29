@@ -17,7 +17,7 @@ struct BackstagePage: View {
                 Section {
                     LabeledContent("电脑", value: l.name)
                     LabeledContent("状态") {
-                        if status != nil { Label("已连接", systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
+                        if status != nil { Text("已连接") }      // 用 Label 会把这一行撑高一倍（12-29 截图看到的）
                         else if trouble != nil { Text("无法连接").foregroundStyle(.secondary) }
                         else { ProgressView() }
                     }
