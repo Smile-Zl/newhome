@@ -383,7 +383,8 @@ $('#more').onsubmit = async e => {
   e.preventDefault(); const text = more.value.trim(), id = open; if (!text) return
   more.value = ''; grow(more); trouble('')
   if (once2.text !== id + text) { once2.text = id + text; once2.key = newKey() }      // 回话丢了又发一遍：还是这一句
-  try { await (chatting ? call('isle_chat_say', { chat: id, text, provider: who.value || now.pick, key: once2.key }) : call('isle_say', { task: id, text })); once2.text = ''; await look(); if (open === id) await draw(true) } catch (err) { if (open === id && !more.value) { more.value = text; grow(more) } else drafts.set(id, text); trouble(err.message) }
+  try { await (chatting ? call('isle_chat_say', { chat: id, text, provider: who.value || now.pick, key: once2.key }) : call('isle_say', { task: id, text })); once2.text = '' } catch (err) { if (open === id && !more.value) { more.value = text; grow(more) } else drafts.set(id, text); return trouble(err.message) }
+  try { await look(); if (open === id) await draw(true) } catch {}      // 已经发出去了：这一眼没看成，下一眼接着看
 }
 let sure
 function unsure() { clearTimeout(sure); sure = null; $('#stop').textContent = t('停止') }      // 换了一件就重新问

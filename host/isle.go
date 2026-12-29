@@ -82,6 +82,17 @@ func (h *Host) isleAdmin(op string, body map[string]string) (string, error) {
 		if err != nil {
 			return "", err
 		}
+		talk := ""
+		h.st.Read(func(s *State) {
+			for _, t := range s.Tasks {
+				if t.ID == body["task"] {
+					talk = t.Talk
+				}
+			}
+		})
+		if talk != "" {
+			return "ok", h.chatStop(phone, body["task"], talk)
+		}
 		return "ok", h.Cancel(phone, body["task"])
 	case "isle_seen": // 看过这一回的结果了：不再摆在顶上
 		return "ok", h.st.Do(func(s *State) error {
@@ -187,6 +198,9 @@ func (h *Host) isleNow() map[string]any {
 		}
 		all := []isleLine{}
 		for _, t := range s.Tasks {
+			if t.Talk == wiped {
+				continue
+			}
 			all = append(all, s.isleLine(t, names))
 		}
 		sort.SliceStable(all, func(i, j int) bool {
@@ -214,7 +228,7 @@ func providerName(p Provider) string {
 }
 
 func (s *State) isleLine(t Task, names map[string]string) isleLine {
-	l := isleLine{ID: t.ID, Title: t.Title, State: t.State, Watch: t.Watch != nil, Talk: t.Talk, Next: t.NextAt, At: t.Created}
+	l := isleLine{ID: t.ID, Title: t.Title, State: t.State, Watch: t.Watch != nil, Talk: talkKey(t.Talk), Next: t.NextAt, At: t.Created}
 	if !t.PC {
 		l.From = orDefault(names[t.Phone], "iPhone")
 	}

@@ -23,8 +23,11 @@ import (
 // 收进原来那段、存稳了，说一声收下（Got），再把整段的新抄本送来，这里才放手。
 // 只有手机明说「这段不要了」才删；它这回没提到的（太旧、一时读不出来）原样留着，电脑上说的一句都不丢。
 //
-// 每段一个文件，不放进 state.json：那份每改一下都整个重写。先写这里再动任务，答完先记运行再写回这里：
-// 中间断在哪一步，chatsSettle 都照任务那头的记录补齐。
+// 每段一个文件，不放进 state.json：那份每改一下都整个重写。一次只答一回（Turn），正答着又说的排着，答完接着答。
+// 哪几句是哪一回问的记在这儿，那一回答成什么样记在 state.json 的运行里，两边靠 Turn 对上：
+// 断在哪一步，chatSettle 都照着接上，不会漏、不会答两遍、也不会把旧的回答当成新问题的。
+//
+// 锁：chats.mu 在外，st.mu、h.mu 在里。动聊天的事从头到尾拿着 chats.mu 做完，关开关、撤销配对的插不进来。
 
 // ChatLine：一句。对方让忘掉的字，手机送来以前就换成「…」了
 type ChatLine struct {
@@ -40,22 +43,27 @@ type ChatLine struct {
 	// 下面几样只有「电脑上新说的」才用
 	After   string `json:"after,omitempty"`   // 说这句时，前面最后一句是哪句：手机照它插，不靠两边的钟
 	Pending bool   `json:"pending,omitempty"` // 还没答完
-	Taken   bool   `json:"taken,omitempty"`   // AI 已经看到了
+	Turn    string `json:"turn,omitempty"`    // 归哪一回答的；还排着没问出去的是空的
+	With    string `json:"with,omitempty"`    // 用哪个 AI 答
 	Got     bool   `json:"got,omitempty"`     // 手机说收下了：等它送来新的整段就扔
-	Key     string `json:"key,omitempty"`     // 岛上这一次发送的编号：回话丢了又发一遍，还是这一句
 }
 
 type Chat struct {
 	ID    string     `json:"id"`
 	Phone string     `json:"phone"`
+	Born  string     `json:"born"` // 这一份是哪次建的：删了又送来的是新的一份，以前接着它聊的那几件不算它的
 	Title string     `json:"title"`
 	Who   string     `json:"who"`
 	At    time.Time  `json:"at"`
 	Hash  string     `json:"hash"`
+	More  bool       `json:"more,omitempty"` // 太长，前面还有没带来的
+	Hid   string     `json:"hid,omitempty"`  // 这段里忘掉过哪些字的指纹：一变，以前那件就不接着用了，它还记得没盖住的
 	Lines []ChatLine `json:"lines"`
 	Added []ChatLine `json:"added,omitempty"`
 	Task  string     `json:"task,omitempty"` // 正接着它聊的那件
 	Seen  []string   `json:"seen,omitempty"` // 那件任务知道的是哪几句、按什么顺序：手机上又聊了、改了，就对不上了，从头给一遍
+	Sent  []string   `json:"sent,omitempty"` // 岛上最近几次发送的编号：回话丢了又发一遍，还是那一句
+	Away  bool       `json:"away,omitempty"` // 手机上拉了别的 AI 进来：不再接着聊，等说过的话都收走就撤
 }
 
 // 两台手机恢复过同一份备份，会有编号一样的两段：各归各的
@@ -66,17 +74,30 @@ func chatKey(phone, id string) string {
 
 func (c *Chat) key() string { return chatKey(c.Phone, c.ID) }
 
-// 现在这段从头到尾：抄本，加上电脑上新说的。新抄本里已经有的不重复
+// 接着这一份聊的任务，在 Task.Talk 上写的就是它
+func (c *Chat) talk() string { return c.key() + "/" + c.Born }
+
+func talkKey(talk string) string {
+	key, _, _ := strings.Cut(talk, "/")
+	return key
+}
+
+// 现在这段从头到尾：抄本，加上电脑上新说的。位置跟手机收进去时一个算法（Ferry.weave）：照「说的时候前面最后是哪句」
 func (c *Chat) all() []ChatLine {
-	in := map[string]bool{}
-	for _, l := range c.Lines {
-		in[l.ID] = true
-	}
-	out := append([]ChatLine{}, c.Lines...)
+	out := slices.Clone(c.Lines)
+	at := func(id string) int { return slices.IndexFunc(out, func(l ChatLine) bool { return l.ID == id }) }
 	for _, l := range c.Added {
-		if !in[l.ID] {
-			out = append(out, l)
+		if at(l.ID) >= 0 { // 新抄本里已经有的不重复
+			continue
 		}
+		i := len(out)
+		if k := at(l.After); l.After != "" && k >= 0 {
+			i = k + 1
+			for l.Mine && i < len(out) && !out[i].Mine {
+				i++
+			}
+		}
+		out = slices.Insert(out, i, l)
 	}
 	return out
 }
@@ -84,25 +105,26 @@ func (c *Chat) all() []ChatLine {
 func (c *Chat) trail() []string {
 	out := []string{}
 	for _, l := range c.all() {
+		if l.Pending && l.Turn == "" || strings.TrimSpace(l.Text) == "" {
+			continue
+		}
 		h := sha256.Sum256([]byte(map[bool]string{true: "我", false: "它"}[l.Mine] + l.Text))
 		out = append(out, l.ID+":"+hex.EncodeToString(h[:6]))
 	}
 	return out
 }
 
-// 添一句。那件任务本来就知道前面每一句的，添完还是知道
-func (c *Chat) add(at int, l ChatLine) {
-	knew := slices.Equal(c.Seen, c.trail())
-	c.Added = slices.Insert(c.Added, at, l)
-	if knew {
-		c.Seen = c.trail()
-	}
+// 那件任务知不知道现在这段的每一句。太长只带后面一截的：前面的它知道得更多，不算对不上
+func (c *Chat) knows() bool {
+	now := c.trail()
+	return slices.Equal(c.Seen, now) || c.More && len(now) > 0 && len(now) < len(c.Seen) && slices.Equal(c.Seen[len(c.Seen)-len(now):], now)
 }
 
 type chatBook struct {
 	mu  sync.Mutex
 	dir string
 	all map[string]*Chat
+	bad map[string]bool // 这会儿读不出来的：不当没有，不许盖掉，过一会儿再读
 }
 
 const (
@@ -113,24 +135,54 @@ const (
 
 var chatID = regexp.MustCompile(`^[0-9A-Fa-f-]{36}$`)
 
-func (b *chatBook) load() { // 拿着锁叫
-	if b.all != nil {
-		return
+func (b *chatBook) load() error { // 拿着锁叫
+	if b.all == nil {
+		files, err := os.ReadDir(b.dir)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		b.all, b.bad = map[string]*Chat{}, map[string]bool{}
+		for _, f := range files {
+			if key, ok := strings.CutSuffix(f.Name(), ".json"); ok {
+				b.bad[key] = true
+			} else { // 上次写到一半的
+				os.Remove(filepath.Join(b.dir, f.Name()))
+			}
+		}
 	}
-	b.all = map[string]*Chat{}
-	files, _ := os.ReadDir(b.dir)
-	for _, f := range files {
-		p := filepath.Join(b.dir, f.Name())
-		if !strings.HasSuffix(f.Name(), ".json") { // 上次写到一半的
-			os.Remove(p)
+	for key := range b.bad {
+		p := filepath.Join(b.dir, key+".json")
+		raw, err := os.ReadFile(p)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			continue
 		}
-		raw, err := os.ReadFile(p)
 		var c Chat
-		if err == nil && json.Unmarshal(raw, &c) == nil && chatID.MatchString(c.ID) && c.key()+".json" == f.Name() {
-			b.all[c.key()] = &c
+		if err == nil && json.Unmarshal(raw, &c) == nil && chatID.MatchString(c.ID) && c.key() == key {
+			b.all[key] = &c
+		} else {
+			os.Remove(p) // 坏的：里面什么也认不出来
+		}
+		delete(b.bad, key)
+	}
+	return nil
+}
+
+// 这台手机的几段（读不出来的也算）
+func (b *chatBook) of(phone string) []string {
+	var out []string
+	end := chatKey(phone, "")
+	for key := range b.all {
+		if strings.HasSuffix(key, end) {
+			out = append(out, key)
 		}
 	}
+	for key := range b.bad {
+		if strings.HasSuffix(key, end) {
+			out = append(out, key)
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 func (b *chatBook) save(c *Chat) error {
@@ -154,120 +206,90 @@ func (b *chatBook) drop(key string) error {
 		return err
 	}
 	delete(b.all, key)
+	delete(b.bad, key)
 	return nil
 }
 
-// 在锁里动一段。f 出错、存不上：连盘上一起退回原样
-func (b *chatBook) with(key string, f func(c *Chat) error) error {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.load()
-	return b.change(key, f)
-}
-
+// 在锁里动一段。f 出错、存不上：退回原样
 func (b *chatBook) change(key string, f func(c *Chat) error) error { // 拿着锁叫
 	c := b.all[key]
 	if c == nil {
 		return errNoChat
 	}
-	before, err := json.Marshal(c)
-	if err != nil {
+	next := *c
+	next.Lines, next.Added, next.Seen, next.Sent = slices.Clone(c.Lines), slices.Clone(c.Added), slices.Clone(c.Seen), slices.Clone(c.Sent)
+	if err := f(&next); err != nil {
 		return err
 	}
-	if err = f(c); err == nil {
-		err = b.save(c)
+	if err := b.save(&next); err != nil {
+		return err
 	}
-	if err != nil {
-		var back Chat
-		if json.Unmarshal(before, &back) == nil {
-			b.all[key] = &back
-			b.save(&back)
-		}
-	}
-	return err
+	b.all[key] = &next
+	return nil
 }
 
 var errNoChat = errors.New("没有这段对话")
 
 // ———— 手机来对 ————
 
-// ChatSync：手机来对一遍。Have 是它现在愿意给看的几段和各自的指纹；Gone 是明说不要了的；Got 是上回给它、它存稳了的。
+// ChatSync：手机来对一遍。Gone 是手机上删了的；Away 是拉了别的 AI 进来的；Got 是上回给它、它存稳了的。
 // Epoch 每开关一次就变大：关掉以后才到的旧请求，一律不认
 type ChatSync struct {
-	On    bool        `json:"on"`
-	Epoch int64       `json:"epoch"`
-	Have  [][2]string `json:"have"`
-	Gone  []string    `json:"gone"`
-	Got   []string    `json:"got"`
+	On    bool     `json:"on"`
+	Epoch int64    `json:"epoch"`
+	Gone  []string `json:"gone"`
+	Away  []string `json:"away"`
+	Got   []string `json:"got"`
 }
 
 var errStale = errors.New("请求已过期")
 
-func (h *Host) chatEpoch(phone string, epoch int64, on bool) error {
-	var now int64
-	h.st.Read(func(s *State) { now = s.ChatEpoch[phone] })
-	want := epoch * 2 // 末位记开没开：同一次里先开后关也分得清
-	if !on {
-		want++
-	}
-	if want == now {
-		return nil
-	}
-	return h.st.Do(func(s *State) error {
-		if want < s.ChatEpoch[phone] {
-			return errStale
-		}
-		if s.ChatEpoch == nil {
-			s.ChatEpoch = map[string]int64{}
-		}
-		s.ChatEpoch[phone] = want
-		return nil
+// 还配着对吗、开关到第几次了（末位记开没开：同一次里先开后关也分得清）
+func (h *Host) chatGate(phone string) (paired bool, now int64) {
+	h.st.Read(func(s *State) {
+		paired = slices.ContainsFunc(s.Phones, func(p Phone) bool { return p.ID == phone })
+		now = s.ChatEpoch[phone]
 	})
+	return
 }
 
 func (h *Host) ChatsSync(phone string, q ChatSync) (map[string]any, error) {
-	if err := h.chatEpoch(phone, q.Epoch, q.On); err != nil {
-		return nil, err
-	}
-	h.chatsSettle()
 	b := h.chats
 	b.mu.Lock()
-	b.load()
-	drop := map[string]bool{}
-	for _, id := range q.Gone {
-		drop[id] = true
-	}
-	var gone []string
-	for key, c := range b.all {
-		if c.Phone == phone && (!q.On || drop[c.ID]) {
-			gone = append(gone, key)
-		}
-	}
-	b.mu.Unlock()
-	for _, key := range gone {
-		if err := h.chatDrop(phone, key); err != nil {
-			return nil, err // 没删成：手机下回还会说
-		}
-	}
-	want, held, lines := []string{}, []string{}, []map[string]any{}
-	if !q.On {
-		return map[string]any{"want": want, "lines": lines, "held": held}, nil
-	}
-	got := map[string]bool{}
-	for _, id := range q.Got {
-		got[id] = true
-	}
-	b.mu.Lock()
 	defer b.mu.Unlock()
-	for key, c := range b.all {
-		if c.Phone != phone {
+	paired, now := h.chatGate(phone)
+	want := q.Epoch * 2
+	if !q.On {
+		want++
+	}
+	if !paired || want < now {
+		return nil, errStale
+	}
+	if err := b.load(); err != nil {
+		return nil, err
+	}
+	held, lines, dropped := [][2]string{}, []map[string]any{}, false
+	for _, key := range b.of(phone) {
+		h.chatSettle(key)
+		c := b.all[key]
+		has := func(all []string) bool { return c != nil && slices.Contains(all, c.ID) }
+		if !q.On || has(q.Gone) {
+			if err := b.drop(key); err != nil {
+				return nil, err // 没删成：手机下回还会说
+			}
+			dropped = true
 			continue
 		}
-		held = append(held, c.ID)
-		if slices.ContainsFunc(c.Added, func(l ChatLine) bool { return got[l.ID] && !l.Got }) {
+		if c == nil { // 这会儿读不出来
+			continue
+		}
+		got := func(l ChatLine) bool { return slices.Contains(q.Got, l.ID) }
+		if has(q.Away) != c.Away || want > now || slices.ContainsFunc(c.Added, got) {
 			err := b.change(key, func(c *Chat) error {
-				for i := range c.Added {
-					c.Added[i].Got = c.Added[i].Got || got[c.Added[i].ID]
+				c.Away = has(q.Away)
+				for i := range c.Added { // 换了一次号（重新打开、手机换回了旧备份）：以前说收下的不算数，再给它一遍，它自己认得出有没有
+					l := &c.Added[i]
+					l.Got = l.Got && want == now || got(*l)
 				}
 				return nil
 			})
@@ -276,43 +298,67 @@ func (h *Host) ChatsSync(phone string, q ChatSync) (map[string]any, error) {
 			}
 			c = b.all[key]
 		}
+		left := false
 		for _, l := range c.Added {
+			left = left || !l.Got
 			if !l.Pending && !l.Got {
 				lines = append(lines, map[string]any{"chat": c.ID, "id": l.ID, "after": l.After, "mine": l.Mine, "text": l.Text, "at": l.At.UTC().Format("2006-01-02T15:04:05.000Z"),
 					"by": l.By, "task": l.Task, "run": l.Run, "files": l.Files, "trouble": l.Trouble})
 			}
 		}
+		if c.Away && !left { // 说过的都收走了：撤
+			if err := b.drop(key); err != nil {
+				return nil, err
+			}
+			dropped = true
+			continue
+		}
+		held = append(held, [2]string{c.ID, c.Hash})
 	}
-	for _, x := range q.Have {
-		if c := b.all[chatKey(phone, x[0])]; chatID.MatchString(x[0]) && (c == nil || c.Hash != x[1]) {
-			want = append(want, x[0])
+	if want > now {
+		err := h.st.Do(func(s *State) error {
+			if s.ChatEpoch == nil {
+				s.ChatEpoch = map[string]int64{}
+			}
+			s.ChatEpoch[phone] = want
+			return nil
+		})
+		if err != nil {
+			return nil, err
 		}
 	}
-	return map[string]any{"want": want, "lines": lines, "held": held}, nil // held：这边现在有哪几段。手机照它认出自己删了的
+	if dropped {
+		h.wg.Add(1)
+		go func() { defer h.wg.Done(); h.chatsSweep() }()
+	}
+	return map[string]any{"held": held, "lines": lines}, nil // held：这边现在有哪几段、各是哪一版。要不要再送、是不是自己删了的，手机照它认
 }
 
 // 手机送来几段的新抄本
 func (h *Host) ChatsPut(phone string, epoch int64, chats []Chat) error {
-	var now int64
-	h.st.Read(func(s *State) { now = s.ChatEpoch[phone] })
-	if now != epoch*2 { // 已经关了，或者是上一次开着时的
-		return errStale
-	}
 	b := h.chats
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.load()
+	if paired, now := h.chatGate(phone); !paired || now != epoch*2 { // 已经关了，或者是上一次开着时的
+		return errStale
+	}
+	if err := b.load(); err != nil {
+		return err
+	}
 	for _, n := range chats {
 		if !chatID.MatchString(n.ID) {
 			return errors.New("对话编号不对")
 		}
 		key := chatKey(phone, n.ID)
 		c := b.all[key]
+		if b.bad[key] { // 盘上有、这会儿读不出来：里面可能还有没收走的，不盖
+			continue
+		}
 		if c == nil {
 			if len(b.all) >= chatsMost && !b.evict() {
 				return errors.New("对话太多")
 			}
-			c = &Chat{ID: n.ID, Phone: phone}
+			c = &Chat{ID: n.ID, Phone: phone, Born: randomID(6)}
 		}
 		if len(n.Lines) > linesMost {
 			n.Lines = n.Lines[len(n.Lines)-linesMost:]
@@ -338,6 +384,10 @@ func (h *Host) ChatsPut(phone string, epoch int64, chats []Chat) error {
 		}
 		next := *c
 		next.Title, next.Who, next.At, next.Hash, next.Lines, next.Added = cutRunes(n.Title, 120), cutRunes(n.Who, 60), n.At, cutRunes(n.Hash, 100), lines, left
+		next.More, next.Hid, next.Away = n.More, cutRunes(n.Hid, 100), false
+		if next.Hid != c.Hid {
+			next.Seen = nil
+		}
 		if err := b.save(&next); err != nil {
 			return err
 		}
@@ -397,13 +447,15 @@ func (c *Chat) script() string {
 }
 
 // 开跑的时候才把前情拼上：存档里只留对方这句，不然每存一回都要重写几万字
-func (h *Host) chatPrompt(key, text string) string {
+func (h *Host) chatPrompt(talk, text string) string {
 	b := h.chats
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.load()
-	c := b.all[key]
-	if c == nil {
+	c := (*Chat)(nil)
+	if b.load() == nil {
+		c = b.all[talkKey(talk)]
+	}
+	if c == nil || c.talk() != talk {
 		return text
 	}
 	old := c.script()
@@ -414,7 +466,7 @@ func (h *Host) chatPrompt(key, text string) string {
 		"\n</前情>\n\n现在用户在电脑上接着说：\n\n" + text
 }
 
-// 接着某一段说一句。send：岛上这一次发送的编号
+// 接着某一段说一句。send：岛上这一次发送的编号。回了 nil 就是记下了，答没答成都会写在这句后面
 func (h *Host) ChatSay(key, text, provider, send string) error {
 	text = strings.TrimSpace(text)
 	if text == "" {
@@ -423,88 +475,119 @@ func (h *Host) ChatSay(key, text, provider, send string) error {
 	if len([]rune(text)) > 8000 {
 		return errors.New("内容太长")
 	}
-	had, live := map[string]string{}, map[string]bool{} // 任务编号 → 用的哪个 AI；还活着没有
+	ok, first := false, ""
 	h.st.Read(func(s *State) {
-		ok := false
-		for _, p := range s.Providers {
+		for i, p := range s.Providers {
+			if i == 0 {
+				first = p.ID
+			}
 			ok = ok || p.ID == provider
 		}
-		if !ok {
-			provider = ""
-			if len(s.Providers) > 0 {
-				provider = s.Providers[0].ID
-			}
-		}
-		for _, t := range s.Tasks {
-			if t.Talk == key {
-				had[t.ID], live[t.ID] = t.Provider, t.State == "active"
-			}
-		}
 	})
+	if !ok {
+		provider = first
+	}
 	if provider == "" {
 		return errors.New("请先选择执行任务的 AI")
 	}
-	old := ""
-	err := h.chats.with(key, func(c *Chat) error {
-		if send != "" && slices.ContainsFunc(c.all(), func(l ChatLine) bool { return l.Key == send }) {
-			return nil
-		}
-		line := ChatLine{ID: newUUID(), Mine: true, Text: text, At: time.Now(), Pending: true, Key: send}
+	b := h.chats
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if err := b.load(); err != nil {
+		return err
+	}
+	c := b.all[key]
+	if c == nil || c.Away {
+		return errNoChat
+	}
+	if send != "" && slices.Contains(c.Sent, send) {
+		return nil
+	}
+	err := b.change(key, func(c *Chat) error {
+		line := ChatLine{ID: newUUID(), Mine: true, Text: text, At: time.Now(), Pending: true, With: provider}
 		if all := c.all(); len(all) > 0 {
 			line.After = all[len(all)-1].ID
 		}
-		by, ok := had[c.Task]
-		if ok && (live[c.Task] || by == provider && slices.Equal(c.Seen, c.trail())) { // 正答着的插进去；答完了、手机上也没再聊的，接着原来那件说，它记得前面做过什么
-			n := len(c.Added)
-			line.Task = c.Task
-			c.add(n, line)
-			if err := h.chats.save(c); err != nil { // 先记下这句，再去说
-				return err
-			}
-			if _, err := h.Say(c.Phone, c.Task, text); err == nil {
-				return nil
-			}
-			c.Added = c.Added[:n]
-		}
-		old = c.Task
-		t := Task{ID: randomID(8), Title: orDefault(c.Title, firstLine(text, 24)), Prompt: text, Provider: provider, Schedule: Schedule{Kind: "once"}, PC: true, Talk: key}
-		line.Task, line.Taken, c.Task = t.ID, true, t.ID
 		c.Added = append(c.Added, line)
-		c.Seen = c.trail()
-		if err := h.chats.save(c); err != nil {
-			return err
+		if c.Sent = append(c.Sent, send); len(c.Sent) > 30 {
+			c.Sent = c.Sent[len(c.Sent)-30:]
 		}
-		_, err := h.addTask(c.Phone, t)
-		return err
+		return nil
 	})
 	if err != nil {
 		return err
 	}
 	h.st.Do(func(s *State) error { s.IslePick = provider; return nil })
-	if old != "" {
-		h.wipeTask(old, true)
+	h.chatSettle(key)
+	return nil
+}
+
+// 排着的几句问出去。拿着 chats 的锁叫，这段没有正在答的才叫
+func (h *Host) chatAsk(key string) error {
+	b := h.chats
+	c := b.all[key]
+	var said []string
+	with := ""
+	for _, l := range c.Added {
+		if l.Pending && l.Turn == "" {
+			said, with = append(said, l.Text), l.With
+		}
+	}
+	text, turn, old := strings.Join(said, "\n\n"), randomID(8), ""
+	if c.knows() { // 手机上没再聊、AI 也没换：接着原来那件说，它记得前面做过什么
+		h.st.Read(func(s *State) {
+			for _, t := range s.Tasks {
+				if t.ID == c.Task && t.Talk == c.talk() && t.State != "active" && t.Provider == with {
+					old = t.ID
+				}
+			}
+		})
+	}
+	for _, id := range []string{old, randomID(8)} {
+		if id == "" {
+			continue
+		}
+		err := b.change(key, func(c *Chat) error { // 先记下是哪一回问的，再去开这一回：中间断了，chatSettle 看得出没开成
+			for i := range c.Added {
+				if l := &c.Added[i]; l.Pending && (l.Turn == "" || l.Turn == turn) {
+					l.Turn, l.Task = turn, id
+				}
+			}
+			c.Task, c.Seen = id, c.trail()
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+		if id != old {
+			_, err = h.addTask(c.Phone, Task{ID: id, Title: orDefault(c.Title, firstLine(text, 24)), Prompt: text, Provider: with, Schedule: Schedule{Kind: "once"}, PC: true, Talk: c.talk(), Turn: turn})
+			if err != nil {
+				return h.chatAnswer(key, turn, Task{ID: id}, Run{State: "failed", Error: err.Error()})
+			}
+			return nil
+		}
+		err = h.st.Do(func(s *State) error {
+			for i := range s.Tasks {
+				if t := &s.Tasks[i]; t.ID == old && t.State != "active" {
+					t.Prompt, t.Notes, t.Turn, t.State, t.NextAt = text, []string{text}, turn, "active", time.Now()
+					if t.Words = append(t.Words, Word{At: time.Now(), Text: text}); len(t.Words) > 80 {
+						t.Words = t.Words[len(t.Words)-80:]
+					}
+					return nil
+				}
+			}
+			return errNoChat
+		})
+		if err == nil {
+			h.poke()
+			return nil
+		}
 	}
 	return nil
 }
 
-// AI 刚取走了 n 句补充：是哪几句（按说的先后）
-func (h *Host) chatTook(key, task string, n int) {
-	h.chats.with(key, func(c *Chat) error {
-		for i := range c.Added {
-			if l := &c.Added[i]; n > 0 && l.Task == task && l.Pending && !l.Taken {
-				l.Taken = true
-				n--
-			}
-		}
-		return nil
-	})
-}
-
-// 答完一回：回答放在它看到过的那几句后面。没看到的（刚收工时又补的）留给下一回
-func (h *Host) chatDone(t Task, run, state, text string, files []string) {
-	if t.Talk == "" || state == "waiting" {
-		return
-	}
+// 这一回的回答写进来，放在它答的那几句后面。拿着 chats 的锁叫
+func (h *Host) chatAnswer(key, turn string, t Task, r Run) error {
 	by := ""
 	h.st.Read(func(s *State) {
 		for _, p := range s.Providers {
@@ -513,137 +596,203 @@ func (h *Host) chatDone(t Task, run, state, text string, files []string) {
 			}
 		}
 	})
-	h.chats.with(t.Talk, func(c *Chat) error {
-		last := -1
+	return h.chats.change(key, func(c *Chat) error {
+		knew, last := c.knows(), -1
 		for i := range c.Added {
-			if l := &c.Added[i]; l.Pending && l.Taken && l.Task == t.ID {
+			if l := &c.Added[i]; l.Pending && l.Turn == turn {
 				l.Pending, last = false, i
 			}
 		}
 		if last < 0 {
-			return errors.New("没有在等的")
+			return errNoChat
 		}
-		line := ChatLine{ID: newUUID(), Text: text, At: time.Now(), By: by, Task: t.ID, Run: run, Files: files, After: c.Added[last].ID}
-		if state != "done" {
-			line.Text, line.Trouble = "", orDefault(text, "没有答完")
+		line := ChatLine{ID: newUUID(), Text: r.Summary, At: time.Now(), By: by, Task: t.ID, Run: r.ID, Files: r.Files, After: c.Added[last].ID}
+		if r.State != "done" {
+			line.Text, line.Trouble = "", orDefault(r.Error, "没有答完")
 		}
-		c.add(last+1, line)
+		c.Added = slices.Insert(c.Added, last+1, line)
+		if knew {
+			c.Seen = c.trail()
+		}
 		return nil
 	})
 }
 
-// 还挂着「在答」、可那件任务早就不在跑了的：照任务那头的记录补上。
-// 后台重开、答完没写进去、记下了还没来得及交代，都从这里接上
-func (h *Host) chatsSettle() {
-	type open struct{ key, task string }
-	var all []open
-	told := map[string]bool{} // 这几回的回答已经在聊天里了：任务最近那回要是它，说明后来问的还没答
+// 这段走到哪了，照任务那头的记录往下推一步：答完的写进来，没开成的重新排，排着的问出去。拿着 chats 的锁叫
+func (h *Host) chatSettle(key string) {
+	for range 4 {
+		c := h.chats.all[key]
+		if c == nil {
+			return
+		}
+		turn, id, wait := "", "", false
+		for _, l := range c.Added {
+			if l.Pending && l.Turn != "" {
+				turn, id = l.Turn, l.Task
+				break
+			}
+			wait = wait || l.Pending
+		}
+		if turn == "" {
+			if wait {
+				h.chatAsk(key)
+			}
+			return
+		}
+		busy := h.busy(id) // 先看在不在跑，再读记录：不在跑了，记录就是最后的样子
+		var t Task
+		var r Run
+		h.st.Read(func(s *State) {
+			for _, x := range s.Tasks {
+				if x.ID == id {
+					t = x
+				}
+			}
+			for _, x := range s.Runs {
+				if x.Task == id && x.Turn == turn {
+					r = x
+				}
+			}
+		})
+		var err error
+		switch over := r.ID != "" && r.State != "running" && r.State != "waiting"; {
+		case over:
+			err = h.chatAnswer(key, turn, t, r)
+		case t.ID == "" || t.Turn != turn: // 刚记下就断了，没开成
+			err = h.chats.change(key, func(c *Chat) error {
+				for i := range c.Added {
+					if l := &c.Added[i]; l.Pending && l.Turn == turn {
+						l.Turn = ""
+					}
+				}
+				return nil
+			})
+		case t.State != "active" && !busy:
+			err = h.chatAnswer(key, turn, t, Run{ID: r.ID, State: "cancelled", Error: "已停止"})
+		default:
+			return
+		}
+		if err != nil {
+			return
+		}
+	}
+}
+
+// 一回跑完了
+func (h *Host) chatDone(t Task) {
+	if t.Talk == "" {
+		return
+	}
+	h.chats.mu.Lock()
+	defer h.chats.mu.Unlock()
+	if h.chats.load() == nil {
+		h.chatSettle(talkKey(t.Talk))
+	}
+}
+
+// 岛上点了停止：正答的这回停下，排着的也不再问
+func (h *Host) chatStop(phone, id, talk string) error {
 	b := h.chats
 	b.mu.Lock()
-	b.load()
-	for key, c := range b.all {
-		for _, l := range c.all() {
-			told[l.Run] = true
-		}
+	defer b.mu.Unlock()
+	if err := b.load(); err != nil {
+		return err
+	}
+	key, turn := talkKey(talk), ""
+	if c := b.all[key]; c != nil {
 		for _, l := range c.Added {
-			if x := (open{key, l.Task}); l.Pending && !slices.Contains(all, x) {
-				all = append(all, x)
+			if l.Pending && l.Turn != "" {
+				turn = l.Turn
 			}
+		}
+	}
+	if turn != "" {
+		b.change(key, func(c *Chat) error {
+			for i := range c.Added {
+				if l := &c.Added[i]; l.Pending && l.Turn == "" {
+					l.Turn, l.Task = turn, id
+				}
+			}
+			return nil
+		})
+	}
+	err := h.Cancel(phone, id)
+	h.chatSettle(key)
+	return err
+}
+
+// 隔一会儿看一遍：该写进来的写进来，该抹的抹掉
+func (h *Host) chatsTick() {
+	b := h.chats
+	b.mu.Lock()
+	if b.load() == nil {
+		for key := range b.all {
+			h.chatSettle(key)
 		}
 	}
 	b.mu.Unlock()
-	for _, x := range all {
-		if h.busy(x.task) {
-			continue
-		}
-		t, state, run := Task{ID: x.task, Talk: x.key}, "", Run{State: "interrupted", Error: "后台重启，这次没跑完"}
-		h.st.Read(func(s *State) {
-			for _, y := range s.Tasks {
-				if y.ID == x.task {
-					t, state = y, y.State
-				}
-			}
-			if r := latest(s.Runs, x.task); r != nil && !told[r.ID] {
-				run = *r
-			}
-		})
-		if state == "active" || h.busy(x.task) {
-			continue
-		}
-		h.chatTook(x.key, x.task, 99)
-		h.chatDone(t, run.ID, run.State, orDefault(run.Summary, run.Error), run.Files)
-	}
+	h.chatsSweep()
 }
 
 // ———— 不要了 ————
 
-// Wipe：一段不要了，接着它聊的这几件要抹。记在存档里：抹到一半关了，下次接着抹
-type Wipe struct {
-	Phone string   `json:"phone"`
-	Tasks []string `json:"tasks"`
-}
-
-func (h *Host) chatDrop(phone, key string) error {
-	err := h.st.Do(func(s *State) error {
-		w := Wipe{Phone: phone}
-		for _, t := range s.Tasks {
-			if t.Talk == key {
-				w.Tasks = append(w.Tasks, t.ID)
-			}
-		}
-		if len(w.Tasks) > 0 {
-			s.Wipes = append(s.Wipes, w)
-		}
-		return nil
-	})
-	if err != nil {
-		return err
+// 接着哪一份聊的写在任务上（Task.Talk）。那一份没了、或者它已经换了一件新的接着聊，这件就不要了：
+// 停下来，说过的话、做过的步骤都抹掉。不另外记账，抹到一半关了、有文件占着删不掉，下回照样认得出来，接着抹
+func (h *Host) chatsSweep() {
+	if !h.wiping.TryLock() {
+		return
 	}
+	defer h.wiping.Unlock()
 	b := h.chats
 	b.mu.Lock()
-	b.load()
-	err = b.drop(key)
-	b.mu.Unlock()
-	h.wg.Add(1)
-	go func() { defer h.wg.Done(); h.sweepWipes() }()
-	return err
-}
-
-func (h *Host) sweepWipes() {
-	h.wiping.Lock()
-	defer h.wiping.Unlock()
-	var all []Wipe
-	h.st.Read(func(s *State) { all = append(all, s.Wipes...) })
-	for _, w := range all {
-		ok := true
-		for _, id := range w.Tasks {
-			h.Cancel(w.Phone, id)
-			for i := 0; i < 400 && h.busy(id); i++ { // 等手上那步收完：不然它又写回来
-				time.Sleep(250 * time.Millisecond)
-			}
-			ok = !h.busy(id) && h.wipeTask(id, false) && ok
+	if b.load() != nil {
+		b.mu.Unlock()
+		return
+	}
+	now := map[string]string{} // 哪一份 → 正接着它聊的那件
+	for key, c := range b.all {
+		if paired, _ := h.chatGate(c.Phone); paired || b.drop(key) != nil { // 手机已经不配对了的：整段不留
+			now[c.talk()] = c.Task
 		}
-		if ok {
-			h.st.Do(func(s *State) error {
-				s.Wipes = slices.DeleteFunc(s.Wipes, func(x Wipe) bool { return x.Phone == w.Phone && slices.Equal(x.Tasks, w.Tasks) })
-				return nil
-			})
+	}
+	var old []Task
+	h.st.Read(func(s *State) {
+		for _, t := range s.Tasks {
+			if t.Talk != "" && t.Talk != wiped && !b.bad[talkKey(t.Talk)] && now[t.Talk] != t.ID {
+				old = append(old, t)
+			}
+		}
+	})
+	b.mu.Unlock()
+	for _, t := range old {
+		if t.State == "active" || h.busy(t.ID) {
+			h.Cancel(t.Phone, t.ID)
+		}
+		for i := 0; i < 400 && h.busy(t.ID); i++ { // 等手上那步收完：不然它又写回来
+			time.Sleep(50 * time.Millisecond)
+		}
+		if !h.busy(t.ID) {
+			h.wipeTask(t.ID)
 		}
 	}
 }
 
-// 一件接着聊的：说过的话、做过的步骤都抹掉。交过文件的只留文件（手机上那张卡还点得开），别的整件拿走。
-// idle：只是换了一件新的接着聊，还活着的、交过文件的不动
-func (h *Host) wipeTask(id string, idle bool) bool {
-	keep := errors.New("留着")
-	err := h.st.Do(func(s *State) error {
+const wiped = "-" // 话已经抹掉、只留着交过的文件的（手机上那张卡还点得开）
+
+// 盘上的先删干净，最后才动记录：有一样没删成，记录还在，下回接着来
+func (h *Host) wipeTask(id string) {
+	gone := func(err error) bool { return err == nil || errors.Is(err, os.ErrNotExist) }
+	files := false
+	h.st.Read(func(s *State) {
+		files = slices.ContainsFunc(s.Runs, func(r Run) bool { return r.Task == id && len(r.Files) > 0 })
+	})
+	if !h.dropSession(id) || !gone(os.Remove(h.talkPath(id))) || !gone(os.RemoveAll(workDir(h.st.Dir(), id))) { // 交出来的文件另存着一份（runs），不在这儿
+		return
+	}
+	h.st.Do(func(s *State) error {
 		at := slices.IndexFunc(s.Tasks, func(t Task) bool { return t.ID == id })
 		if at < 0 {
 			return nil
-		}
-		files := slices.ContainsFunc(s.Runs, func(r Run) bool { return r.Task == id && len(r.Files) > 0 })
-		if idle && (files || s.Tasks[at].State == "active" || h.busy(id)) {
-			return keep
 		}
 		s.Runs = slices.DeleteFunc(s.Runs, func(r Run) bool { return r.Task == id && len(r.Files) == 0 })
 		for i := range s.Runs {
@@ -655,58 +804,37 @@ func (h *Host) wipeTask(id string, idle bool) bool {
 		s.Approvals = slices.DeleteFunc(s.Approvals, func(a Approval) bool { return a.Task == id })
 		if files {
 			t := &s.Tasks[at]
-			t.Title, t.Prompt, t.Notes, t.Words, t.State = "", "", nil, nil, "ended"
+			t.Title, t.Prompt, t.Notes, t.Words, t.State, t.Talk = "", "", nil, nil, "ended", wiped
 		} else {
 			s.Tasks = slices.Delete(s.Tasks, at, at+1)
 		}
 		return nil
 	})
-	if err != nil {
-		return errors.Is(err, keep)
-	}
-	h.dropSession(id)
-	gone := func(err error) bool { return err == nil || errors.Is(err, os.ErrNotExist) }
-	return gone(os.Remove(h.talkPath(id))) && gone(os.RemoveAll(workDir(h.st.Dir(), id)))
 }
 
 var sessionID = regexp.MustCompile(`^[0-9a-fA-F-]{30,40}$`)
 
-// Claude Code、Codex 自己也记着这段来回：照这件的会话编号，只删这一份
-func (h *Host) dropSession(task string) {
+// Claude Code、Codex 自己也记着这段来回：照这件的会话编号，只删这一份。回：删干净了没有
+func (h *Host) dropSession(task string) bool {
 	raw, err := os.ReadFile(h.talkPath(task))
+	if err != nil {
+		return errors.Is(err, os.ErrNotExist)
+	}
 	var t talk
-	home, herr := os.UserHomeDir()
-	if err != nil || herr != nil || json.Unmarshal(raw, &t) != nil || !sessionID.MatchString(t.Session) {
-		return
+	home, err := os.UserHomeDir()
+	if err != nil || json.Unmarshal(raw, &t) != nil || !sessionID.MatchString(t.Session) {
+		return true
 	}
 	look := map[string]string{
 		"codex":       filepath.Join(orDefault(os.Getenv("CODEX_HOME"), filepath.Join(home, ".codex")), "sessions", "*", "*", "*", "rollout-*-"+t.Session+".jsonl"),
 		"claude-code": filepath.Join(orDefault(os.Getenv("CLAUDE_CONFIG_DIR"), filepath.Join(home, ".claude")), "projects", "*", t.Session+".jsonl"),
 	}[t.Style]
-	if look == "" {
-		return
-	}
 	files, _ := filepath.Glob(look)
+	ok := true
 	for _, f := range files {
-		os.Remove(f)
+		ok = os.Remove(f) == nil && ok
 	}
-}
-
-// 这台手机不要了：它的对话一段不留
-func (h *Host) chatsForget(phone string) {
-	b := h.chats
-	b.mu.Lock()
-	b.load()
-	var keys []string
-	for key, c := range b.all {
-		if c.Phone == phone {
-			keys = append(keys, key)
-		}
-	}
-	b.mu.Unlock()
-	for _, key := range keys {
-		h.chatDrop(phone, key)
-	}
+	return ok
 }
 
 // ———— 岛上看的 ————
@@ -727,6 +855,9 @@ func (h *Host) isleChats() []isleChat {
 	b.load()
 	out := []isleChat{}
 	for key, c := range b.all {
+		if c.Away {
+			continue
+		}
 		x := isleChat{key, c.Title, c.Who, c.At, c.Task}
 		for _, l := range c.Added {
 			if l.At.After(x.At) {
@@ -744,7 +875,7 @@ func (h *Host) isleChat(key string) (map[string]any, error) {
 	b.mu.Lock()
 	b.load()
 	c := b.all[key]
-	if c == nil {
+	if c == nil || c.Away {
 		b.mu.Unlock()
 		return nil, errNoChat
 	}

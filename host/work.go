@@ -70,11 +70,17 @@ func (h *Host) work(ctx context.Context, t Task, run, said string) (Result, erro
 	if said != "" {
 		step("say", said)
 		if past.Session == "" && len(past.Msgs) == 0 { // 没有上次的来回可接：连原来的要求一起给，上次做的东西在文件夹里
-			t.Prompt += h.again(t.ID, run) + "\n\n补充：" + said
+			if t.Talk == "" { // 接着聊的：Prompt 本来就是前情加上现在这句
+				t.Prompt += h.again(t.ID, run) + "\n\n补充：" + said
+			}
 			said = ""
 		}
 	} else {
 		past = talk{Style: p.Style} // 每天定时跑的：每次从头来
+	}
+	var had map[string]string // 接着聊的：以前几回就在的文件，这回没动就不再交一遍
+	if t.Talk != "" {
+		had = marks(dir)
 	}
 	var res Result
 	var err error
@@ -160,7 +166,7 @@ func (h *Host) work(ctx context.Context, t Task, run, said string) (Result, erro
 	default:
 		return Result{}, errors.New("不认得这种干活方式：" + p.Style)
 	}
-	res.Files = snapshot(dir, filepath.Join(h.st.Dir(), "runs", run))
+	res.Files = snapshot(dir, filepath.Join(h.st.Dir(), "runs", run), had)
 	return res, err
 }
 
@@ -252,8 +258,9 @@ func (h *Host) overBudget() string {
 
 // 这次任务交出来的文件：只算普通文件（链接、快捷方式、文件夹都不算）
 // 这次交出来的文件拷一份到这次运行自己的文件夹：以后任务文件夹里改了，这次的结果也不变
-func snapshot(work, out string) []string {
-	names := listFiles(work)
+func snapshot(work, out string, had map[string]string) []string {
+	now := marks(work)
+	names := slices.DeleteFunc(listFiles(work), func(n string) bool { return had[n] != "" && had[n] == now[n] })
 	if len(names) == 0 {
 		return nil
 	}
@@ -283,6 +290,17 @@ func snapshot(work, out string) []string {
 		}
 	}
 	return kept
+}
+
+// 文件夹里每个文件现在是哪一版
+func marks(dir string) map[string]string {
+	out := map[string]string{}
+	for _, n := range listFiles(dir) {
+		if i, err := os.Lstat(filepath.Join(dir, n)); err == nil {
+			out[n] = fmt.Sprint(i.Size(), i.ModTime().UnixNano())
+		}
+	}
+	return out
 }
 
 func workDir(data, task string) string { return filepath.Join(data, "work", filepath.Base(task)) }
@@ -324,15 +342,15 @@ func (h *Host) runTalk(ctx context.Context, t Task, dir, name string, past talk,
 	for first := true; ; first = false {
 		res, session, err := runCLI(ctx, dir, name, args(past.Session), prompt, step, parse)
 		if first && err != nil && ctx.Err() == nil && past.Session != "" && session == "" && res.Tokens == 0 { // 它自己那段会话没了（清过、换了地方）：重新开一段，连原来的要求一起给
-			res, session, err = runCLI(ctx, dir, name, args(""), t.Prompt+h.again(t.ID, "")+"\n\n补充："+said+t.tail(), step, parse)
+			again := h.again(t.ID, "") + "\n\n补充：" + said
+			if t.Talk != "" {
+				again = ""
+			}
+			res, session, err = runCLI(ctx, dir, name, args(""), t.Prompt+again+t.tail(), step, parse)
 		}
 		all.Tokens += res.Tokens
 		if res.Summary != "" {
-			if t.Talk != "" && all.Summary != "" { // 聊天里连着问了两句：两句的回答都要，不能只剩后一个
-				all.Summary += "\n\n" + res.Summary
-			} else {
-				all.Summary = res.Summary
-			}
+			all.Summary = res.Summary
 		}
 		if session != "" {
 			past.Session = session

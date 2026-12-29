@@ -69,8 +69,7 @@ func (h *Host) Serve(ctx context.Context, addr string) error {
 		ln.Close()
 		return err
 	}
-	h.chatsSettle()
-	go h.sweepWipes() // 上次没抹完的
+	go h.chatsTick() // 上次断在半路的接上
 	if _, p, err := net.SplitHostPort(addr); err == nil {
 		h.port, _ = strconv.Atoi(p)
 	}
@@ -113,7 +112,7 @@ func (h *Host) Admin(op string, body map[string]string) (string, error) {
 	case "revoke":
 		err := h.st.Revoke(body["id"])
 		if err == nil {
-			h.chatsForget(body["id"])
+			h.chatsSweep() // 它的对话一段不留
 		}
 		return "已撤销", err
 	case "provider":

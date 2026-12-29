@@ -14,7 +14,7 @@ import (
 
 // 手机交来一个任务：检查一遍、算好第一次什么时候跑
 func (h *Host) AddTask(phone string, t Task) (Task, error) {
-	t.ID, t.PC, t.Words, t.Seen, t.Note, t.Talk = "", false, nil, "", "", "" // 这几样是后台自己记的，不听手机的
+	t.ID, t.PC, t.Words, t.Seen, t.Note, t.Talk, t.Turn = "", false, nil, "", "", "", "" // 这几样是后台自己记的，不听手机的
 	return h.addTask(phone, t)
 }
 
@@ -339,6 +339,8 @@ func (h *Host) loop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
+			h.wg.Add(1)
+			go func() { defer h.wg.Done(); h.chatsTick() }()
 		case <-h.wake:
 		}
 	}
@@ -542,7 +544,7 @@ func (h *Host) runTask(ctx context.Context, stop context.CancelFunc, t Task, run
 	quiet := t.Watch != nil // 盯网页：没变化不吭声，不留运行记录
 	if !quiet {
 		h.st.Do(func(s *State) error {
-			s.Runs = append(s.Runs, Run{ID: runID, Task: t.ID, State: "running", Started: time.Now()})
+			s.Runs = append(s.Runs, Run{ID: runID, Task: t.ID, Turn: t.Turn, State: "running", Started: time.Now()})
 			s.log(t.ID, runID, "started", "开始："+t.Title)
 			return nil
 		})
@@ -621,7 +623,7 @@ func (h *Host) runTask(ctx context.Context, stop context.CancelFunc, t Task, run
 		s.log(t.ID, runID, state, firstLine(text, 200))
 		return nil
 	})
-	h.chatDone(t, runID, state, text, res.Files)
+	h.chatDone(t)
 	if t.Talk == "" && (!quiet || res.Hit || err != nil || expired) { // 接着聊天说的：人就在电脑前，不往手机上推
 		h.notify(t.Phone)
 	}

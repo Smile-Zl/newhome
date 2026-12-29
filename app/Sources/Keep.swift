@@ -233,8 +233,25 @@ nonisolated struct Shelf: Sendable {
         return false
     }
 
-    /// 盘上还有这段吗（读不读得出来不管）
-    func has(_ id: UUID) -> Bool { FileManager.default.fileExists(atPath: file(id).path(percentEncoded: false)) }
+    /// 确实删了：主文件、早的几截都不在，而且是「没有这个东西」，不是这会儿读不出来
+    func gone(_ id: UUID) -> Bool {
+        func missing(_ u: URL) -> Bool {
+            do { _ = try FileManager.default.attributesOfItem(atPath: u.path(percentEncoded: false)); return false } catch { return (error as? CocoaError)?.code == .fileReadNoSuchFile }
+        }
+        return !missing(home) && missing(file(id)) && missing(folder(id))
+    }
+
+    /// 整段，一句不缺；有一截读不出来就是 nil
+    func whole(_ id: UUID) -> Page? {
+        guard var p = tail(id) else { return nil }
+        var all: [Page.Line] = []
+        for one in p.parts ?? [] {
+            guard let l = part(id, one.name) else { return nil }
+            all += l
+        }
+        (p.lines, p.parts) = (all + p.lines, nil)
+        return p
+    }
 
     /// 这几句里，这段聊天整个翻一遍（早收起来的几截也翻）还没有的是哪几句。有一截读不出来：不知道，回 nil
     func lacks(_ id: UUID, _ ids: Set<UUID>) -> Set<UUID>? {
@@ -247,12 +264,22 @@ nonisolated struct Shelf: Sendable {
         return left
     }
 
-    /// 在电脑上接着聊的几个来回，插进没开着的那段（见 Ferry）。回：现在最后一句；没写成是 nil
+    /// 在电脑上接着聊的几个来回，照盘上的样子备好：早收起来的那几截里已经有的去掉。early：接在哪句后面，那句也在早的几截里。
+    /// head：眼前这截从哪句起，再早的不往里插。有一截读不出来：nil，下回再来
+    func ready(_ id: UUID, _ rounds: [Ferry.Round]) -> (rounds: [Ferry.Round], early: Set<UUID>, head: UUID?)? {
+        guard let p = tail(id) else { return nil }
+        let near = Set(p.lines.map(\.id)), after = Set(rounds.compactMap(\.after)).subtracting(near), ids = Set(rounds.flatMap(\.lines).map(\.id)).subtracting(near)
+        guard let left = lacks(id, after.union(ids)) else { return nil }
+        let far = ids.subtracting(left)
+        return (rounds.map { Ferry.Round(after: $0.after, lines: $0.lines.filter { !far.contains($0.id) }) }, after.subtracting(left), p.lines.first?.id)
+    }
+
+    /// 插进没开着的那段（见 Ferry）。回：现在最后一句；没写成是 nil
     func weave(_ id: UUID, _ rounds: [Ferry.Round]) -> Page.Line? {
-        guard var p = tail(id), let left = lacks(id, Set(rounds.flatMap(\.lines).map(\.id))) else { return nil }
-        if !left.isEmpty {
-            let near = Set(p.lines.map(\.id)), some = rounds.map { Ferry.Round(after: $0.after, lines: $0.lines.filter { left.contains($0.id) || near.contains($0.id) }) }      // 早收起来的那截里有的，不再放第二遍
-            p.lines = Ferry.weave(some, into: p.lines, floor: p.recap.flatMap { r in p.lines.firstIndex { $0.id == r.upTo } }.map { $0 + 1 } ?? 0)
+        guard var p = tail(id), let r = ready(id, rounds) else { return nil }
+        let out = Ferry.weave(r.rounds, into: p.lines, floor: p.recap.flatMap { r in p.lines.firstIndex { $0.id == r.upTo } }.map { $0 + 1 } ?? 0, early: r.early)
+        if out.count != p.lines.count {
+            p.lines = out
             guard (try? JSONEncoder().encode(p).write(to: file(id), options: .atomic)) != nil else { return nil }
         }
         return p.lines.last { !$0.blank }

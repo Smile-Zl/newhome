@@ -1306,10 +1306,10 @@ import UserNotifications
             lineTurn += 1
             return true
         }
-        guard !writing, !holding, !calling, tidying == nil, removed?.chat != chat, let left = disk.sync(execute: { [shelf] in shelf.lacks(chat, ids) }) else { return false }
+        guard !writing, !holding, !calling, tidying == nil, removed?.chat != chat, let r = disk.sync(execute: { [shelf] in shelf.ready(chat, rounds) }) else { return false }
         let old = bubbles.map(line), have = Set(old.map(\.id))
-        let some = rounds.map { Ferry.Round(after: $0.after, lines: $0.lines.filter { left.contains($0.id) || have.contains($0.id) }) }      // 早收起来的那截里有的，不再放第二遍
-        let out = Ferry.weave(some, into: old, floor: recap.flatMap { r in old.firstIndex { $0.id == r.upTo } }.map { $0 + 1 } ?? 0)
+        let floor = max(recap.flatMap { r in old.firstIndex { $0.id == r.upTo } }.map { $0 + 1 } ?? 0, r.head.flatMap { h in old.firstIndex { $0.id == h } } ?? 0)      // 往上翻出来的早的几截也不往里插：跟没开着时放在同一个地方
+        let out = Ferry.weave(r.rounds, into: old, floor: floor, early: r.early)
         if out.count != old.count {
             var all = bubbles
             for (i, l) in out.enumerated() where !have.contains(l.id) {

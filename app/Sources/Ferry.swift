@@ -36,8 +36,11 @@ nonisolated enum Ferry {
         guard on else { return }
         (epoch, got) = (tick(), [])
         kept.removeObject(forKey: "host.chats")
-        if let link { debts = Array((debts.filter { $0.link.phone != link.phone } + [Debt(link: link, epoch: epoch)]).suffix(5)) }
+        if let link { debts = Array((debts.filter { $0.link.phone != link.phone } + [Debt(link: link, epoch: epoch)]).suffix(20)) }
     }
+
+    /// 换回了旧备份：以前说过「收下了」的几句，换回来的这份里不一定有。换个号，让电脑再给一遍（已经有的不会再放）
+    static func renew() { (epoch, got) = (tick(), []) }
 
     static let most = 60           // 最近多少段
     static let lines = 300         // 一段最多带多少句
@@ -96,8 +99,8 @@ nonisolated enum Ferry {
     static func stamp(_ d: Date) -> String { d.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true)) }
 
     /// 把电脑上的几个来回插进原来那段。照「当时前面是哪一句」找地方，不靠两边的钟；那句不在眼前了，才照时间。
-    /// 人家一问一答的中间不插；前情提要压过的那截（floor 以前）不插：插进去 AI 就看不到了。已经在的不再放
-    static func weave(_ rounds: [Round], into old: [Page.Line], floor: Int = 0) -> [Page.Line] {
+    /// early：那句在早收起来的几截里，放到眼前这截的最前面。人家一问一答的中间不插；前情提要压过的那截（floor 以前）不插：插进去 AI 就看不到了。已经在的不再放
+    static func weave(_ rounds: [Round], into old: [Page.Line], floor: Int = 0, early: Set<UUID> = []) -> [Page.Line] {
         var out = old, have = Set(old.map(\.id))
         for r in rounds {
             let was = r.lines.last { have.contains($0.id) }?.id      // 上回只收进来一半的：接在那一半后面
@@ -105,6 +108,7 @@ nonisolated enum Ferry {
             guard let first = new.first else { continue }
             var i = out.count
             if let a = was ?? r.after, let k = out.firstIndex(where: { $0.id == a }) { i = k + 1 }
+            else if let a = r.after, early.contains(a) { i = 0 }
             else { let at = first.at ?? .now; while i > 0, let t = out[i - 1].at, t > at { i -= 1 } }
             i = max(i, floor)
             while i < out.count, !out[i].mine { i += 1 }      // 前面那句还没答完：放到它答完以后
@@ -118,36 +122,41 @@ nonisolated enum Ferry {
     struct Sheet: Sendable, Equatable {
         struct Row: Sendable, Equatable { var id: String, mine: Bool, text: String, at: String }
         var id: UUID, title: String, who: String, at: Date, rows: [Row]
+        var more = false      // 太长，前面还有没带的
+        var hid = ""          // 这段里盖住了哪些字（没带过去的那些也算）的指纹：一变，电脑上那个还记得原话的就不接着用
 
-        var hash: String {
-            var h = SHA256()
-            for s in [title, who] + rows.flatMap({ [$0.id, $0.mine ? "1" : "0", $0.text] }) { h.update(data: Data(s.utf8)); h.update(data: Data([0])) }
-            return h.finalize().prefix(16).map { String(format: "%02x", $0) }.joined()
-        }
+        var hash: String { Ferry.print([title, who, hid] + rows.flatMap { [$0.id, $0.mine ? "1" : "0", $0.text] }) }
         var body: [String: Any] {
-            ["id": id.uuidString, "title": title, "who": who, "at": Ferry.stamp(at), "hash": hash,
+            ["id": id.uuidString, "title": title, "who": who, "at": Ferry.stamp(at), "hash": hash, "more": more, "hid": hid,
              "lines": rows.map { ["id": $0.id, "mine": $0.mine, "text": $0.text, "at": $0.at] as [String: Any] }]
         }
         var size: Int { rows.reduce(200) { $0 + $1.text.utf8.count + 120 } }
     }
 
-    /// 要送的是哪几句：手机替 AI 起的头、通话记录、空的不带；还在群里时说的也不带（那时候别的 AI 在场）
-    static func pick(_ all: [Page.Line]) -> [Page.Line] {
+    static func print(_ all: [String]) -> String {
+        var h = SHA256()
+        for s in all { h.update(data: Data(s.utf8)); h.update(data: Data([0])) }
+        return h.finalize().prefix(16).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// 能给看的是哪几句：手机替 AI 起的头、通话记录、空的不带；还在群里时说的也不带（那时候别的 AI 在场）
+    static func own(_ all: [Page.Line]) -> [Page.Line] {
         var out: [Page.Line] = [], crowd = false
         for l in all {
             if l.mine { crowd = (l.ears ?? []).count > 1 }
             if crowd || l.blank || l.cue == true || !(l.log ?? "").isEmpty { continue }
             out.append(l)
         }
-        var bytes = 0, n = 0
-        for l in out.reversed() { if n == lines || bytes > batch { break }; n += 1; bytes += l.text.utf8.count }
-        return Array(out.suffix(n))
+        return out
     }
 
-    /// 抄成给电脑的样子：图、语音、文件写成一个词，盖住的字换掉。title 是 nil：没起过名字，照第一句来（也盖过）
-    static func sheet(_ id: UUID, _ picked: [Page.Line], first: Page.Line?, title: String?, plain: String, who: String, at: Date, masks: [String: [Range<Int>]]) -> Sheet {
-        var last = at
-        let rows = picked.reversed().compactMap { l -> Sheet.Row? in
+    /// 抄成给电脑的样子：太长的只带后面；图、语音、文件写成一个词，盖住的字换掉。
+    /// name 是自己起的名字；没起过，标题照能给看的头一句来（也盖过），不拿列表上那个：那个可能是群里问的、忘掉以前存的
+    static func sheet(_ page: Page, name: String?, who: String, at: Date, masks: [String: [Range<Int>]]) -> Sheet {
+        let all = own(page.lines)
+        var bytes = 0, n = 0, last = at
+        for l in all.reversed() { if n == lines || bytes > batch { break }; n += 1; bytes += l.text.utf8.count }
+        let rows = all.suffix(n).reversed().compactMap { l -> Sheet.Row? in
             var said = Vault.cover(l.text, masks[l.id.uuidString] ?? []), with: [String] = []
             if !(l.pictures ?? []).isEmpty { with.append("〔图片〕") }
             if !(l.voice ?? "").isEmpty { with.append("〔语音〕") }
@@ -158,9 +167,9 @@ nonisolated enum Ferry {
             guard !said.isEmpty else { return nil }
             return Sheet.Row(id: l.id.uuidString, mine: l.mine, text: said, at: stamp(l.at ?? last))
         }
-        var name = title ?? plain
-        if title == nil, let first, let cuts = masks[first.id.uuidString], !cuts.isEmpty { name = String(Vault.cover(first.text, cuts).prefix(40)).replacing("\n", with: " ") }
-        return Sheet(id: id, title: name, who: who, at: at, rows: rows.reversed())
+        let first = all.first(where: \.mine).map { String(Vault.cover($0.text, masks[$0.id.uuidString] ?? []).prefix(40)).replacing("\n", with: " ") } ?? ""
+        return Sheet(id: page.id, title: name ?? (first.isEmpty ? String(localized: "对话") : first), who: who, at: at, rows: rows.reversed(), more: n < all.count,
+                     hid: masks.isEmpty ? "" : print(masks.sorted { $0.key < $1.key }.map { k, v in k + v.map { "\($0.lowerBound)-\($0.upperBound)" }.sorted().joined(separator: ",") }))
     }
 }
 
@@ -195,46 +204,52 @@ extension Home {
         guard Ferry.on, let link = Backstage.link, !Ferry.debts.contains(where: { $0.link.phone == link.phone }) else { return }      // 关过又打开：上回的先清干净
         let turn = Ferry.turn, epoch = Ferry.epoch
         func off() -> Bool { turn != Ferry.turn || Task.isCancelled }      // 等的时候关了开关、换了电脑：不接着做
-        let have = await ferryMarks()
-        /// 说一遍现在有哪几段、哪几段不要了、哪几句收稳了。回它那头的样子
+        let away = entries.filter { ($0.group ?? []).count > 1 }.map(\.id.uuidString)      // 拉了别的 AI 进来的：电脑上不再接着聊，话收完就撤
+        /// 说一声哪几段不要了、哪几句收稳了。回它那头的样子
         func sync(gone: [UUID] = []) async -> [String: Any]? {
             guard !off() else { return nil }
             let told = Ferry.got
             do {
-                let back = try await Backstage.call("chats_sync", ["on": true, "epoch": epoch, "have": have.map { [$0.id.uuidString, $0.hash] }, "gone": gone.map(\.uuidString), "got": told]) as? [String: Any]
+                let back = try await Backstage.call("chats_sync", ["on": true, "epoch": epoch, "gone": gone.map(\.uuidString), "away": away, "got": told]) as? [String: Any]
                 guard !off(), let back else { return nil }
                 Ferry.got.removeAll { told.contains($0) }
                 return back
             } catch Backstage.Trouble.refused(let why) {
-                if !off(), why == "请求已过期" { Ferry.epoch = max(epoch + 1, Int(Date.now.timeIntervalSince1970 * 1000)) }      // 恢复过旧备份、钟往回拨过：换个新的号，下一趟就认了
+                if !off(), why == "请求已过期" { Ferry.renew() }      // 钟往回拨过：换个新的号，下一趟就认了
                 return nil
             } catch { return nil }
         }
         guard let back = await sync() else { return }
-        var want = Set((back["want"] as? [String] ?? []).compactMap(UUID.init(uuidString:))), stuck: Set<UUID> = []
+        var held: [UUID: String] = [:]      // 电脑上现在有哪几段、各是哪一版
+        for x in back["held"] as? [[String]] ?? [] where x.count == 2 { if let id = UUID(uuidString: x[0]) { held[id] = x[1] } }
         let fresh = (back["lines"] as? [[String: Any]] ?? []).compactMap(Ferry.Fresh.init)
         for (chat, some) in Dictionary(grouping: fresh, by: \.chat) {
-            guard let e = entries.first(where: { $0.id == chat }), await bring(Ferry.rounds(some, title: e.title, phone: link.phone), to: chat) else { stuck.insert(chat); continue }      // 正写着的那段下回再放
+            guard let e = entries.first(where: { $0.id == chat }), await bring(Ferry.rounds(some, title: e.title, phone: link.phone), to: chat) else { continue }      // 正写着的那段下回再放
             guard !off() else { return }
             Ferry.got += some.map(\.id.uuidString)
-            want.insert(chat)
         }
-        // 电脑上有、手机上没了的（连存着的文件都不在了）；拉了别的 AI 进来、话也都收回来了的：撤掉
-        let gone = (back["held"] as? [String] ?? []).compactMap(UUID.init(uuidString:)).filter { id in
-            guard let e = entries.first(where: { $0.id == id }) else { return !shelf.has(id) }
-            return (e.group ?? []).count > 1 && !stuck.contains(id)
-        }
+        // 电脑上有、手机上没了的：确实删了才说（目录里没有、存着的文件也不在了；这会儿读不出来不算）
+        let gone = held.keys.filter { id in !entries.contains { $0.id == id } && shelf.gone(id) }
         if !gone.isEmpty { guard await sync(gone: gone) != nil else { return } }
+        // 变了的送过去
+        save()
+        await withCheckedContinuation { c in afterSave { c.resume() } }
+        let forgot = forgets
         var out: [[String: Any]] = [], size = 0
         func send() async -> Bool {
             guard !out.isEmpty else { return true }
             let some = out
             (out, size) = ([], 0)
-            guard !off() else { return false }
+            guard !off(), forgot == forgets else { return false }      // 正抄着又忘掉了什么：手上这几份作废，下一趟重抄
             return (try? await Backstage.call("chats_put", ["epoch": epoch, "chats": some])) != nil
         }
-        for e in ferried where want.contains(e.id) {
-            guard let s = await ferrySheet(e) else { continue }
+        for e in ferried(held) {
+            guard !off() else { return }
+            let shelf = shelf, id = e.id, key = await Task.detached { shelf.units(id).map { $0.name + $0.sig }.joined(separator: "|") }.value + "|\(e.title)|\(whose(e))|\(forgets)"
+            if let k = Ferry.known[id], k.key == key, k.hash == held[id] { continue }      // 文件没动过，电脑上就是这一版
+            guard let s = await ferrySheet(e) else { continue }      // 这会儿读不出来：这趟不送
+            Ferry.known[id] = (key, s.hash)
+            if s.hash == held[id] { continue }
             if size + s.size > Ferry.batch, !(await send()) { return }
             out.append(s.body)
             size += s.size
@@ -242,35 +257,21 @@ extension Home {
         _ = await send()
     }
 
-    /// 送哪几段：最近的单聊。群聊里好几家各说各的，电脑上接不了
-    private var ferried: [Entry] { Array(entries.filter { ($0.group ?? []).count < 2 }.sorted { $0.date > $1.date }.prefix(Ferry.most)) }
-    private func whose(_ e: Entry) -> String { minds.first { $0.id == e.who }?.name ?? "AI" }
-
-    /// 每一段现在的指纹。这会儿读不出来、查不到哪些字盖着的：这趟不提它（电脑只在明说不要时才删）
-    private func ferryMarks() async -> [(id: UUID, hash: String)] {
-        save()
-        await withCheckedContinuation { c in afterSave { c.resume() } }
-        var out: [(id: UUID, hash: String)] = []
-        let shelf = shelf
-        for e in ferried {
-            let id = e.id, key = await Task.detached { shelf.units(id).map { $0.name + $0.sig }.joined(separator: "|") }.value + "|\(e.title)|\(whose(e))|\(forgets)"
-            if let k = Ferry.known[id], k.key == key { out.append((id, k.hash)); continue }
-            guard let s = await ferrySheet(e) else { continue }
-            Ferry.known[id] = (key, s.hash)
-            out.append((id, s.hash))
-        }
-        return out
+    /// 送哪几段：最近的单聊；以前送过、现在排到后面去了的也算（改了、忘掉了什么，电脑上那份得跟着变）。群聊里好几家各说各的，电脑上接不了
+    private func ferried(_ held: [UUID: String]) -> [Entry] {
+        let all = entries.filter { ($0.group ?? []).count < 2 }.sorted { $0.date > $1.date }
+        return all.enumerated().filter { $0.offset < Ferry.most || held[$0.element.id] != nil }.map(\.element)
     }
+    private func whose(_ e: Entry) -> String { minds.first { $0.id == e.who }?.name ?? "AI" }
 
     /// 记忆库没打开（锁着屏、读坏了）就不知道哪些字该盖：宁可晚一点，不能把忘掉的送出去
     private func ferrySheet(_ e: Entry) async -> Ferry.Sheet? {
         let shelf = shelf, id = e.id, who = whose(e)
-        guard let p = await Task.detached(operation: { shelf.page(id) }).value else { return nil }
-        let some = Ferry.pick(p.lines), first = p.lines.first(where: \.mine)
+        guard let p = await Task.detached(operation: { shelf.whole(id) }).value else { return nil }
         await maskMoving?.value      // 刚改过的句子，盖住的字正往新的那句上搬
         if vault == nil { wakeVault() }
         guard vault != nil || UserDefaults.standard.object(forKey: "vault.masked") as? Bool == false else { return nil }
-        guard let masks = try? await vault?.chatMasks((some + [first].compactMap { $0 }).map(\.id.uuidString)) ?? [:] else { return nil }
-        return Ferry.sheet(id, some, first: first, title: p.name, plain: e.title, who: who, at: e.date, masks: masks)
+        guard let masks = try? await vault?.chatMasks(p.lines.map(\.id.uuidString)) ?? [:] else { return nil }
+        return Ferry.sheet(p, name: p.name, who: who, at: e.date, masks: masks)
     }
 }

@@ -38,7 +38,6 @@ type State struct {
 	Calendars   []string          `json:"calendars,omitempty"`    // 日历订阅链接（只读）
 	IsleOff     bool              `json:"isle_off,omitempty"`     // 不在屏幕顶部显示（见 isle.go）
 	ChatEpoch   map[string]int64  `json:"chat_epoch,omitempty"`   // 每台手机开关「在电脑上显示对话」到第几次了（见 chats.go）
-	Wipes       []Wipe            `json:"wipes,omitempty"`        // 不要了的对话，还没抹完的
 	IslePick    string            `json:"isle_pick,omitempty"`    // 上次在岛上选的哪个 AI
 }
 
@@ -106,6 +105,7 @@ type Task struct {
 	Mode     string    `json:"mode,omitempty"`      // 权限模式：auto 自动（默认）| manual 手动 | edits 接受编辑 | plan 计划 | bypass 绕过权限
 	Notes    []string  `json:"notes,omitempty"`     // 手机上补的话，还没给它看的
 	Talk     string    `json:"talk,omitempty"`      // 是接着手机上哪段对话聊的（见 chats.go）；空的是正经任务
+	Turn     string    `json:"turn,omitempty"`      // 接着聊的：现在这回答的是哪一回问的
 	PC       bool      `json:"pc,omitempty"`        // 在这台电脑的岛上交代的
 	Note     string    `json:"note,omitempty"`      // 岛上丢进来的文件放在哪、怎么用：干活时接在 Prompt 后面，不给手机看
 	Words    []Word    `json:"words,omitempty"`     // 说过的话，原样（Notes 是还没给它看的，看完就清）
@@ -124,6 +124,7 @@ type Run struct {
 	Error   string    `json:"error,omitempty"`
 	Files   []string  `json:"files,omitempty"`
 	Tokens  int       `json:"tokens"`
+	Turn    string    `json:"turn,omitempty"` // 接着聊的：答的是哪一回问的（见 chats.go）
 }
 
 // 要她点头的一个动作：内容、去处都定死，批准只对这一份有效
@@ -228,7 +229,7 @@ func (st *Store) Recover() error {
 				t.State = "ended"
 				s.log(t.ID, "", "failed", "后台重启，这次没跑完，需要的话请重新交代")
 				if r := latest(s.Runs, t.ID); r == nil || r.State != "interrupted" { // 刚认领、还没记上开始就断电的：补一条，手机上看得出是断了，不是停了
-					s.Runs = append(s.Runs, Run{ID: t.ID + "." + randomID(4), Task: t.ID, State: "interrupted", Started: time.Now(), Ended: time.Now(), Error: "后台重启，这次没跑完"})
+					s.Runs = append(s.Runs, Run{ID: t.ID + "." + randomID(4), Task: t.ID, Turn: t.Turn, State: "interrupted", Started: time.Now(), Ended: time.Now(), Error: "后台重启，这次没跑完"})
 				}
 			}
 		}

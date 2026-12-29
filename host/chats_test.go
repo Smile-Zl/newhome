@@ -23,6 +23,14 @@ func sheet(id, hash string, said ...string) Chat {
 func chatHost(t *testing.T, turns ...func() map[string]any) (*Host, *fakeAI) {
 	ai := &fakeAI{got: make(chan []any, 20), turns: turns}
 	h := isleHost(t, ai)
+	h.st.Do(func(s *State) error {
+		for _, p := range []string{"p", "q"} {
+			if !slices.ContainsFunc(s.Phones, func(x Phone) bool { return x.ID == p }) {
+				s.Phones = append(s.Phones, Phone{ID: p, Name: "手机" + p})
+			}
+		}
+		return nil
+	})
 	ctx, stop := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { h.loop(ctx); close(done) }()
@@ -30,15 +38,19 @@ func chatHost(t *testing.T, turns ...func() map[string]any) (*Host, *fakeAI) {
 	return h, ai
 }
 
-// 手机来对一遍（第一次开着）
-func fresh(t *testing.T, h *Host, q ChatSync) ([]string, []map[string]any) {
+// 手机来对一遍（第一次开着）。回：电脑上有哪几段、各是哪一版；电脑上新说的几句
+func fresh(t *testing.T, h *Host, q ChatSync) (map[string]string, []map[string]any) {
 	t.Helper()
-	q.On, q.Epoch = true, 1
+	q.On, q.Epoch = true, max(q.Epoch, 1)
 	r, err := h.ChatsSync("p", q)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return r["want"].([]string), r["lines"].([]map[string]any)
+	held := map[string]string{}
+	for _, x := range r["held"].([][2]string) {
+		held[x[0]] = x[1]
+	}
+	return held, r["lines"].([]map[string]any)
 }
 
 func give(t *testing.T, h *Host, chats ...Chat) {
@@ -100,14 +112,10 @@ func answers(s ...string) (out []func() map[string]any) {
 // 从头到尾走一圈：手机送来 → 电脑上接着说 → 手机收走 → 再说一句还接得上
 func TestChatRoundTrip(t *testing.T) {
 	h, ai := chatHost(t, answers("去海边", "带伞", "好的")...)
-	have := [][2]string{{chatA, "h1"}}
-	if want, _ := fresh(t, h, ChatSync{Have: have}); len(want) != 1 {
-		t.Fatal("没有的该要", want)
-	}
 	base := sheet(chatA, "h1", "周末想出去", "想去哪种地方？")
 	give(t, h, base)
-	if want, _ := fresh(t, h, ChatSync{Have: have}); len(want) != 0 {
-		t.Fatal("有了不用再要")
+	if held, _ := fresh(t, h, ChatSync{}); held[chatA] != "h1" || len(held) != 1 {
+		t.Fatal("该说有哪几段、哪一版", held)
 	}
 	if err := h.ChatSay(keyA, "看水的", "m", "k1"); err != nil {
 		t.Fatal(err)
@@ -136,6 +144,11 @@ func TestChatRoundTrip(t *testing.T) {
 		t.Error("该接着原来那件说", lastSaid(m))
 	}
 	l = waitLines(t, h, 4)
+	h.st.Read(func(s *State) {
+		if len(s.Tasks) != 1 || len(s.Runs) != 2 {
+			t.Errorf("一回一条记录：%+v", s.Runs)
+		}
+	})
 	// 手机收下了：说一声收下、送来新的整段，这边才扔
 	s, ids := merged(t, base, "h2", l)
 	if _, again := fresh(t, h, ChatSync{Got: ids}); len(again) != 0 {
@@ -168,10 +181,10 @@ func TestChatGoneIsGone(t *testing.T) {
 	give(t, h, sheet(chatA, "h", "一"), sheet(chatB, "h", "二"))
 	h.ChatSay(keyA, "在吗", "m", "")
 	waitLines(t, h, 2)
-	if _, l := fresh(t, h, ChatSync{Have: [][2]string{{chatB, "h"}}}); len(l) != 2 || h.peekChat(chatA).ID == "" {
+	if _, l := fresh(t, h, ChatSync{}); len(l) != 2 || h.peekChat(chatA).ID == "" {
 		t.Fatal("只是没提到，电脑上说的不能丢", l)
 	}
-	if _, l := fresh(t, h, ChatSync{Have: [][2]string{{chatB, "h"}}, Gone: []string{chatA}}); len(l) != 0 {
+	if _, l := fresh(t, h, ChatSync{Gone: []string{chatA}}); len(l) != 0 {
 		t.Error("那段在手机上删了，电脑上说的不能又冒出来", l)
 	}
 	if err := h.ChatSay(keyA, "还在吗", "m", ""); err == nil {
@@ -189,7 +202,7 @@ func TestChatGoneIsGone(t *testing.T) {
 	if _, err := h.ChatsSync("p", ChatSync{On: false, Epoch: 2}); err != nil {
 		t.Fatal(err)
 	}
-	h.wg.Wait()
+	settled(t, h, 0)
 	if err := h.ChatsPut("p", 1, []Chat{sheet(chatB, "h", "晚到的")}); err == nil {
 		t.Error("关了以后晚到的不该收")
 	}
@@ -197,7 +210,7 @@ func TestChatGoneIsGone(t *testing.T) {
 		t.Error("关了以后晚到的不该认")
 	}
 	raw, _ := os.ReadFile(filepath.Join(h.st.Dir(), "state.json"))
-	for _, s := range []string{"悄悄话", "在吗", "wipes"} {
+	for _, s := range []string{"悄悄话", "在吗"} {
 		if strings.Contains(string(raw), s) {
 			t.Error("关掉了，存档里还留着：", s)
 		}
@@ -211,6 +224,28 @@ func TestChatGoneIsGone(t *testing.T) {
 	if _, err := h.ChatsSync("p", ChatSync{On: true, Epoch: 3}); err != nil {
 		t.Error("重新打开该认", err)
 	}
+	h.Admin("revoke", map[string]string{"id": "q"})
+	if all, _ := os.ReadDir(filepath.Join(h.st.Dir(), "chats")); len(all) != 0 {
+		t.Error("移除的手机还留着对话", all)
+	}
+	if err := h.ChatsPut("q", 1, []Chat{sheet(chatB, "x", "晚到的")}); err == nil {
+		t.Error("移除以后晚到的不该收")
+	}
+}
+
+// 等到该抹的都抹完，只剩 n 件接着聊的
+func settled(t *testing.T, h *Host, n int) {
+	t.Helper()
+	left := 0
+	for range 200 {
+		h.chatsSweep()
+		h.st.Read(func(s *State) { left = len(s.Tasks) })
+		if left == n {
+			return
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	t.Fatal("没抹干净，还剩", left)
 }
 
 // 关到一半又打开：旧的那几件照样抹，新聊的不受连累
@@ -229,15 +264,11 @@ func TestChatWipeSparesNew(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.wiping.Unlock()
+	settled(t, h, 1)
 	for range 300 {
-		r, err := h.ChatsSync("p", ChatSync{On: true, Epoch: 3})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if l := r["lines"].([]map[string]any); len(l) == 2 {
-			h.sweepWipes()
+		if _, l := fresh(t, h, ChatSync{Epoch: 3}); len(l) == 2 {
 			h.st.Read(func(s *State) {
-				if l[1]["text"] != "好" || len(s.Tasks) != 1 || s.Tasks[0].Prompt != "新的" || len(s.Wipes) != 0 {
+				if l[1]["text"] != "好" || s.Tasks[0].Prompt != "新的" {
 					t.Errorf("%+v %+v", l, s.Tasks)
 				}
 			})
@@ -248,34 +279,80 @@ func TestChatWipeSparesNew(t *testing.T) {
 	t.Fatal("新的没答完")
 }
 
-// 断在哪一步都接得上：没答完的照实说；答完了只是没写进聊天的补上；旧的回答不当成新问题的
-func TestChatSurvivesRestart(t *testing.T) {
+// 交过文件的：话抹掉，文件留着，手机上那张卡还点得开；不再往那件上接
+func TestChatWipeKeepsFiles(t *testing.T) {
 	h, _ := chatHost(t, answers("好")...)
+	give(t, h, sheet(chatA, "h", "一"))
+	h.ChatSay(keyA, "写份周报", "m", "")
+	l := waitLines(t, h, 2)
+	id := l[1]["task"].(string)
+	h.st.Do(func(s *State) error { s.Runs[0].Files = []string{"周报.md"}; return nil })
+	kept := filepath.Join(h.st.Dir(), "runs", l[1]["run"].(string))
+	os.MkdirAll(kept, 0o700)
+	os.WriteFile(filepath.Join(kept, "周报.md"), []byte("# 周报"), 0o600)
+	h.ChatsSync("p", ChatSync{On: false, Epoch: 2})
+	for range 200 {
+		h.chatsSweep()
+		done := false
+		h.st.Read(func(s *State) { done = s.Tasks[0].Talk == wiped && s.Tasks[0].Prompt == "" && s.Runs[0].Summary == "" })
+		if done {
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	if _, err := h.File("p", l[1]["run"].(string), "周报.md"); err != nil {
+		t.Error("手机上那张卡点不开了", err)
+	}
+	if _, err := h.Say("p", id, "接着写"); err == nil {
+		t.Error("抹掉的不该接着说")
+	}
+	if len(h.isleNow()["tasks"].([]isleLine)) != 0 {
+		t.Error("抹掉的不该再摆出来")
+	}
+}
+
+// 断在哪一步都接得上：没答完的照实说；答完了只是没写进聊天的补上；记下了还没开成的重新开
+func TestChatSurvivesRestart(t *testing.T) {
+	h, ai := chatHost(t, answers("补答的")...)
 	give(t, h, sheet(chatA, "h", "一"), sheet(chatB, "h", "二"))
-	ask := func(key, task string) {
-		h.chats.with(key, func(c *Chat) error {
-			c.Added = append(c.Added, ChatLine{ID: newUUID(), Mine: true, Text: "问", Pending: true, Taken: true, Task: task, At: time.Now()})
+	ask := func(key, task, turn string) {
+		h.chats.mu.Lock()
+		defer h.chats.mu.Unlock()
+		h.chats.change(key, func(c *Chat) error {
+			c.Added = append(c.Added, ChatLine{ID: newUUID(), Mine: true, Text: "问" + turn, Pending: true, Task: task, Turn: turn, With: "m", At: time.Now()})
+			c.Task = task
 			return nil
 		})
 	}
-	ask(keyA, "没了的")
-	ask(keyB, "tb")
+	ask(keyA, "ta", "断了")
+	ask(keyB, "tb", "答了")
+	talkOf := func(id string) string { c := h.peekChat(id); return c.talk() }
 	h.st.Do(func(s *State) error {
-		s.Tasks = append(s.Tasks, Task{ID: "tb", Talk: keyB, Provider: "m", State: "ended", Phone: "p"})
-		s.Runs = append(s.Runs, Run{ID: "tb.1", Task: "tb", State: "done", Summary: "其实答了", Started: time.Now()})
+		s.Tasks = append(s.Tasks, Task{ID: "ta", Talk: talkOf(chatA), Turn: "断了", Provider: "m", State: "ended", Phone: "p"}, Task{ID: "tb", Talk: talkOf(chatB), Turn: "答了", Provider: "m", State: "ended", Phone: "p"})
+		s.Runs = append(s.Runs, Run{ID: "ta.1", Task: "ta", Turn: "断了", State: "interrupted", Error: "后台重启", Started: time.Now()}, Run{ID: "tb.1", Task: "tb", Turn: "答了", State: "done", Summary: "其实答了", Started: time.Now()})
 		return nil
 	})
-	h.chats = &chatBook{dir: h.chats.dir}
 	os.WriteFile(filepath.Join(h.chats.dir, "写到一半.json.tmp"), []byte("{"), 0o600)
-	h.chatsSettle()
+	h.chats.mu.Lock()
+	h.chats.all = nil // 重开
+	h.chats.mu.Unlock()
+	h.chatsTick()
+	h.chatsTick()
 	a, b := h.peekChat(chatA).Added, h.peekChat(chatB).Added
 	if len(a) != 2 || a[1].Trouble == "" || a[1].Text != "" || len(b) != 2 || b[1].Text != "其实答了" || b[1].Run != "tb.1" {
 		t.Fatalf("%+v\n%+v", a, b)
 	}
-	ask(keyB, "tb") // 又问了一句就断了
-	h.chatsSettle()
-	if b = h.peekChat(chatB).Added; len(b) != 4 || b[3].Trouble == "" || b[3].Text != "" {
-		t.Fatalf("上回的回答不能当成这回的：%+v", b)
+	ask(keyB, "tb", "没开成") // 记下了，还没来得及开这一回就断了：重新开，旧的回答不能当成这回的
+	h.chatsTick()
+	<-ai.got
+	for range 200 {
+		if b = h.peekChat(chatB).Added; len(b) == 4 {
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	if len(b) != 4 || b[3].Text != "补答的" || b[3].Trouble != "" {
+		t.Fatalf("%+v", b)
 	}
 	if err := h.ChatsPut("p", 1, []Chat{{ID: "../../state"}}); err == nil {
 		t.Error("编号不对的不收")
@@ -285,7 +362,37 @@ func TestChatSurvivesRestart(t *testing.T) {
 	}
 }
 
-// 正答着又问一句：两句都有回答，一句都不提前算答过
+// 读不出来的那段不当没有：不许拿新的盖掉，读得出来了里面的话都在
+func TestChatUnreadableIsNotGone(t *testing.T) {
+	h, _ := chatHost(t, answers("好")...)
+	give(t, h, sheet(chatA, "h", "一"))
+	h.ChatSay(keyA, "没收走的", "m", "")
+	waitLines(t, h, 2)
+	p := filepath.Join(h.chats.dir, keyA+".json")
+	os.Rename(p, p+"x")
+	os.Mkdir(p, 0o700) // 读它就出错
+	h.chats.mu.Lock()
+	h.chats.all = nil
+	os.Rename(p+"x", filepath.Join(t.TempDir(), "x")) // 别让它当半截的收走
+	h.chats.mu.Unlock()
+	if held, _ := fresh(t, h, ChatSync{}); len(held) != 0 {
+		t.Fatal(held)
+	}
+	h.chatsSweep()
+	h.st.Read(func(s *State) {
+		if len(s.Tasks) != 1 {
+			t.Error("读不出来的那段，接着它聊的不能当成没主的抹掉")
+		}
+	})
+	if err := h.ChatsPut("p", 1, []Chat{sheet(chatA, "h2", "一")}); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := os.Stat(p); err != nil || !s.IsDir() {
+		t.Error("把读不出来的盖掉了")
+	}
+}
+
+// 正答着又问一句：排着，答完接着答，各答各的
 func TestChatAskTwice(t *testing.T) {
 	gate := make(chan bool)
 	h, ai := chatHost(t, func() map[string]any { <-gate; return says("第一句的") }, func() map[string]any { return says("第二句的") })
@@ -293,24 +400,117 @@ func TestChatAskTwice(t *testing.T) {
 	h.ChatSay(keyA, "问甲", "m", "")
 	<-ai.got
 	h.ChatSay(keyA, "问乙", "m", "")
-	if c := h.peekChat(chatA).Added; len(c) != 2 || !c[0].Taken || c[1].Taken || !c[1].Pending {
+	if c := h.peekChat(chatA).Added; len(c) != 2 || c[0].Turn == "" || c[1].Turn != "" || !c[1].Pending {
 		t.Fatalf("%+v", c)
 	}
 	close(gate)
-	l := waitLines(t, h, 3)
+	l := waitLines(t, h, 4)
 	var said []string
-	for range 200 {
-		said = nil
-		for _, x := range l {
-			said = append(said, x["text"].(string))
-		}
-		if s := strings.Join(said, "|"); strings.Contains(s, "问乙") && strings.Contains(s, "第二句的") {
-			return
-		}
-		time.Sleep(25 * time.Millisecond)
-		_, l = fresh(t, h, ChatSync{})
+	for _, x := range l {
+		said = append(said, x["text"].(string))
 	}
-	t.Error("第二句没答上", said)
+	if strings.Join(said, "|") != "问甲|第一句的|问乙|第二句的" {
+		t.Error(said)
+	}
+	h.st.Read(func(s *State) {
+		if len(s.Tasks) != 1 {
+			t.Error("接着原来那件答，不另开", len(s.Tasks))
+		}
+	})
+}
+
+// 停止：正答的停下，排着的也不再问；停了以后再说的照常答
+func TestChatStop(t *testing.T) {
+	gate := make(chan bool)
+	h, ai := chatHost(t, func() map[string]any { <-gate; return says("晚了") }, func() map[string]any { return says("新的") })
+	give(t, h, sheet(chatA, "h", "一"))
+	h.ChatSay(keyA, "问甲", "m", "")
+	<-ai.got
+	h.ChatSay(keyA, "问乙", "m", "")
+	c := h.peekChat(chatA)
+	if err := h.chatStop("p", c.Task, c.talk()); err != nil {
+		t.Fatal(err)
+	}
+	h.ChatSay(keyA, "问丙", "m", "")
+	close(gate)
+	l := waitLines(t, h, 5)
+	if len(l) != 5 || l[2]["trouble"] == "" || l[2]["mine"] == true || l[3]["text"] != "问丙" || l[4]["text"] != "新的" {
+		t.Errorf("%+v", l)
+	}
+}
+
+// 手机上忘掉了什么：接着问时另开一件，把盖住了的给它看；原来那件记得没盖住的，不能接着用
+func TestChatForgets(t *testing.T) {
+	h, ai := chatHost(t, answers("好")...)
+	base := sheet(chatA, "h", "密码是 1234", "记住了")
+	base.More = true
+	give(t, h, base)
+	h.ChatSay(keyA, "第一问", "m", "")
+	<-ai.got
+	s, ids := merged(t, base, "h2", waitLines(t, h, 2))
+	fresh(t, h, ChatSync{Got: ids})
+	s.Lines = s.Lines[2:] // 忘掉的那句已经滑出带过来的这一截了：只有 Hid 看得出
+	s.Hid = "x"
+	give(t, h, s)
+	h.ChatSay(keyA, "第二问", "m", "")
+	if m := <-ai.got; !strings.Contains(lastSaid(m), "前情") || strings.Contains(lastSaid(m), "1234") {
+		t.Error("该从头给一遍", lastSaid(m))
+	}
+	// 只是太长、前面的没带：它知道得更多，接着原来那件
+	x, ids := merged(t, s, "h3", waitLines(t, h, 2))
+	fresh(t, h, ChatSync{Got: ids})
+	x.Lines = x.Lines[2:]
+	give(t, h, x)
+	h.ChatSay(keyA, "第三问", "m", "")
+	if m := <-ai.got; strings.Contains(lastSaid(m), "前情") {
+		t.Error("该接着原来那件", lastSaid(m))
+	}
+}
+
+// 拉了别的 AI 进来：没收走的先收走，收完了才撤；这中间不再接着聊
+func TestChatAway(t *testing.T) {
+	h, _ := chatHost(t, answers("好")...)
+	give(t, h, sheet(chatA, "h", "一"))
+	h.ChatSay(keyA, "在吗", "m", "")
+	waitLines(t, h, 2)
+	held, l := fresh(t, h, ChatSync{Away: []string{chatA}})
+	if len(l) != 2 || held[chatA] == "" {
+		t.Fatal("没收走的不能丢", held, l)
+	}
+	if err := h.ChatSay(keyA, "还能聊吗", "m", ""); err == nil || len(h.isleChats()) != 0 {
+		t.Error("不该再接着聊")
+	}
+	held, l = fresh(t, h, ChatSync{Away: []string{chatA}, Got: []string{l[0]["id"].(string), l[1]["id"].(string)}})
+	if len(l) != 0 || len(held) != 0 {
+		t.Error("收完了该撤", held, l)
+	}
+	settled(t, h, 0)
+}
+
+// 手机换回了旧备份（换了个号）：以前说收下的不算数，再给一遍
+func TestChatRestoredPhone(t *testing.T) {
+	h, _ := chatHost(t, answers("好")...)
+	give(t, h, sheet(chatA, "h", "一"))
+	h.ChatSay(keyA, "在吗", "m", "")
+	l := waitLines(t, h, 2)
+	fresh(t, h, ChatSync{Got: []string{l[0]["id"].(string), l[1]["id"].(string)}})
+	if _, l = fresh(t, h, ChatSync{Epoch: 2}); len(l) != 2 {
+		t.Error("该再给一遍", l)
+	}
+}
+
+// 手机上又聊了几句，电脑上说的还没收走：先后跟手机收进去以后一样
+func TestChatOrder(t *testing.T) {
+	c := sheet(chatA, "h", "问1", "答1", "问2", "答2")
+	q := ChatLine{ID: "q", Mine: true, Text: "电问", After: c.Lines[1].ID, At: time.Now()}
+	c.Added = []ChatLine{q, {ID: "a", Text: "电答", After: "q"}, {ID: "z", Mine: true, Text: "末", After: "没有的"}}
+	var said []string
+	for _, l := range c.all() {
+		said = append(said, l.Text)
+	}
+	if strings.Join(said, " ") != "问1 答1 电问 电答 问2 答2 末" {
+		t.Error(said)
+	}
 }
 
 func TestChatScriptKeepsTail(t *testing.T) {
