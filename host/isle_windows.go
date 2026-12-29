@@ -175,7 +175,7 @@ func (w *isleWindow) place() (x, y, ww, hh uintptr) {
 		high = most
 	}
 	left, top := info.Work.L+(info.Work.R-info.Work.L-wide)/2, info.Work.T
-	if w.test {
+	if w.test && os.Getenv("YOWO_ISLE_SHOW") == "" {
 		left = -20000
 	}
 	return uintptr(left), uintptr(top), uintptr(wide), uintptr(high)
