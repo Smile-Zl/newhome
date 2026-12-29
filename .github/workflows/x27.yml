@@ -1,0 +1,47 @@
+name: x27
+# 用 Xcode 27（iOS 27 SDK）编一遍，看新编译器挑出什么：2027 年 4 月起上传必须用它。推 x27 分支才跑；没过也不算失败，免得给人发邮件
+on: { push: { branches: [x27] } }
+concurrency: { group: x27, cancel-in-progress: true }
+permissions: { contents: write }
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 100
+    env: { DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: 编译
+        continue-on-error: true
+        timeout-minutes: 60
+        run: |
+          set +e; mkdir -p out
+          { sw_vers; xcodebuild -version; xcrun swift --version; xcrun simctl list devices available | grep iPhone; } > out/mac.txt 2>&1
+          command -v xcodegen || brew install xcodegen
+          xcodebuild -downloadComponent MetalToolchain >> out/mac.txt 2>&1
+          cd app && xcodegen generate || exit 1
+          # 真机的 Release：跟打包编的是同一份（手表、小组件、分享页都在里面），只是不签名
+          xcodebuild build -project Newhome.xcodeproj -scheme Newhome -configuration Release -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO > ../out/device.full 2>&1; echo "真机 $?" >> ../out/code.txt
+          # 模拟器的 Debug，连测试一起编
+          xcodebuild build-for-testing -project Newhome.xcodeproj -scheme Newhome -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 > ../out/sim.full 2>&1; echo "模拟器 $?" >> ../out/code.txt
+      - name: 单元测试
+        continue-on-error: true
+        timeout-minutes: 30      # 2026-12-16 那版机器一开模拟器就忙得动不了（runner-images 15553），跑不完就算了
+        run: |
+          set +e; cd app
+          UDID=$(xcrun simctl list devices available | grep -E 'iPhone [0-9]+ Pro \(' | tail -1 | grep -oE '[0-9A-F-]{36}')
+          export TEST_RUNNER_YOWO_HOST=127.0.0.1:1
+          xcodebuild test-without-building -project Newhome.xcodeproj -scheme Newhome -destination "id=$UDID" -derivedDataPath build -only-testing:NewhomeTests > ../out/unit.full 2>&1; echo "单元测试 $?" >> ../out/code.txt
+      - name: 结果
+        if: always()
+        run: |
+          export LC_ALL=C; mkdir -p out; cd out
+          for f in device sim unit; do [ -f $f.full ] || continue
+            { echo "== $f 错误"; grep -E "error:" $f.full | grep -v "builtin-" | sort -u | head -150
+              echo "== $f 我们自己的警告"; grep -E "warning:" $f.full | grep -E "app/(Sources|Shared|Watch|Widgets|Share|Tests|UITests)" | sort -u | head -300
+              echo "== $f 测试"; grep -E "Test run with|✘|Test Case.*failed|recorded an issue" $f.full | sort -u | head -80
+              echo "== $f 末尾"; tail -30 $f.full | cut -c1-400; } > $f.txt; rm $f.full
+          done
+          git init -q -b r && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "${{ github.sha }}" --allow-empty
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" r:x27-1 || true
