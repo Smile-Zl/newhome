@@ -8,6 +8,7 @@ import (
 	"strings"
 )
 
+func catchInterrupt()                       {}
 func quiet(*exec.Cmd)                       {}
 func tellUser(string, bool) bool            { return false }
 func askUser(text string) (yes, asked bool) { return false, false }

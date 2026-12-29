@@ -122,6 +122,7 @@ func main() {
 		defer cancel()
 		h.quit = cancel
 		go func() { <-interrupt; cancel() }()
+		catchInterrupt()
 		fmt.Printf("Yowo 后台 %s 在运行，地址 %s，数据在 %s\n", version, listen, *dir)
 		isle := make(chan struct{})
 		_, at, _ := net.SplitHostPort(listen)

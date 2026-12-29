@@ -452,6 +452,18 @@ func TestChatStopBetween(t *testing.T) {
 	h.ChatSay(keyA, "甲", "m", "")
 	<-ai.got
 	waitLines(t, h, 2)
+	for i := 0; ; i++ { // 前一回彻底收完尾再倒回去：不然它收尾时会照着摆出来的样子把乙问出去
+		h.mu.Lock()
+		n := h.active
+		h.mu.Unlock()
+		if n == 0 {
+			break
+		}
+		if i > 200 {
+			t.Fatal("前一回没收完")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 	h.chats.mu.Lock()
 	h.chats.change(keyA, func(c *Chat) error { // 退回到甲的回答还没写进来的样子
 		c.Added = c.Added[:1]

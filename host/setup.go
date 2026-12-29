@@ -418,7 +418,7 @@ func install(exe, dir string, port int, token string) (news string, err error) {
 	old := exe + ".old"
 	os.Remove(old)
 	had := false
-	if _, e := os.Stat(exe); e == nil { // 有旧的就先留好一份：留不下就不换，免得新的开不起来时没处退
+	if _, e := os.Lstat(exe); !errors.Is(e, os.ErrNotExist) { // 有旧的就先留好一份：留不下就不换，免得新的开不起来时没处退
 		if err := rename(exe, old); err != nil {
 			startBackground(exe, dir, port, token)
 			return "", err

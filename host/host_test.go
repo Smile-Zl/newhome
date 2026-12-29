@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -679,17 +680,39 @@ func TestWatchEndsWithWord(t *testing.T) {
 	}
 }
 
-// 命令行程序自己退了，它开的程序还握着输出：点停止要停得下来
+// 命令行程序自己退了，它开的程序还握着输出：点停止要停得下来，那个程序也得跟着停
 func TestStopWhenPipeHeld(t *testing.T) {
-	name, args := "sh", []string{"-c", "sleep 25 & exit 0"}
+	dir := t.TempDir()
+	held := filepath.Join(dir, "held.txt")
+	name, args := "sh", []string{"-c", "sleep 25 & echo $! > held.txt; exit 0"}
 	if runtime.GOOS == "windows" {
-		name, args = "cmd", []string{"/c", "start /b ping -n 25 127.0.0.1"}
+		bat := filepath.Join(dir, "x.bat")
+		os.WriteFile(bat, []byte("@start /b cmd /c \"ping -n 25 127.0.0.1 2>held.txt\"\r\n@exit\r\n"), 0o600)
+		name, args = "cmd", []string{"/c", bat}
 	}
 	ctx, stop := context.WithCancel(context.Background())
-	time.AfterFunc(time.Second, stop)
+	time.AfterFunc(1500*time.Millisecond, stop)
 	at := time.Now()
-	runCLI(ctx, os.TempDir(), name, args, "", func(string, string) {}, func(map[string]any) line { return line{} })
-	if d := time.Since(at); d > 15*time.Second {
-		t.Fatal("停不下来", d)
+	runCLI(ctx, dir, name, args, "", func(string, string) {}, func(map[string]any) line { return line{} })
+	if d := time.Since(at); d < time.Second || d > 12*time.Second {
+		t.Fatal("没握住，或者停不下来：", d)
+	}
+	b, err := os.ReadFile(held)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; ; i++ {
+		if runtime.GOOS == "windows" {
+			err = os.Remove(held) // 还握着就删不掉
+		} else if exec.Command("kill", "-0", strings.TrimSpace(string(b))).Run() == nil {
+			err = errors.New("还活着")
+		}
+		if err == nil {
+			return
+		}
+		if i == 20 {
+			t.Fatal("它开的程序没停：", err)
+		}
+		time.Sleep(100 * time.Millisecond)
 	}
 }

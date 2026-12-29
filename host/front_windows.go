@@ -34,7 +34,17 @@ func init() {
 			os.Stdin = f
 		}
 	}
-	syscall.NewLazyDLL("kernel32.dll").NewProc("SetConsoleCtrlHandler").Call(syscall.NewCallback(func(uintptr) uintptr { // 接上以后系统把 Go 自己那个清掉了：在那个窗口里按 Ctrl+C 照样好好收尾
+	attached = true
+}
+
+var attached bool // 半路接到命令行窗口上的
+
+// 一直开着的那种（run）：接上窗口时，系统把 Go 自己接 Ctrl+C 的清掉了，这里重新接一个，好好收尾再走。别的命令不接，按了就停
+func catchInterrupt() {
+	if !attached {
+		return
+	}
+	syscall.NewLazyDLL("kernel32.dll").NewProc("SetConsoleCtrlHandler").Call(syscall.NewCallback(func(uintptr) uintptr {
 		interrupted.Do(func() { close(interrupt) })
 		time.Sleep(4 * time.Second) // 关窗口的那种，这边一回话系统就把它结束了
 		return 1
