@@ -173,6 +173,8 @@ function words(act, all) {
   const en = { read: kinds > 1 ? `Read ${kinds} files` : `Read ${one}`, write: kinds > 1 ? `Wrote ${kinds} files` : `Writing ${one}`, find: 'Searching files', web: kinds > 1 ? `Viewed ${kinds} pages` : `Viewing ${one}`, search: n > 1 ? `Searched ${n} times` : `Searching “${one}”`, run: n > 1 ? `Ran ${n} commands` : `Running: ${one}`, browse: `Using web page ${one}`, shot: 'Taking a screenshot', mail: 'Checking mail', calendar: 'Checking calendar', ask: `Asking: ${one}`, tool: `Using ${one}` }
   return ((EN ? en : zh)[act] ?? one).trim()
 }
+/* AI 写的记号（粗体、链接、标题）收掉，只留字 */
+const plain = s => s.replace(/```[^\n]*\n?/g, '').replace(/!?\[([^\]\n]+)\]\([^)\n]*\)/g, '$1').replace(/(\*\*|__)(?=\S)([^\n]*?\S)\1/g, '$2').replace(/`([^`\n]+)`/g, '$1').replace(/^#{1,6}\s+/gm, '').replace(/^(\s*)[-*+]\s+/gm, '$1• ')
 const live = x => x.run && (x.run.state === 'running' || x.run.state === 'waiting' && x.run.wait !== 'quota')
 const starting = x => x.state === 'active' && !x.watch && !x.kind && (!x.run || x.run.ended && new Date(x.run.ended) < new Date(x.at) && !x.run.wait) && new Date(x.next) - Date.now() < 60e3
 function status(x) {
@@ -244,7 +246,7 @@ function done(x) {
     return
   }
   put(null)
-  const good = r.state === 'done', text = good ? r.summary || t('已完成') : r.error || t('未完成')
+  const good = r.state === 'done', text = good ? plain(r.summary || t('已完成')) : r.error || t('未完成')
   $('#l-tell').replaceChildren(el('h2', { textContent: good ? x.title : t(r.state === 'interrupted' ? '已中断' : '未完成') }), el('div', { className: 'hold said', textContent: text, tabIndex: 0 }),
     el('div', { className: 'two', style: 'margin-top:0' }, el('button', { type: 'button', textContent: t('知道了'), onclick: () => seen(x) }), el('button', { type: 'button', textContent: t(good ? '接着做' : '查看'), onclick: () => { seen(x); talk(x.id) } })))
   show('tell'); speak($('#l-tell h2').textContent)
@@ -262,7 +264,7 @@ async function put(x) {
     let text = clip.get(id)
     if (text === undefined) { try { text = await call('isle_peek', { run: id, names: f[0] }) } catch { text = '' } clip.set(id, text) }
     if (shown?.run?.id !== id) return
-    paper.replaceChildren(el('h4', { textContent: f[0] }), ...(text ? [el('p', { textContent: text.replace(/^[#>*\-\s]+/gm, '').replace(/[*`|]/g, ' ') })] : [96, 80, 92, 70, 88, 60].map(w => el('s', { style: `width:${w}%` }))), ...(f.length > 1 ? [el('em', { textContent: EN ? f.length + ' files' : f.length + ' 份' })] : [])); paper.dataset.run = id
+    paper.replaceChildren(el('h4', { textContent: f[0] }), ...(text ? [el('p', { textContent: plain(text).replace(/^\s*\|?[\s|:-]+\|?$/gm, '').replace(/[|>]/g, ' ').replace(/\n{2,}/g, '\n').trim() })] : [96, 80, 92, 70, 88, 60].map(w => el('s', { style: `width:${w}%` }))), ...(f.length > 1 ? [el('em', { textContent: EN ? f.length + ' files' : f.length + ' 份' })] : [])); paper.dataset.run = id
   }
   paper.classList.remove('held'); paper.tabIndex = 0; paper.ariaLabel = t('打开文件') + ' ' + f[0]; paper.classList.add('out'); size()
 }
@@ -312,15 +314,16 @@ const setup = () => { call('isle_setup').catch(e => trouble(e.message)); fold() 
 $('#set').onclick = setup; $('#fold').onclick = fold; $('#fresh').onclick = () => { keep(); compose() }
 for (const b of $$('.plus')) b.onclick = e => { e.stopPropagation(); compose() }
 const newKey = () => [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join('')
-let sending = newKey()      // 同一份发了两遍（回话丢了又点）只算一件
+let sending = '', sent = ''      // 一模一样的又发一遍（回话丢了）只算一件；改过一个字就是新的
 $('#new').onsubmit = async e => {
   e.preventDefault()
   if ($('#new .go').disabled) return
   busy = write.readOnly = true; ready(); trouble('')
   if (files.length) $('#err').textContent = t('正在添加文件'), $('#err').hidden = false, $('#err').style.color = 'var(--dim)'
   try {
+    const same = JSON.stringify([write.value, files, quotes, who.value]); if (same !== sent) { sent = same; sending = newKey() }
     await call('isle_new', { text: [write.value.trim(), ...quotes.map(q => /^https?:\S+$/.test(q) ? q : '「' + q + '」')].join('\n\n'), provider: who.value, files: files.join('\n'), key: sending })
-    sending = newKey(); write.value = ''; files = []; quotes = []; busy = write.readOnly = false; grow(write); await look(); fold()
+    sent = ''; write.value = ''; files = []; quotes = []; busy = write.readOnly = false; grow(write); await look(); fold()
   } catch (e) { busy = write.readOnly = false; trouble(e.message) }
   ready()
 }
@@ -351,7 +354,7 @@ function did(r, x) {
   const box = el('div', { className: 'did' }, ...some.map((s, i) => el('div', { className: 'step' + (i === some.length - 1 && r.state === 'running' ? ' now' : '') }, ico(i === some.length - 1 && r.state === 'running' ? 'dot' : 'ok'), el('span', { className: 'cut', textContent: s }))))
   if (on && !some.length) box.append(el('div', { className: 'step now', textContent: t('正在准备') }))
   if (r.wait === 'quota') box.append(el('div', { className: 'step', textContent: t('今日额度已用完，明天继续') }))
-  if (r.summary) box.append(el('div', { className: 'said', textContent: r.summary }))
+  if (r.summary) box.append(el('div', { className: 'said', textContent: plain(r.summary) }))
   if (!on && r.state !== 'done') box.append(el('div', { className: 'step', textContent: r.state === 'cancelled' ? t('已停止') : (r.state === 'interrupted' ? t('已中断') : r.error || t('未完成')) }))
   for (const f of r.files) { const b = el('button', { className: 'file', type: 'button' }, ico('doc'), el('span', { className: 'grow cut', textContent: f })); carry(b, () => r.id, () => [f], () => post({ open: { run: r.id, names: [f] } })); b.onclick = e => { if (!e.detail) post({ open: { run: r.id, names: [f] } }) }; box.append(b) }      // 键盘、读屏点的
 

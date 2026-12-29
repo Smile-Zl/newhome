@@ -1,0 +1,5 @@
+room/
+__pycache__/
+*.png
+*.raw
+*.exe
