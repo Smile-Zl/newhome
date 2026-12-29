@@ -50,14 +50,22 @@ nonisolated enum DocBody: Sendable {
 
     /// 网页没写明自己用的什么编码，系统会当成西文，中文全是乱码：抄一份带记号的给它看，原来那份不动
     static func web(_ u: URL) -> URL {
-        guard let d = try? Data(contentsOf: u), !d.starts(with: [0xEF, 0xBB, 0xBF]), String(decoding: d.prefix(1024), as: UTF8.self).range(of: "<meta[^>]*charset", options: [.regularExpression, .caseInsensitive]) == nil,
-              let text = FileText.plain(d) else { return u }
-        let room = URL.temporaryDirectory.appending(path: "web").appending(path: UUID().uuidString), copy = room.appending(path: u.lastPathComponent)      // 各抄各的，不顶掉正在看的那份；下次打开 App 时清（Crumbs）
+        guard let d = try? Data(contentsOf: u), !d.starts(with: [0xEF, 0xBB, 0xBF]), !named(String(decoding: d.prefix(1024), as: UTF8.self)), let text = FileText.plain(d) else { return u }
+        let fm = FileManager.default, all = URL.temporaryDirectory.appending(path: "web")
+        for old in (try? fm.contentsOfDirectory(at: all, includingPropertiesForKeys: [.creationDateKey])) ?? [] {      // 一个钟头以前抄的早看完了
+            if let at = try? old.resourceValues(forKeys: [.creationDateKey]).creationDate, at < .now.addingTimeInterval(-3600) { try? fm.removeItem(at: old) }
+        }
+        let room = all.appending(path: UUID().uuidString), copy = room.appending(path: u.lastPathComponent)      // 各抄各的，不顶掉正在看的那份；下次打开 App 时也清（Crumbs）
         do {
             try FileManager.default.createDirectory(at: room, withIntermediateDirectories: true)
             try Home.pack(text, "html").write(to: copy, options: .atomic)
             return copy
         } catch { return u }
+    }
+
+    /// 网页开头有没有写明编码。引号里的 > 不算标签写完了
+    static func named(_ head: String) -> Bool {
+        head.matches(of: /<meta(?:[^>"']|"[^"]*"?|'[^']*'?)*/.ignoresCase()).contains { $0.output.range(of: "charset", options: .caseInsensitive) != nil }
     }
 
     /// 表格文件拆成一格一格：引号里的逗号、换行不算分隔，两个引号是一个引号

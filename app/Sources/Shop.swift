@@ -1,9 +1,9 @@
 import SwiftUI
 
 /// 商店截图用的画面：测试带着「-shop 哪一张」打开时摆出来，只在那一次打开里，不存。
-/// 只编进测试用的那一版，打出去的包里没有
+/// 只编进测试用的那一版，打出去的包里没有；真手机上也不认（会往记账、记忆里写假的）
 nonisolated enum Shop {
-#if DEBUG
+#if DEBUG && targetEnvironment(simulator)
     static let page: String? = {
         let a = ProcessInfo.processInfo.arguments
         return a.firstIndex(of: "-shop").flatMap { a.dropFirst($0 + 1).first }
@@ -82,8 +82,8 @@ extension Home {
         func m(_ id: String, _ name: String) -> Mind { Mind(id: id, name: name, base: "http://127.0.0.1:8099/v1", style: .openai, models: ["demo"], model: "demo") }
         let first = l("小满", "Juno")
         seat([m("one", first), m("two", l("阿柚", "Theo")), m("three", l("木木", "Iris"))], using: "one")
-        func say(_ mine: Bool, _ text: String, _ acts: [Act] = [], who: String? = nil) -> Page.Line {
-            var x = Page.Line(id: UUID(), mine: mine, text: text, at: now)
+        func say(_ mine: Bool, _ text: String, _ acts: [Act] = [], who: String? = nil, at: Date? = nil) -> Page.Line {
+            var x = Page.Line(id: UUID(), mine: mine, text: text, at: at ?? now)
             x.acts = acts.isEmpty ? nil : acts
             x.who = who
             return x
@@ -91,7 +91,10 @@ extension Home {
         if ["act", "group", "computer", "look"].contains(page) {      // iPad 上左边看得到对话列表：先垫几段
             let had: [(String, String, String, Double)] = [("three", l("搬家清单", "Moving checklist"), l("先从不常用的柜子开始收", "Start with the closets you rarely open"), 9), ("two", l("读书笔记", "Reading notes"), l("第三章的重点我列在下面了", "Key points from chapter 3 are below"), 5),
                                                            ("one", l("一周的晚饭", "Dinners this week"), l("周四换成番茄牛腩，买菜清单也改好了", "Thursday is now beef stew. Shopping list updated."), 2), ("two", l("给房东的邮件", "Email to landlord"), l("改短了，语气也客气些", "Shorter now, and a bit more polite"), 1)]
-            for (who, title, last, days) in had { seat(title, [say(true, title), say(false, last)], who: who, date: now.addingTimeInterval(-days * 86_400), last: last) }
+            for (who, title, last, days) in had {
+                let day = now.addingTimeInterval(-days * 86_400)
+                seat(title, [say(true, title, at: day), say(false, last, at: day)], who: who, date: day, last: last)
+            }
         }
         switch page {
         case "act":

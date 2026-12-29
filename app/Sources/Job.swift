@@ -280,7 +280,10 @@ struct JobCard: View {
     @State private var open: URL?
     @State private var detail = false
     @State private var stopping = false
+    @State private var spread = false        // 没有详情页的那种，文件多的在卡上展开
 
+    /// 在电脑上聊、收回来的那几句交的文件（见 Ferry）：不是一件任务，电脑上没有详情可看
+    private var talked: Bool { act.id.hasPrefix(Ferry.card) }
     private var saved: Job { act.job ?? Job(id: "", title: "", phone: "") }
     private var here: Bool { Jobs.shared.demo || Backstage.link?.phone == saved.phone }
 
@@ -289,7 +292,7 @@ struct JobCard: View {
         let job = seen.map(saved.now) ?? saved
         card(job, seen)
             .contextMenu {
-                if here { Button("查看详情", systemImage: "list.bullet") { detail = true } }
+                if here, !talked { Button("查看详情", systemImage: "list.bullet") { detail = true } }
                 if let w = job.words { Button("复制结果", systemImage: "doc.on.doc") { UIPasteboard.general.string = w } }
                 if here, !job.over { Button("停止此任务", systemImage: "stop.circle", role: .destructive) { stopping = true } }
             }
@@ -308,7 +311,7 @@ struct JobCard: View {
 
     private func card(_ job: Job, _ seen: Job.Seen?) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Button { detail = true } label: { head(job).contentShape(.rect) }.buttonStyle(.plain).disabled(!here)
+            if talked { head(job) } else { Button { detail = true } label: { head(job).contentShape(.rect) }.buttonStyle(.plain).disabled(!here) }
             steps(job)
             if job.state == .asking, let ask = seen?.ask {
                 Divider().transition(AnyTransition.swap)
@@ -369,8 +372,10 @@ struct JobCard: View {
         }
         if ended, !job.files.isEmpty {
             VStack(spacing: 8) {
-                ForEach(job.files.prefix(4), id: \.self) { f in file(f, run: job.run ?? "") }
-                if job.files.count > 4 { Button("查看全部 \(job.files.count) 个文件") { detail = true }.font(.ui(.footnote)).disabled(!here) }
+                ForEach(job.files.prefix(spread ? job.files.count : 4), id: \.self) { f in file(f, run: job.run ?? "") }
+                if job.files.count > 4, !spread {
+                    Button("查看全部 \(job.files.count) 个文件") { if talked { withAnimation(Motion.pick(Motion.layout)) { spread = true } } else { detail = true } }.font(.ui(.footnote)).disabled(!talked && !here)
+                }
             }
         }
         if [.failed, .broken].contains(job.state), here, job.plan == nil {

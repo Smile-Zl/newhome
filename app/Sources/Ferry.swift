@@ -6,6 +6,8 @@ import Foundation
 /// 只在两台设备之间传，跟交任务走同一条加密的路。对方让忘掉的字，送之前就换成「…」；群里说过的不送。
 nonisolated enum Ferry {
     private static var kept: UserDefaults { .standard }
+    /// 收回来的文件卡，编号这么开头：它不是一件任务，没有详情页（见 JobCard）
+    static let card = "pc-"
 
     /// 在电脑上显示对话。换一台电脑、断开了，都从头问
     static var on: Bool { kept.bool(forKey: "host.chats") }
@@ -76,7 +78,7 @@ nonisolated enum Ferry {
             l.model = by.nilIfEmpty
             if !trouble.isEmpty { l.trouble = String(localized: "电脑上的回复未完成") }
             if !files.isEmpty {
-                l.acts = [Act(id: "pc-" + run, name: "hand_off", input: JSON.write(["title": title]), result: "这几句是在电脑上聊的，电脑交了 \(files.count) 个文件：" + files.joined(separator: "、"),
+                l.acts = [Act(id: Ferry.card + run, name: "hand_off", input: JSON.write(["title": title]), result: "这几句是在电脑上聊的，电脑交了 \(files.count) 个文件：" + files.joined(separator: "、"),
                               job: Job(id: task, title: title, phone: phone, state: .done, run: run, files: files, by: by.nilIfEmpty))]
             }
             return l

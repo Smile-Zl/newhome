@@ -40,6 +40,7 @@ struct FolderTests {
         if case .lines(let l, let mono) = try body("a.py", Data("print(1)\n".utf8)) { #expect(l.joined().contains("print(1)") && mono) } else { Issue.record("代码没自己画") }
         // 网页没写编码：给系统看的那份带上记号，原来的不动；写明了的、本来就带着的不抄
         let bare = Data("<p>周末来玩</p>".utf8), said = Data("<meta charset=\"utf-8\"><p>周末</p>".utf8)
+        #expect(DocBody.named("<META data-note=\">\" charset=windows-1252>") && DocBody.named("<head><meta name=\"a\"><meta http-equiv='x' content=\"text/html; charset=gb") && !DocBody.named("<meta name=\"a\"><p>charset</p>"))      // 引号里的 > 不算写完
         if case .system(let u) = try body("d.html", Data("<!-- charset --><p>周末</p>".utf8)) { #expect(u != dir.appending(path: "d.html")) }      // 只是提到这个词，不算写明了
         if case .system(let u) = try body("a.html", bare) {
             let seen = try Data(contentsOf: u), kept = try Data(contentsOf: dir.appending(path: "a.html"))
