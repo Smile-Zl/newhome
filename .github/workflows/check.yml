@@ -51,6 +51,7 @@ jobs:
           git log -1 --format=%s | sed 's/：.*//' | grep -q 看文档 && ONLY="$ONLY -only-testing:NewhomeUITests/WalkTests/testZDocs -only-testing:NewhomeTests"      # 说明里写了看文档：只跑点开、编辑、分享、多选那一段
           git log -1 --format=%s | sed 's/：.*//' | grep -q 看接着聊 && ONLY="$ONLY -only-testing:NewhomeUITests/WalkTests/testZFerry -only-testing:NewhomeTests"      # 说明里写了看接着聊：只跑手机和电脑两头对的那一段
           git log -1 --format=%s | sed 's/：.*//' | grep -q 看任务卡 && ONLY="$ONLY -only-testing:NewhomeUITests/WalkTests/testZJobs -only-testing:NewhomeTests"      # 说明里写了看任务卡：只跑交给电脑的卡那一段
+          SHOP=$(git log -1 --format=%s | sed 's/：.*//' | grep -c 看商店); [ "$SHOP" = 1 ] && { ONLY="-only-testing:NewhomeUITests/WalkTests/testZShop"; export TEST_RUNNER_YOWO_SHOP=1; }      # 说明里写了看商店：只截商店图，iPhone、iPad 各一回
           [ -n "$ONLY" ] && { SKIP="$ONLY"; QUICK=1; }      # 写了几样就跑几段
           mkdir -p out
           { sw_vers; xcodebuild -version; xcrun simctl list devices available | grep iPhone; } > out/mac.txt 2>&1
@@ -75,6 +76,12 @@ jobs:
           UDID=$(xcrun simctl list devices available | grep -E 'iPhone [0-9]+ Pro \(' | tail -1 | grep -oE '[0-9A-F-]{36}')
           xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          PAD=""
+          if [ "$SHOP" = 1 ]; then      # 商店图：再开一台 13 寸 iPad；状态栏写成 9:41、满格
+            PADID=$(xcrun simctl list devices available | grep -E 'iPad Pro 13' | tail -1 | grep -oE '[0-9A-F-]{36}'); xcrun simctl boot "$PADID"; xcrun simctl bootstatus "$PADID" -b
+            for d in "$UDID" "$PADID"; do xcrun simctl status_bar "$d" override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100; done
+            PAD="-destination id=$PADID -parallel-testing-enabled NO -maximum-concurrent-test-simulator-destinations 1"
+          fi
           if [ "$FILM" = 1 ]; then xcrun simctl io "$UDID" recordVideo --codec h264 --force out.mov > /dev/null 2>&1 & film=$!; fi
           # 界面卡死了（测试记录半分钟没动静，或者 App 一直占满一个核）：把主线程停在哪记下来，最多记四十回
           ( n=0; hot=0
@@ -90,7 +97,7 @@ jobs:
                 sleep 20
               fi
             done ) & watch=$!
-          xcodebuild test -project Newhome.xcodeproj -scheme Newhome -destination "id=$UDID" -derivedDataPath build $SKIP -test-timeouts-enabled YES -default-test-execution-time-allowance 1200 -maximum-test-execution-time-allowance 1500 -resultBundlePath r.xcresult > ../out/full.log 2>&1
+          xcodebuild test -project Newhome.xcodeproj -scheme Newhome -destination "id=$UDID" $PAD -derivedDataPath build $SKIP -test-timeouts-enabled YES -default-test-execution-time-allowance 1200 -maximum-test-execution-time-allowance 1500 -resultBundlePath r.xcresult > ../out/full.log 2>&1
           code=$?
           kill "$watch" 2>/dev/null
           echo "测完假 AI 还在不在：$(curl -s -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer good' http://127.0.0.1:8099/v1/models)" >> ../out/fake.txt

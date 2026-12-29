@@ -611,10 +611,10 @@ import UserNotifications
     }
 
     /// 测试用：摆一段写好的对话，打开它
-    func seat(_ title: String, _ lines: [Page.Line]) {
-        let page = Page(id: UUID(), lines: lines, recap: nil, owner: mind?.id, parts: [])
+    func seat(_ title: String, _ lines: [Page.Line], who: String? = nil, date: Date = .now, last: String? = nil) {
+        let page = Page(id: UUID(), lines: lines, recap: nil, owner: who ?? mind?.id, parts: [])
         disk.sync { [shelf, entries] in try? shelf.save(page, entries, fresh: []) }
-        entries.insert(Entry(id: page.id, title: title, date: .now, who: mind?.id, last: title), at: 0)
+        entries.insert(Entry(id: page.id, title: title, date: date, who: who ?? mind?.id, last: last ?? title), at: 0)
         open(page.id)
     }
 

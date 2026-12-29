@@ -1688,6 +1688,27 @@ final class WalkTests: XCTestCase {
         live.terminate()
     }
 
+    /// 商店截图：七个画面，中文英文各一遍（内容在 Shop.swift）。iPhone、iPad 各跑一回，图名里写着是哪台
+    @MainActor func testZShop() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["YOWO_SHOP"] == "1", "平常不跑")
+        continueAfterFailure = true
+        let pad = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
+        for zh in [true, false] {
+            let lang = zh ? ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"] : ["-AppleLanguages", "(en-US)", "-AppleLocale", "en_US"]
+            for (page, wait) in [("home", "交初稿|Submit first draft"), ("act", "要带。|Light rain"), ("app", "围巾|Scarf"), ("memory", "靠窗|window seat"), ("group", "第三天不排|rainy-day"), ("computer", "交给电脑了|Your computer"), ("look", "挑了四种|Here are four")] {
+                let app = XCUIApplication()
+                app.launchArguments = lang + ["-tabs", "-shop", page, "-home.board.free", "YES", "-appearance.mode", "light"]
+                app.launch()
+                let word = String(wait.split(separator: "|")[zh ? 0 : 1])
+                let seen = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", word)).firstMatch.waitForExistence(timeout: 40)
+                sleep(3)
+                shot("商-\(pad)-\(zh ? "中" : "英")-\(page)")
+                XCTAssert(seen, "「\(page)」没摆出来")
+                app.terminate()
+            }
+        }
+    }
+
     /// 手机上的对话在电脑上接着聊：旁边开着一个真的电脑后台（check.yml 起的），从扫码一直走到电脑上说的话回到手机
     @MainActor func testZFerry() async throws {
         continueAfterFailure = true

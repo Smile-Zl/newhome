@@ -105,7 +105,12 @@ struct Desk: View {
         .onChange(of: home.boardRev) { slabs = Slabs.load() }      // AI 刚摆过
         .toolbarBackground(.hidden, for: .navigationBar)
         .sheet(isPresented: $dating) { DateLook().modifier(Follow()) }
-        .task { if Slabs.demo, let n = home.demoPicture() { slabs = Slabs.sample(n) } }      // 测试截图用
+        .task {      // 测试截图、商店截图用
+#if DEBUG
+            if Shop.on { if let n = Shop.hills(home) { slabs = Shop.slabs(n) }; return }
+#endif
+            if Slabs.demo, let n = home.demoPicture() { slabs = Slabs.sample(n) }
+        }
         .task { if CommandLine.arguments.contains("-cutDemo"), let i = SlabPics.image(home.demoPicture(), home) { cutDemo = CutImage(image: i) } }      // 测试用：直接打开抠图，试双指放大
         .sheet(item: $cutDemo) { CutoutSheet(image: $0.image) { _ in } }
         .onAppear { visible = true; tick += 1; home.publishGlance() }

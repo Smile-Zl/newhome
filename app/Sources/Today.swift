@@ -18,8 +18,8 @@ nonisolated struct TodayItem: Identifiable, Equatable, Sendable {
 
 /// 把今天的事从系统里取出来（没给权限的那一样就是空的）
 enum Today {
-    nonisolated static var canSeeEvents: Bool { EKEventStore.authorizationStatus(for: .event) == .fullAccess }
-    static var canSeeTodos: Bool { EKEventStore.authorizationStatus(for: .reminder) == .fullAccess }
+    nonisolated static var canSeeEvents: Bool { Shop.on || EKEventStore.authorizationStatus(for: .event) == .fullAccess }
+    static var canSeeTodos: Bool { Shop.on || EKEventStore.authorizationStatus(for: .reminder) == .fullAccess }
     /// 还没问过权限（问过又拒了的，要去系统设置里开）
     static var neverAsked: Bool {
         EKEventStore.authorizationStatus(for: .event) == .notDetermined || EKEventStore.authorizationStatus(for: .reminder) == .notDetermined
@@ -64,6 +64,9 @@ enum Today {
     }
 
     static func all(_ now: Date = .now) async -> [TodayItem] {
+#if DEBUG
+        if Shop.on { return Shop.today() }
+#endif
         let e = await Task.detached { events(now) }.value      // 日历要跟系统来回问，放在后台：不让首页卡一下
         async let t = todos(now), r = reminds(now)
         return (e + (await t) + (await r)).sorted { $0.rank != $1.rank ? $0.rank < $1.rank : $0.title < $1.title }

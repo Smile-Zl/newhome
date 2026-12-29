@@ -117,6 +117,12 @@ import UserNotifications
                 if CommandLine.arguments.contains("-docDemo") { home.seatDocs() }
                 if CommandLine.arguments.contains("-jobLive") { home.playJobs() }
                 if CommandLine.arguments.contains("-bigDemo") { home.seatBig() }
+#if DEBUG
+                if let p = Shop.page {      // 商店截图（见 Shop.swift）
+                    await home.seatShop(p)
+                    if ["act", "group", "computer", "look"].contains(p) { nav.tab = 1; nav.chatting = true }
+                }
+#endif
             }
             .task {      // 测试截图用：对话列表摆几家 AI、几段对话，放一张现画的照片（不存）
                 guard CommandLine.arguments.contains("-posterDemo") else { return }

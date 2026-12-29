@@ -72,7 +72,7 @@ nonisolated enum Slabs {
     }
 
     /// 测试截图用：摆好一板手账样子的（拍立得、白边、便签），只在这一次打开里，不存
-    static let demo = CommandLine.arguments.contains("-boardDemo") || CommandLine.arguments.contains("-noteDemo")
+    static let demo = CommandLine.arguments.contains("-boardDemo") || CommandLine.arguments.contains("-noteDemo") || Shop.on
     static let notes = CommandLine.arguments.contains("-noteDemo")      // 测试截图用：六种便签各一张
     static func sample(_ photo: String) -> [Slab] {
         if notes { return sampleNotes() }
