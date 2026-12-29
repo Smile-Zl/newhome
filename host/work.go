@@ -412,6 +412,7 @@ func runCLI(ctx context.Context, dir, name string, args []string, prompt string,
 	if err := cmd.Start(); err != nil {
 		return Result{}, session, err
 	}
+	defer context.AfterFunc(ctx, func() { time.AfterFunc(cmd.WaitDelay, func() { out.Close() }) })() // 它自己退了、它开的程序还握着输出：点了停止也读不到头，过几秒直接不读了
 	var res Result
 	trouble := ""
 	sc := bufio.NewScanner(out)

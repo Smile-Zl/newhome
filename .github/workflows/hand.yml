@@ -29,6 +29,7 @@ jobs:
         run: |
           go build -trimpath -ldflags "-s -w -H windowsgui" -o try/yowo.exe .
           pip install -q pillow
+          reg add HKLM\SOFTWARE\Policies\Microsoft\Edge /v HideFirstRunExperience /t REG_DWORD /d 1 /f      # 浏览器头一回打开的欢迎页会挡着
       - name: 装中文输入法
         if: matrix.what == '输入法'
         continue-on-error: true

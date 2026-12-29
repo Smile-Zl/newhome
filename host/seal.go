@@ -145,14 +145,8 @@ func startOver(dir string) error {
 			t.State = "paused"
 		}
 	}
-	if b, err = json.MarshalIndent(s, "", " "); err != nil {
-		return err
-	}
-	if err := writeWhole(from, b); err != nil {
-		return err
-	}
-	st, err := Open(dir) // 新的钥匙和口令当场生成、存下：不然后台和设置页各生成各的，对不上
-	if err != nil {
+	st := &Store{dir: dir, s: s} // 新的钥匙和口令当场生成，一次存下：存到一半断了，还是原来那份；也免得后台和设置页各生成各的，对不上
+	if err := st.settle(); err != nil {
 		return err
 	}
 	return st.Do(func(*State) error { return nil })

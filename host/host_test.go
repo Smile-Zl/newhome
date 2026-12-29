@@ -678,3 +678,18 @@ func TestWatchEndsWithWord(t *testing.T) {
 		t.Fatal("到期了没说：", runs)
 	}
 }
+
+// 命令行程序自己退了，它开的程序还握着输出：点停止要停得下来
+func TestStopWhenPipeHeld(t *testing.T) {
+	name, args := "sh", []string{"-c", "sleep 25 & exit 0"}
+	if runtime.GOOS == "windows" {
+		name, args = "cmd", []string{"/c", "start /b ping -n 25 127.0.0.1"}
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	time.AfterFunc(time.Second, stop)
+	at := time.Now()
+	runCLI(ctx, os.TempDir(), name, args, "", func(string, string) {}, func(map[string]any) line { return line{} })
+	if d := time.Since(at); d > 15*time.Second {
+		t.Fatal("停不下来", d)
+	}
+}

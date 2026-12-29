@@ -71,6 +71,7 @@ def part(k, name, f):
     try: f()
     except Exception as e: k.ok(False, f'{name}：{e}'); shot(name + '-坏了')
 def hands():
+    print('PSModulePath', os.environ.get('PSModulePath'))
     with Hands('真手', real=True, hands=True, before=two) as k:
         J = k.p.js; log = k.room + r'\taker'; clear(); k.ok(seen() and not u.IsIconic(ctypes.c_void_p(win())), '收起所有窗口，岛还在'); t = ps('收.ps1', '-Log', log, wait=False); until(lambda: front() == 'Taker', 20); time.sleep(1); shot('开始')
         print('屏幕', u.GetSystemMetrics(0), u.GetSystemMetrics(1), '最前面', front(), '岛', seen())
@@ -102,7 +103,9 @@ def hands():
             vk(0x7A); k.ok(until(lambda: not seen(), 6), '浏览器全屏（看片），岛躲起来'); shot('浏览器全屏'); vk(0x7A); k.ok(until(seen, 6), '退出浏览器全屏，岛回来'); subprocess.run(['taskkill', '/T', '/F', '/PID', str(e.pid)], capture_output=True)
         def black():
             k.nub(); w1 = Watch()
-            with w1: click(*k.at('#l-nub')); k.see('write'); time.sleep(.5); say('看看资料'); vk(13); k.see('permit', 20); shot('等点头'); k.hit('#l-permit .yes'); k.paper()
+            for env in (None, {x: y for x, y in os.environ.items() if x.upper() != 'PSMODULEPATH'}):      # 这台机器自己跑一条要多久
+                at = time.time(); subprocess.run(['powershell', '-NoProfile', '-NonInteractive', '-Command', 'Get-ChildItem .'], capture_output=True, stdin=subprocess.DEVNULL, env=env, creationflags=0x08000000); print('直接跑一条', '原样' if env is None else '去掉 PSModulePath', f'{time.time() - at:.1f} 秒')
+            with w1: click(*k.at('#l-nub')); k.see('write'); time.sleep(.5); say('看看资料'); at = time.time(); vk(13); k.see('permit', 100); print(f'到等点头用了 {time.time() - at:.1f} 秒'); shot('等点头'); k.hit('#l-permit .yes'); k.paper(100)
             k.ok(not w1.black(), '它跑命令的时候不冒黑窗口：' + str(w1.black()))
         for n, f in (('焦点', focus), ('拖出去', give), ('拖到桌面', desktop), ('拖进来', bring), ('单子', pick), ('点到后面', through), ('跑命令', black), ('全屏', full)): part(k, n, f)
         subprocess.run(['taskkill', '/T', '/F', '/PID', str(t.pid)], capture_output=True)
@@ -121,18 +124,19 @@ def typing():      # 中文输入法：打着字，候选窗出来，岛不能�
             for c in 'zaijian': vk(ord(c.upper()))
             time.sleep(.8); vk(13); time.sleep(.8); k.ok(k.st()['view'] == 'write' and 'zaijian' in J('write.value'), '拼音还没选完按回车，是上屏不是发送：' + J('write.value')); shot('回车')
         part(k, '输入法', f)
-def opened():      # 像头一回拿到的人那样：从下载文件夹里双击
+def opened():      # 像头一回拿到的人那样：真的拿鼠标双击桌面上的图标
     import shutil
-    ok = lambda c, t: print(('过 ' if c else '没过 ') + t); home = os.environ['USERPROFILE']; exe = home + r'\Downloads\Yowo 后台.exe'; data = os.environ['APPDATA'] + r'\newhome-host'; state = data + r'\state.json'
-    os.makedirs(home + r'\Downloads', exist_ok=True); shutil.copy(EXE, exe); clear(); up = lambda: os.system('curl -s -o nul http://127.0.0.1:8787/hello') == 0; page = lambda: [x[1] for x in windows().values() if 'Yowo' in x[1] and x[0].startswith('Chrome')]
-    with Watch() as a: at = time.time(); subprocess.Popen(['explorer.exe', exe]); until(page, 40); took = time.time() - at; time.sleep(3)
+    ok = lambda c, t: print(('过 ' if c else '没过 ') + t); home = os.environ['USERPROFILE']; exe = home + r'\Desktop\Yowo 后台.exe'; data = os.environ['APPDATA'] + r'\newhome-host'; state = data + r'\state.json'
+    shutil.copy(EXE, exe); clear(); time.sleep(3); shot('桌面'); twice = lambda: (clear(), move(38, 520), time.sleep(.2), [(mouse(2), time.sleep(.04), mouse(4), time.sleep(.09)) for _ in range(2)])
+    up = lambda: os.system('curl -s -o nul http://127.0.0.1:8787/hello') == 0; page = lambda: [x[1] for x in windows().values() if 'Yowo' in x[1] and x[0].startswith('Chrome')]
+    with Watch() as a: at = time.time(); twice(); until(page, 40); took = time.time() - at; time.sleep(3)
     shot('双击以后'); ok(page(), f'双击，{took:.1f} 秒后浏览器里打开设置页：{page()}'); ok(not a.black(), '没有冒出黑窗口：' + str(a.black())); ok(until(up, 5), '后台开着'); ok(until(seen, 15), '岛出来了'); shot('岛出来了')
     raw = open(state, encoding='utf-8').read(); ok('"sealed"' in raw and '"admin": ""' in raw, '口令锁着存的'); print('最前面', front())
-    with Watch() as a: subprocess.Popen(['explorer.exe', exe]); time.sleep(6)
+    with Watch() as a: twice(); time.sleep(6)
     ok(not a.black() and len([1 for l in os.popen('tasklist /fi "imagename eq newhome-host.exe"').read().splitlines() if 'newhome' in l]) == 2, '再双击一次，不多开一份'); shot('再双击')
     r = subprocess.run([exe, 'status'], capture_output=True, text=True, encoding='utf-8'); ok('后台编号' in r.stdout, '别的程序接得到它的输出'); subprocess.Popen('start conhost.exe cmd /k "' + exe + '" status', shell=True); time.sleep(4); shot('命令行里敲')
     subprocess.run(['taskkill', '/F', '/IM', 'newhome-host.exe'], capture_output=True); time.sleep(2); open(state, 'w', encoding='utf-8').write(raw.replace('"sealed": "win:', '"sealed": "win:AAAA')); bad = open(state, encoding='utf-8').read(); dlg = lambda: [h for h, x in windows().items() if x == ('#32770', 'Yowo')]
-    subprocess.Popen(['explorer.exe', exe]); ok(until(dlg, 15), '锁打不开，弹出来问'); time.sleep(.5); shot('弹窗'); vk(0x1B); time.sleep(2); ok(not dlg() and not up() and open(state, encoding='utf-8').read() == bad, '取消：什么也不动')
-    subprocess.Popen(['explorer.exe', exe]); until(dlg, 15); time.sleep(.5); vk(0x25); vk(13); ok(until(up, 20), '确定：重新开起来'); time.sleep(5); shot('重新设置以后'); ok(len([f for f in os.listdir(data) if f.startswith('state-2')]) == 1, '原来那份另存着')
+    twice(); ok(until(dlg, 15), '锁打不开，弹出来问'); time.sleep(.5); shot('弹窗'); ok(front() == 'Yowo', '弹窗在最前面，键盘就在它上头：' + front()); vk(0x1B); time.sleep(2); ok(not dlg() and not up() and open(state, encoding='utf-8').read() == bad, '取消：什么也不动')
+    twice(); until(dlg, 15); time.sleep(.5); vk(0x25); vk(13); ok(until(up, 20), '确定：重新开起来'); time.sleep(5); shot('重新设置以后'); ok(len([f for f in os.listdir(data) if f.startswith('state-2')]) == 1, '原来那份另存着')
 try: {'双击': opened, '手': hands, '输入法': typing}[sys.argv[1]]()
 except Exception as e: print('出事：', e); shot('没开起来')

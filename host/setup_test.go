@@ -224,7 +224,7 @@ func TestInstallRollsBack(t *testing.T) {
 	u, _ := url.Parse(srv.URL)
 	srv.Close() // 一个没人用的端口
 	port, _ := strconv.Atoi(u.Port())
-	if err := install(exe, dir, port, "x"); err == nil {
+	if _, err := install(exe, dir, port, "x"); err == nil {
 		t.Fatal("开不起来该报错")
 	}
 	if b, _ := os.ReadFile(exe); string(b) != "旧的" {

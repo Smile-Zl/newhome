@@ -576,7 +576,7 @@ func (h *Host) runTask(ctx context.Context, stop context.CancelFunc, t Task, run
 	if errors.As(err, &over) {
 		state = "waiting" // 今天额度用完：明天再跑，不算失败
 	}
-	h.st.Do(func(s *State) error {
+	h.st.DoHard(func(s *State) error {
 		for i := range s.Tasks {
 			if s.Tasks[i].ID != t.ID {
 				continue

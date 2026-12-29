@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -13,20 +14,31 @@ import (
 // 从命令行里敲的，接到那个命令行窗口上，照样看得见字
 
 func init() {
-	if usable(os.Stdout) || usable(os.Stderr) { // 有黑窗口的那种，或者别的程序接着它的输出（测试、Claude Code 拉起来的 gate）
+	out, bad := usable(os.Stdout), usable(os.Stderr)
+	if out && bad { // 有黑窗口的那种，或者别的程序接着它的输出（测试、Claude Code 拉起来的 gate）
 		return
 	}
 	if r, _, _ := syscall.NewLazyDLL("kernel32.dll").NewProc("AttachConsole").Call(^uintptr(0)); r == 0 { // 不是从命令行里开的
 		return
 	}
 	if f, err := os.OpenFile("CONOUT$", os.O_RDWR, 0); err == nil {
-		os.Stdout, os.Stderr = f, f
+		if !out {
+			os.Stdout = f
+		}
+		if !bad {
+			os.Stderr = f
+		}
 	}
 	if !usable(os.Stdin) {
 		if f, err := os.OpenFile("CONIN$", os.O_RDWR, 0); err == nil {
 			os.Stdin = f
 		}
 	}
+	syscall.NewLazyDLL("kernel32.dll").NewProc("SetConsoleCtrlHandler").Call(syscall.NewCallback(func(uintptr) uintptr { // 接上以后系统把 Go 自己那个清掉了：在那个窗口里按 Ctrl+C 照样好好收尾
+		interrupted.Do(func() { close(interrupt) })
+		time.Sleep(4 * time.Second) // 关窗口的那种，这边一回话系统就把它结束了
+		return 1
+	}), 1)
 }
 
 func usable(f *os.File) bool {
@@ -46,7 +58,7 @@ func quiet(cmd *exec.Cmd) {
 func box(text string, flags uintptr) uintptr {
 	t, _ := syscall.UTF16PtrFromString(text)
 	c, _ := syscall.UTF16PtrFromString("Yowo")
-	r, _, _ := syscall.NewLazyDLL("user32.dll").NewProc("MessageBoxW").Call(0, uintptr(unsafe.Pointer(t)), uintptr(unsafe.Pointer(c)), flags|0x10000) // 0x10000：摆到最前面
+	r, _, _ := syscall.NewLazyDLL("user32.dll").NewProc("MessageBoxW").Call(0, uintptr(unsafe.Pointer(t)), uintptr(unsafe.Pointer(c)), flags|0x10000|0x40000) // 摆到最前面，盖在别的窗口上：不然它躲在后面，像是双击了没反应
 	return r
 }
 

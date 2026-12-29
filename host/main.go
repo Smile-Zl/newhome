@@ -22,6 +22,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	_ "time/tzdata" // 带上时区库：没装系统时区数据的机器也算得对
@@ -120,6 +121,7 @@ func main() {
 		ctx, cancel := context.WithCancel(ctx)
 		defer cancel()
 		h.quit = cancel
+		go func() { <-interrupt; cancel() }()
 		fmt.Printf("Yowo 后台 %s 在运行，地址 %s，数据在 %s\n", version, listen, *dir)
 		isle := make(chan struct{})
 		_, at, _ := net.SplitHostPort(listen)
@@ -207,6 +209,12 @@ func main() {
 		usage()
 	}
 }
+
+// 在接上的命令行窗口里按了 Ctrl+C（见 front_windows.go）
+var (
+	interrupt   = make(chan struct{})
+	interrupted sync.Once
+)
 
 var errNotRunning = errors.New("后台没开")
 

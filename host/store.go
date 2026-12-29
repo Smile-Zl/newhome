@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"sort"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -176,20 +177,28 @@ func Open(dir string) (*Store, error) {
 	if err := st.unseal(); err != nil {
 		return nil, err
 	}
+	if err := st.settle(); err != nil {
+		return nil, err
+	}
+	return st, nil
+}
+
+// 头一回用的：生成这台机器的钥匙和口令（只在内存里，存了才算数）
+func (st *Store) settle() error {
 	if st.s.Key == "" {
 		k, err := ecdh.X25519().GenerateKey(rand.Reader)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		st.s.Key = base64.StdEncoding.EncodeToString(k.Bytes())
 		st.s.HostID = randomID(8)
 	}
 	raw, err := base64.StdEncoding.DecodeString(st.s.Key)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if st.priv, err = ecdh.X25519().NewPrivateKey(raw); err != nil {
-		return nil, err
+		return err
 	}
 	if st.s.Spent == nil {
 		st.s.Spent = map[string]int{}
@@ -203,7 +212,7 @@ func Open(dir string) (*Store, error) {
 	if st.s.RelaySecret == "" {
 		st.s.RelaySecret = randomID(24)
 	}
-	return st, nil
+	return nil
 }
 
 // 开着后台的那个进程启动时调用一次：上次没跑完就断了的记成中断，认领了没跑完的任务排好下一次
@@ -290,6 +299,18 @@ func (st *Store) Do(f func(s *State) error) error {
 	return err
 }
 
+// 丢不起的那种（活做完了，结果得记下）：存不上就过一会儿再试几回
+func (st *Store) DoHard(f func(s *State) error) (err error) {
+	for i := 0; i < 6; i++ {
+		if err = st.Do(f); err == nil {
+			return nil
+		}
+		time.Sleep(time.Duration(i+1) * 300 * time.Millisecond)
+	}
+	fmt.Println("没能存下：", err)
+	return err
+}
+
 // Read 在锁里读一份拷贝
 func (st *Store) Read(f func(s *State)) {
 	st.mu.Lock()
@@ -345,11 +366,11 @@ func writeWhole(path string, b []byte) error {
 		return err
 	}
 	defer dir.Close()
-	f, err := os.CreateTemp(dir.Name(), "state-*.tmp")
+	tmp := "state-" + randomID(6) + ".tmp"
+	f, err := dir.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return err
 	}
-	tmp := f.Name()
 	_, err = f.Write(b)
 	if err == nil {
 		err = f.Sync()
@@ -358,15 +379,15 @@ func writeWhole(path string, b []byte) error {
 		err = e
 	}
 	for i := 0; err == nil; i++ { // 从文件夹那头换（os.Root）：自己人正读着也换得上（见 readWhole）；杀毒、备份软件占着的，等它读完
-		if err = dir.Rename(filepath.Base(tmp), filepath.Base(path)); err == nil {
+		if err = dir.Rename(tmp, filepath.Base(path)); err == nil {
 			return nil
 		}
-		if i < 40 && runtime.GOOS == "windows" {
-			time.Sleep(15 * time.Millisecond)
+		if i < 40 && runtime.GOOS == "windows" && (errors.Is(err, syscall.Errno(5)) || errors.Is(err, syscall.Errno(32))) { // 被占着才等，前后三秒；别的错等也没用
+			time.Sleep(time.Duration(min(10+i*5, 100)) * time.Millisecond)
 			err = nil
 		}
 	}
-	os.Remove(tmp)
+	dir.Remove(tmp)
 	return err
 }
 

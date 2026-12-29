@@ -365,8 +365,12 @@ func openSetup(dir string, port int, token string) error {
 	if err := os.MkdirAll(filepath.Dir(exe), 0o755); err != nil {
 		return err
 	}
-	if err := install(exe, dir, port, token); err != nil {
+	news, err := install(exe, dir, port, token)
+	if err != nil {
 		return err
+	}
+	if news != "" { // 放开了锁再弹：不然没点掉之前，再双击都得等着
+		note(news)
 	}
 	code, err := askRunning(port, token, "ticket", nil)
 	if err != nil {
@@ -380,9 +384,9 @@ func openSetup(dir string, port int, token string) error {
 }
 
 // 把这一份放到固定的地方并开起来。连着双击几次的排队来；新的开不起来就换回旧的
-func install(exe, dir string, port int, token string) error {
+// 顺带要跟人说一句的，放在 news 里
+func install(exe, dir string, port int, token string) (news string, err error) {
 	var unlock func()
-	var err error
 	for i := 0; i < 240; i++ {
 		if unlock, err = lockFile(filepath.Join(filepath.Dir(exe), "install.lock")); !errors.Is(err, errLocked) {
 			break
@@ -390,31 +394,37 @@ func install(exe, dir string, port int, token string) error {
 		time.Sleep(250 * time.Millisecond)
 	}
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer unlock()
 	me, err := os.Executable()
 	if err != nil {
-		return err
+		return "", err
 	}
 	if same(me, exe) {
-		return startBackground(exe, dir, port, token)
+		return "", startBackground(exe, dir, port, token)
 	}
 	next, err := copySelf(exe) // 先拷好，再停旧的
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer os.Remove(next) // 换上以后就不在了；没换上才真的删
 	if err := stopIdle(port, token); err != nil {
 		if !strings.Contains(err.Error(), errWorking.Error()) {
-			return err
+			return "", err
 		}
-		note(say("有任务正在运行，暂时没有更新。任务结束后再次打开即可更新。", "A task is running, so Yowo Host wasn’t updated. Open it again when the task ends to update."))
-		return nil
+		return say("有任务正在运行，暂时没有更新。任务结束后再次打开即可更新。", "A task is running, so Yowo Host wasn’t updated. Open it again when the task ends to update."), nil
 	}
 	old := exe + ".old"
 	os.Remove(old)
-	had := os.Rename(exe, old) == nil
+	had := false
+	if _, e := os.Stat(exe); e == nil { // 有旧的就先留好一份：留不下就不换，免得新的开不起来时没处退
+		if err := rename(exe, old); err != nil {
+			startBackground(exe, dir, port, token)
+			return "", err
+		}
+		had = true
+	}
 	if err = rename(next, exe); err == nil {
 		err = startBackground(exe, dir, port, token)
 	}
@@ -422,14 +432,13 @@ func install(exe, dir string, port int, token string) error {
 		os.Remove(exe)
 		if rename(old, exe) == nil {
 			if e := startBackground(exe, dir, port, token); e == nil {
-				note(say("未能更新，仍在使用原来的版本：", "Couldn’t update. Still using the previous version: ") + err.Error())
-				return nil
+				return say("未能更新，仍在使用原来的版本：", "Couldn’t update. Still using the previous version: ") + err.Error(), nil
 			}
 		}
-		return err
+		return "", err
 	}
 	os.Remove(old)
-	return err
+	return "", err
 }
 
 // 让开着的后台停下（没开就不用）；手上有活就不停
