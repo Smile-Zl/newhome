@@ -374,7 +374,7 @@ func openSetup(dir string, port int, token string) error {
 	}
 	u := fmt.Sprintf("http://127.0.0.1:%d/setup#%s", port, code) // 只给一次性码：网址会留在别的进程看得到的地方
 	if err := openURL(u); err != nil {
-		fmt.Println("请在这台电脑的浏览器中打开（2 分钟内有效）：", u)
+		note(say("请在这台电脑的浏览器中打开（2 分钟内有效）：", "Open this in a browser on this computer (valid for 2 minutes): ") + u)
 	}
 	return nil
 }
@@ -409,7 +409,7 @@ func install(exe, dir string, port int, token string) error {
 		if !strings.Contains(err.Error(), errWorking.Error()) {
 			return err
 		}
-		fmt.Println("有任务正在运行，暂时没有更新。任务结束后再次打开即可更新。")
+		note(say("有任务正在运行，暂时没有更新。任务结束后再次打开即可更新。", "A task is running, so Yowo Host wasn’t updated. Open it again when the task ends to update."))
 		return nil
 	}
 	old := exe + ".old"
@@ -422,7 +422,7 @@ func install(exe, dir string, port int, token string) error {
 		os.Remove(exe)
 		if rename(old, exe) == nil {
 			if e := startBackground(exe, dir, port, token); e == nil {
-				fmt.Println("未能更新，仍在使用原来的版本：", err)
+				note(say("未能更新，仍在使用原来的版本：", "Couldn’t update. Still using the previous version: ") + err.Error())
 				return nil
 			}
 		}

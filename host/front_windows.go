@@ -1,0 +1,68 @@
+//go:build windows
+
+package main
+
+import (
+	"os"
+	"os/exec"
+	"syscall"
+	"unsafe"
+)
+
+// 给她的那份编成没有黑窗口的（-H windowsgui，见 tools/pc.sh）：双击的话都用系统的弹窗；
+// 从命令行里敲的，接到那个命令行窗口上，照样看得见字
+
+func init() {
+	if usable(os.Stdout) || usable(os.Stderr) { // 有黑窗口的那种，或者别的程序接着它的输出（测试、Claude Code 拉起来的 gate）
+		return
+	}
+	if r, _, _ := syscall.NewLazyDLL("kernel32.dll").NewProc("AttachConsole").Call(^uintptr(0)); r == 0 { // 不是从命令行里开的
+		return
+	}
+	if f, err := os.OpenFile("CONOUT$", os.O_RDWR, 0); err == nil {
+		os.Stdout, os.Stderr = f, f
+	}
+	if !usable(os.Stdin) {
+		if f, err := os.OpenFile("CONIN$", os.O_RDWR, 0); err == nil {
+			os.Stdin = f
+		}
+	}
+}
+
+func usable(f *os.File) bool {
+	t, err := syscall.GetFileType(syscall.Handle(f.Fd()))
+	return err == nil && t != syscall.FILE_TYPE_UNKNOWN
+}
+
+// 它开的命令行程序不弹黑窗口（再往下开的也跟着没有）
+func quiet(cmd *exec.Cmd) {
+	if cmd.SysProcAttr == nil {
+		cmd.SysProcAttr = &syscall.SysProcAttr{}
+	}
+	cmd.SysProcAttr.HideWindow = true
+	cmd.SysProcAttr.CreationFlags |= 0x08000000
+}
+
+func box(text string, flags uintptr) uintptr {
+	t, _ := syscall.UTF16PtrFromString(text)
+	c, _ := syscall.UTF16PtrFromString("Yowo")
+	r, _, _ := syscall.NewLazyDLL("user32.dll").NewProc("MessageBoxW").Call(0, uintptr(unsafe.Pointer(t)), uintptr(unsafe.Pointer(c)), flags|0x10000) // 0x10000：摆到最前面
+	return r
+}
+
+// 双击打开时说一句、问一句
+func tellUser(text string, bad bool) bool {
+	flags := uintptr(0x40)
+	if bad {
+		flags = 0x30
+	}
+	box(text, flags)
+	return true
+}
+
+func askUser(text string) (yes, asked bool) { return box(text, 0x30|0x1|0x100) == 1, true } // 确定、取消，默认停在取消上
+
+func chinese() bool {
+	r, _, _ := syscall.NewLazyDLL("kernel32.dll").NewProc("GetUserDefaultUILanguage").Call()
+	return r&0x3ff == 4
+}

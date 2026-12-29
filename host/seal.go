@@ -16,6 +16,7 @@ import (
 // Linux 多半没有桌面、没有钥匙串：照旧只靠文件权限（只有自己能读）。
 
 type secrets struct {
+	Host        string            `json:"host"` // 是哪一份数据的：别的那份的锁换到这儿来，不认
 	Key         string            `json:"key,omitempty"`
 	RelaySecret string            `json:"relay_secret,omitempty"`
 	Admin       string            `json:"admin,omitempty"`
@@ -35,7 +36,7 @@ func sealOff() bool { return os.Getenv("YOWO_PLAIN") != "" }
 
 // 把密钥、密码从这份里拿出来。s 是拷贝，里面的列表另抄一份再改，不动正用着的
 func takeSecrets(s State) (State, secrets) {
-	x := secrets{Key: s.Key, RelaySecret: s.RelaySecret, Admin: s.Admin, Calendars: s.Calendars, Pushes: s.Pushes, Invites: s.Invites}
+	x := secrets{Host: s.HostID, Key: s.Key, RelaySecret: s.RelaySecret, Admin: s.Admin, Calendars: s.Calendars, Pushes: s.Pushes, Invites: s.Invites}
 	s.Key, s.RelaySecret, s.Admin, s.Calendars, s.Pushes, s.Invites = "", "", "", nil, nil, nil
 	s.Providers = append([]Provider{}, s.Providers...)
 	for i, p := range s.Providers {
@@ -65,7 +66,7 @@ func (x secrets) putBack(s *State) {
 
 // 要写进文件的那一份。里头的密钥没变，就用上回锁好的，不用每存一次都锁一遍
 func (st *Store) sealed() (State, error) {
-	if sealOff() {
+	if sealOff() && st.lock == "" {
 		return st.s, nil
 	}
 	s, x := takeSecrets(st.s)
@@ -90,15 +91,19 @@ func (st *Store) sealed() (State, error) {
 // 读进来的那一份里有锁着的：打开，放回原位
 func (st *Store) unseal() error {
 	if st.s.Sealed == "" {
+		if st.s.Key == "" && st.s.HostID != "" { // 用过的数据，锁着的那一串却不见了：不能当成头一回用，悄悄换一套新的
+			return errSealed
+		}
 		return nil
 	}
+	began := time.Now()
 	raw, err := vaultOpen(st.s.Sealed)
-	for i := 0; i < 3 && err != nil; i++ { // 刚登录进来那一下，系统可能还没备好
+	for i := 0; i < 3 && err != nil && time.Since(began) < 5*time.Second; i++ { // 刚登录进来那一下，系统可能还没备好
 		time.Sleep(400 * time.Millisecond)
 		raw, err = vaultOpen(st.s.Sealed)
 	}
 	var x secrets
-	if err != nil || json.Unmarshal(raw, &x) != nil || x.Key == "" {
+	if err != nil || json.Unmarshal(raw, &x) != nil || x.Key == "" || x.Host != st.s.HostID {
 		return errSealed
 	}
 	st.lock, st.inside, st.s.Sealed = st.s.Sealed, raw, ""
@@ -109,8 +114,11 @@ func (st *Store) unseal() error {
 // 锁打不开了（换了电脑、系统账户重置过）：原来那份另存着，任务和做好的文件都留下，密钥重新填、手机重新连。
 // 只在人点头以后做，调用时拿着锁
 func startOver(dir string) error {
+	if _, err := Open(dir); !errors.Is(err, errSealed) { // 问的工夫又打得开了（比如刚把钥匙串解了锁）：不用重来
+		return err
+	}
 	from := filepath.Join(dir, "state.json")
-	b, err := os.ReadFile(from)
+	b, err := readWhole(from)
 	if err != nil {
 		return err
 	}
@@ -118,8 +126,16 @@ func startOver(dir string) error {
 	if err := json.Unmarshal(b, &s); err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(dir, "state-"+time.Now().Format("20060102-150405")+".json"), b, 0o600); err != nil {
+	if err := writeWhole(filepath.Join(dir, "state-"+time.Now().Format("20060102-150405.000")+".json"), b); err != nil {
 		return err
+	}
+	for _, p := range s.Phones { // 跟平常撤销手机一样：旧编号不能再拿来配，等着点头的作废
+		s.Revoked = append(s.Revoked, p.ID)
+	}
+	for i := range s.Approvals {
+		if s.Approvals[i].State == "pending" {
+			s.Approvals[i].State = "expired"
+		}
 	}
 	s.Sealed, s.HostID, s.Phones = "", "", nil
 	s, _ = takeSecrets(s)
@@ -132,9 +148,12 @@ func startOver(dir string) error {
 	if b, err = json.MarshalIndent(s, "", " "); err != nil {
 		return err
 	}
-	tmp := from + ".new"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+	if err := writeWhole(from, b); err != nil {
 		return err
 	}
-	return os.Rename(tmp, from)
+	st, err := Open(dir) // 新的钥匙和口令当场生成、存下：不然后台和设置页各生成各的，对不上
+	if err != nil {
+		return err
+	}
+	return st.Do(func(*State) error { return nil })
 }

@@ -1,4 +1,4 @@
-# 岛整套走一遍：不弹窗口、不碰鼠标（「真窗口」那项摆在屏幕外面）。先在 host 里编一份：go build -o try/yowo.exe .
+# 岛整套走一遍：不弹窗口、不碰鼠标（「真窗口」那项摆在屏幕外面）。先编一份：tools/pc.sh（它编完就会来跑这个）
 # 「真Codex」要用这台电脑登录好的 Codex，花额度，单独跑
 import os, subprocess, sys
 here = os.path.dirname(os.path.abspath(__file__)); names = ['走一遍', '问和错', '停和放着', '没设AI', '真窗口', '几件一起', '两件', '拖和停', '接着聊']

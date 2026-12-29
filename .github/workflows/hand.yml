@@ -12,6 +12,7 @@ jobs:
         include:
           - { on: windows-2025, what: 手, to: hand-1 }
           - { on: windows-2025, what: 输入法, to: hand-2 }
+          - { on: windows-2025, what: 双击, to: hand-4 }
           - { on: macos-26, what: 测, to: hand-3 }      # 顺便在 Mac 上把后台的测试跑一遍（钥匙串只有那儿有）
     steps:
       - uses: actions/checkout@v4
@@ -26,15 +27,18 @@ jobs:
         continue-on-error: true
         working-directory: host
         run: |
-          go build -o try/yowo.exe .
+          go build -trimpath -ldflags "-s -w -H windowsgui" -o try/yowo.exe .
           pip install -q pillow
       - name: 装中文输入法
         if: matrix.what == '输入法'
         continue-on-error: true
         timeout-minutes: 12
         run: |
+          mkdir -Force host/try/out | Out-Null; Start-Transcript host/try/out/ime.txt | Out-Null; date
           try { Install-Language zh-CN -ErrorAction Stop | Out-String } catch { "Install-Language: $_"; Add-WindowsCapability -Online -Name 'Language.Basic~~~zh-CN~0.0.1.0' | Out-String }
           $l = New-WinUserLanguageList zh-Hans-CN; Set-WinUserLanguageList $l -Force; Get-WinUserLanguageList | Out-String
+          Set-WinDefaultInputMethodOverride -InputTip '0804:{81D4E9C9-1D3B-41BC-9E6C-4B40BF79E35E}{FA550B04-5AD7-411F-A5AC-CA038EC515D7}'
+          Get-WindowsCapability -Online -Name 'Language.*zh-CN*' | Out-String; Get-ChildItem HKLM:\SOFTWARE\Microsoft\CTF\TIP | Out-String; date; Stop-Transcript | Out-Null
       - name: 试
         if: matrix.what != '测'
         continue-on-error: true

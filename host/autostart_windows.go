@@ -13,7 +13,7 @@ const runKey, runName = `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, "Y
 
 func reg(args ...string) error {
 	c := exec.Command("reg", args...)
-	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	quiet(c)
 	return c.Run()
 }
 

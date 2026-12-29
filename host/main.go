@@ -151,7 +151,7 @@ func main() {
 			return
 		}
 		if err := openSetup(*dir, *port, st.adminToken()); err != nil {
-			fail(fmt.Errorf("未能打开 Yowo 后台：%w", err))
+			fail(fmt.Errorf("%s%w", say("未能打开 Yowo 后台：", "Couldn’t open Yowo Host: "), err))
 		}
 	case "isle": // 屏幕顶上的岛：由开着的后台拉起来
 		if err := runIsle(*dir, *port, st.adminToken()); err != nil {
@@ -330,13 +330,17 @@ func defaultDir() string {
 
 // 双击打开、锁却打不开：问一声要不要重新设置
 func askStartOver(dir string) error {
-	fmt.Println(errSealed)
-	fmt.Println()
-	fmt.Println("可以重新设置：任务和文件会保留，原来的数据另存一份；API 密钥需要重新填写，手机需要重新连接。")
-	fmt.Print("输入 y 并按回车键重新设置，直接按回车键关闭：")
-	var in string
-	fmt.Scanln(&in)
-	if !strings.EqualFold(strings.TrimSpace(in), "y") {
+	text := say("无法读取已保存的密钥。这份数据可能来自其他电脑，或系统账户已重置。\n\n可以重新设置：任务和文件会保留，原来的数据另存一份；API 密钥需要重新填写，手机需要重新连接。",
+		"The saved keys can’t be read. This data may be from another computer, or the system account was reset.\n\nYou can set up again: tasks and files are kept, and a copy of the original data is saved. You’ll need to enter API keys and connect your iPhone again.")
+	yes, asked := askUser(text)
+	if !asked {
+		fmt.Println(text)
+		fmt.Print(say("输入 y 并按回车键重新设置，直接按回车键关闭：", "Type y and press Return to set up again, or press Return to close: "))
+		var in string
+		fmt.Scanln(&in)
+		yes = strings.EqualFold(strings.TrimSpace(in), "y")
+	}
+	if !yes {
 		os.Exit(1)
 	}
 	unlock, err := takeLock(dir)
@@ -349,9 +353,23 @@ func askStartOver(dir string) error {
 
 func fail(err error) {
 	fmt.Fprintln(os.Stderr, "出错了：", err)
-	if len(os.Args) < 2 { // 双击开的窗口：停一下，让人看清
+	if len(os.Args) < 2 && !tellUser(err.Error(), true) { // 双击开的：弹一句；没有弹窗的系统上，窗口停一下让人看清
 		fmt.Println("按回车键关闭")
 		fmt.Scanln()
 	}
 	os.Exit(1)
+}
+
+// 双击打开时说一句（没出错的）
+func note(text string) {
+	if len(os.Args) > 1 || !tellUser(text, false) {
+		fmt.Println(text)
+	}
+}
+
+func say(zh, en string) string {
+	if chinese() {
+		return zh
+	}
+	return en
 }

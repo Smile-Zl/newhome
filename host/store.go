@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"sync"
 	"time"
@@ -162,7 +163,7 @@ type Store struct {
 
 func Open(dir string) (*Store, error) {
 	st := &Store{dir: dir}
-	b, err := os.ReadFile(filepath.Join(dir, "state.json"))
+	b, err := readWhole(filepath.Join(dir, "state.json"))
 	switch {
 	case err == nil:
 		if err := json.Unmarshal(b, &st.s); err != nil {
@@ -334,27 +335,49 @@ func (st *Store) saveLocked() error {
 	if err != nil {
 		return err
 	}
-	f, err := os.CreateTemp(st.dir, "state-*.tmp")
+	return writeWhole(filepath.Join(st.dir, "state.json"), b)
+}
+
+// 写一整份：先写好旁边一份临时的再换上，写到一半断电也不坏
+func writeWhole(path string, b []byte) error {
+	dir, err := os.OpenRoot(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	f, err := os.CreateTemp(dir.Name(), "state-*.tmp")
 	if err != nil {
 		return err
 	}
 	tmp := f.Name()
-	if _, err := f.Write(b); err != nil {
-		f.Close()
-		os.Remove(tmp)
-		return err
+	_, err = f.Write(b)
+	if err == nil {
+		err = f.Sync()
 	}
-	if err := f.Sync(); err != nil {
-		f.Close()
-		os.Remove(tmp)
-		return err
+	if e := f.Close(); err == nil {
+		err = e
 	}
-	f.Close()
-	if err := os.Rename(tmp, filepath.Join(st.dir, "state.json")); err != nil {
-		os.Remove(tmp)
-		return err
+	for i := 0; err == nil; i++ { // 从文件夹那头换（os.Root）：自己人正读着也换得上（见 readWhole）；杀毒、备份软件占着的，等它读完
+		if err = dir.Rename(filepath.Base(tmp), filepath.Base(path)); err == nil {
+			return nil
+		}
+		if i < 40 && runtime.GOOS == "windows" {
+			time.Sleep(15 * time.Millisecond)
+			err = nil
+		}
 	}
-	return nil
+	os.Remove(tmp)
+	return err
+}
+
+// 读一整份，不拦着别人这时候换上新的：hook、gate 每一步都来读，平常的读法在 Windows 上会让后台那一下存不上
+func readWhole(path string) ([]byte, error) {
+	dir, err := os.OpenRoot(filepath.Dir(path))
+	if err != nil {
+		return nil, err
+	}
+	defer dir.Close()
+	return dir.ReadFile(filepath.Base(path))
 }
 
 // 记一条事件（调用方已经在锁里）

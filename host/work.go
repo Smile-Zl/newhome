@@ -209,7 +209,9 @@ func claudeNewEnough(ctx context.Context) error {
 	}
 	cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	b, _ := exec.CommandContext(cctx, path, "--version").Output()
+	c := exec.CommandContext(cctx, path, "--version")
+	quiet(c)
+	b, _ := c.Output()
 	if !versionAtLeast(string(b), 2, 1, 295) {
 		return fmt.Errorf("这台电脑上的 Claude Code 太旧了（%s），请先运行 claude update 升级到 2.1.295 以上", strings.TrimSpace(firstLine(string(b), 40)))
 	}
@@ -508,6 +510,7 @@ func findCLI(name string) (string, error) {
 			}
 			ctx, stop := context.WithTimeout(context.Background(), 5*time.Second)
 			c := exec.CommandContext(ctx, p, "--version")
+			quiet(c)
 			c.WaitDelay = time.Second
 			b, e := c.Output()
 			stop()
@@ -887,7 +890,7 @@ func chat(ctx context.Context, p Provider, sys string, msgs []map[string]any, we
 		return "", nil, 0, nil, errors.New("API 密钥不对或没有权限")
 	}
 	if resp.StatusCode != 200 {
-		return "", nil, 0, nil, fmt.Errorf("AI 服务返回错误（%d）：%s", resp.StatusCode, firstLine(string(raw), 160))
+		return "", nil, 0, nil, fmt.Errorf("AI 服务返回错误（%d）：%s", resp.StatusCode, firstLine(hideKey(string(raw), p.Key), 160))
 	}
 	var m map[string]any
 	if err := json.Unmarshal(raw, &m); err != nil {

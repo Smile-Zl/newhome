@@ -756,6 +756,14 @@ func (h *Host) dropApproval(id string) {
 	h.unparkNow(run, id)
 }
 
+// 对方报错时把密钥原样带了回来：别跟着写进记录
+func hideKey(s, key string) string {
+	if len(key) < 6 {
+		return s
+	}
+	return strings.ReplaceAll(s, key, "…")
+}
+
 func firstLine(s string, n int) string {
 	s = strings.TrimSpace(s)
 	if i := strings.IndexByte(s, '\n'); i > 0 {

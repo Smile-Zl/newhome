@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -53,6 +54,17 @@ func TestSealed(t *testing.T) {
 		if strings.Contains(raw, bad) {
 			t.Fatal("文件里看得见", bad)
 		}
+	}
+	x, _ := Open(t.TempDir()) // 同一台电脑上另一份数据的锁，换到这儿来不认
+	x.Do(fillSecrets)
+	mixed := t.TempDir()
+	os.WriteFile(filepath.Join(mixed, "state.json"), []byte(strings.Replace(raw, st.lock, x.lock, 1)), 0o600)
+	if _, err := Open(mixed); !errors.Is(err, errSealed) {
+		t.Fatal("别人的锁也认了", err)
+	}
+	os.WriteFile(filepath.Join(mixed, "state.json"), []byte(strings.Replace(raw, `"sealed"`, `"was"`, 1)), 0o600)
+	if _, err := Open(mixed); !errors.Is(err, errSealed) {
+		t.Fatal("锁不见了，当成头一回用了", err)
 	}
 	for _, want := range []string{"me@x", "每天看一眼", st.s.HostID, `"sealed"`} { // 不是密钥的照旧看得懂
 		if !strings.Contains(raw, want) {
@@ -123,6 +135,15 @@ func TestStartOver(t *testing.T) {
 	if disk(t, dir) != raw {
 		t.Fatal("打不开就别动它")
 	}
+	good := t.TempDir() // 问的工夫又打得开了：不重来
+	g, _ := Open(good)
+	g.Do(fillSecrets)
+	if startOver(good) != nil {
+		t.Fatal("打得开的不该出错")
+	}
+	if g2, err := Open(good); err != nil || g2.s.HostID != g.s.HostID || len(g2.s.Phones) != 1 {
+		t.Fatal("打得开的也给重来了")
+	}
 	if err := startOver(dir); err != nil {
 		t.Fatal(err)
 	}
@@ -138,8 +159,50 @@ func TestStartOver(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := n.s
-	if len(s.Tasks) != 2 || s.Tasks[0].State != "paused" || s.Tasks[1].State != "active" || len(s.Runs) != 1 || len(s.Phones) != 0 || s.Mail != nil || len(s.Providers) != 3 || s.Providers[0].Key != "" || s.HostID == st.s.HostID || s.HostID == "" || s.Admin == "" {
+	if len(s.Tasks) != 2 || s.Tasks[0].State != "paused" || s.Tasks[1].State != "active" || len(s.Runs) != 1 || len(s.Phones) != 0 || s.Mail != nil || len(s.Providers) != 3 || s.Providers[0].Key != "" || s.HostID == st.s.HostID || s.HostID == "" || s.Admin == "" || len(s.Revoked) != 1 {
 		t.Fatalf("重新开始以后 %+v", s)
+	}
+	if again, err := Open(dir); err != nil || again.s.Admin != s.Admin || again.s.HostID != s.HostID { // 后台、设置页各开一次，口令得是同一个
+		t.Fatal("两回打开，口令不一样", err)
+	}
+}
+
+// 后台存着，旁边一直有命令在读：一次都不能存不上，读到的也得是整份
+func TestReadWhileSaving(t *testing.T) {
+	dir := t.TempDir()
+	st, _ := Open(dir)
+	st.Do(fillSecrets)
+	stop, bad := make(chan struct{}), make(chan error, 4)
+	for i := 0; i < 4; i++ {
+		go func() {
+			for {
+				select {
+				case <-stop:
+					bad <- nil
+					return
+				default:
+				}
+				b, err := readWhole(filepath.Join(dir, "state.json"))
+				if err == nil && !json.Valid(b) {
+					err = errors.New("读到半份")
+				}
+				if err != nil {
+					bad <- err
+					return
+				}
+			}
+		}()
+	}
+	for i := 0; i < 60; i++ {
+		if err := st.Do(func(s *State) error { s.Seq++; return nil }); err != nil {
+			t.Fatal("第", i, "次没存上：", err)
+		}
+	}
+	close(stop)
+	for i := 0; i < 4; i++ {
+		if err := <-bad; err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 

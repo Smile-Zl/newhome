@@ -38,6 +38,22 @@ def until(f, sec=8):
         if f(): return True
         time.sleep(.15)
     return False
+CB = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+def windows():      # 屏幕上现在有哪些看得见的窗口：{编号: (类, 标题)}
+    out = {}
+    def one(h, _):
+        if u.IsWindowVisible(ctypes.c_void_p(h)): a, b = ctypes.create_unicode_buffer(99), ctypes.create_unicode_buffer(199); u.GetClassNameW(ctypes.c_void_p(h), a, 99); u.GetWindowTextW(ctypes.c_void_p(h), b, 199); out[h] = (a.value, b.value)
+        return True
+    u.EnumWindows(CB(one), None); return out
+class Watch:      # 一直盯着：有没有冒出过黑窗口
+    def __enter__(s): s.old = set(windows()); s.seen = {}; s.run = True; s.t = threading.Thread(target=s.loop, daemon=True); s.t.start(); return s
+    def loop(s):
+        while s.run:
+            for h, x in windows().items():
+                if h not in s.old and h not in s.seen: s.seen[h] = x
+            time.sleep(.02)
+    def __exit__(s, *e): s.run = False; s.t.join(2)
+    def black(s): return [x for x in s.seen.values() if x[0] in ('ConsoleWindowClass', 'CASCADIA_HOSTING_WINDOW_CLASS', 'PseudoConsoleWindow')]
 def two(s): s.cli('provider', '-style', 'openai', '-base', f'http://127.0.0.1:{s.ai}/v1', '-model', '另一个', '-name', 'Kimi')
 def clear(): subprocess.run(['powershell', '-NoProfile', '-Command', '(New-Object -ComObject Shell.Application).MinimizeAll()'], timeout=30); time.sleep(1.5)      # 借来的电脑上开着一个黑窗口，挡着桌面
 class Hands(Kit):
@@ -69,10 +85,10 @@ def hands():
         def desktop():
             k.nub(); click(*k.at('#l-nub')); k.see('write'); time.sleep(.5); say('再来一份 再短一点'); vk(13); k.paper(); f = os.path.join(desk, '本周资料.md'); drag(k.at('#paper'), (850, 560), hold=lambda: shot('拖到桌面上'))
             k.ok(until(lambda: os.path.exists(f), 6), '纸拖到桌面，桌面上就有这份文件'); time.sleep(1); shot('桌面'); print(os.listdir(desk))
-        def bring():
-            f = os.path.join(desk, '访谈记录.txt'); open(f, 'w', encoding='utf-8').write('第一位：找不到入口\n'); time.sleep(3); k.nub(); shot('桌面上的图标'); at = ps('找.ps1', '-Name', '访谈记录.txt'); print('图标在', at); a = tuple(map(int, at.split()))
+        def bring():      # 刚才扔到桌面上的那份，再拖回来
+            k.nub(); a = (897, 522); shot('桌面上的图标')
             drag(a, (512, 5), hold=lambda: (shot('拖到岛上'), k.ok(k.st()['view'] == 'hover', '拖到顶上，岛张开'), move(700, 600), time.sleep(1.5), k.ok(k.st()['view'] != 'hover', '没放手拖走，岛合上'), move(520, 8), time.sleep(.3), move(512, 6), time.sleep(.5)))
-            k.see('write', 5); k.ok(J('files.join("|")').endswith('访谈记录.txt'), '放手就收下，拿得到原件在哪：' + J('files.join("|")')); shot('收下')
+            k.see('write', 5); k.ok(J('files.join("|")').endswith('本周资料.md'), '放手就收下，拿得到原件在哪：' + J('files.join("|")')); shot('收下')
         def pick():
             k.nub(); click(*k.at('#l-nub')); k.see('write')
             k.hit('#new textarea'); say('写到一半'); k.hit('#who'); time.sleep(.8); shot('选 AI'); k.ok(k.st()['view'] == 'write', '打开选 AI 的单子，岛不收'); was = J('who.value'); vk(0x28); vk(0x28); vk(0x26 if J('who.selectedIndex') else 0x28); vk(13); time.sleep(.5)
@@ -84,13 +100,20 @@ def hands():
             f = ps('收.ps1', '-Log', log + 'f', '-Full', wait=False); k.ok(until(lambda: not seen(), 12), '别的程序占满屏幕，岛躲起来'); shot('全屏'); subprocess.run(['taskkill', '/T', '/F', '/PID', str(f.pid)], capture_output=True); k.ok(until(seen, 5), '退出全屏，岛回来')
             e = subprocess.Popen([r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe', '--user-data-dir=' + k.room + r'\e2', '--no-first-run', '--start-maximized', 'data:text/html,<title>Film</title><body style=background:black>']); until(lambda: 'Film' in front(), 20); time.sleep(3); shot('浏览器最大化'); k.ok(seen(), '浏览器只是最大化，岛还在')
             vk(0x7A); k.ok(until(lambda: not seen(), 6), '浏览器全屏（看片），岛躲起来'); shot('浏览器全屏'); vk(0x7A); k.ok(until(seen, 6), '退出浏览器全屏，岛回来'); subprocess.run(['taskkill', '/T', '/F', '/PID', str(e.pid)], capture_output=True)
-        for n, f in (('焦点', focus), ('拖出去', give), ('拖到桌面', desktop), ('拖进来', bring), ('单子', pick), ('点到后面', through), ('全屏', full)): part(k, n, f)
+        def black():
+            k.nub(); w1 = Watch()
+            with w1: click(*k.at('#l-nub')); k.see('write'); time.sleep(.5); say('看看资料'); vk(13); k.see('permit', 20); shot('等点头'); k.hit('#l-permit .yes'); k.paper()
+            k.ok(not w1.black(), '它跑命令的时候不冒黑窗口：' + str(w1.black()))
+        for n, f in (('焦点', focus), ('拖出去', give), ('拖到桌面', desktop), ('拖进来', bring), ('单子', pick), ('点到后面', through), ('跑命令', black), ('全屏', full)): part(k, n, f)
         subprocess.run(['taskkill', '/T', '/F', '/PID', str(t.pid)], capture_output=True)
 def typing():      # 中文输入法：打着字，候选窗出来，岛不能收
     with Hands('输入法', real=True, hands=True) as k:
         J = k.p.js
         def f():
-            click(*k.at('#l-nub')); k.see('write'); time.sleep(1); print('键盘', hex(u.GetKeyboardLayout(u.GetWindowThreadProcessId(ctypes.c_void_p(win()), None)) & 0xffffffff))
+            u.LoadKeyboardLayoutW.restype = ctypes.c_void_p; click(*k.at('#l-nub')); k.see('write'); time.sleep(1); key = lambda: u.GetKeyboardLayout(u.GetWindowThreadProcessId(ctypes.c_void_p(u.GetForegroundWindow()), None)) & 0xffff
+            print('键盘', hex(key()), '装着的', u.GetKeyboardLayoutList(0, None)); shot('打字以前')
+            if key() != 0x804: u.PostMessageW(ctypes.c_void_p(u.GetForegroundWindow()), 0x50, 0, ctypes.c_void_p(u.LoadKeyboardLayoutW('00000804', 1))); time.sleep(1.5); shot('换到中文')
+            print('键盘', hex(u.GetKeyboardLayout(u.GetWindowThreadProcessId(ctypes.c_void_p(win()), None)) & 0xffffffff))
             J("window.__c=[];for(const n of ['compositionstart','compositionend'])addEventListener(n,e=>__c.push(n+':'+e.data))")
             for c in 'nihao': vk(ord(c.upper())); time.sleep(.15)
             time.sleep(1.2); shot('候选'); print(J('JSON.stringify([write.value,__c])')); k.ok('start' in J('__c.join()'), '输入法真的接上了'); k.ok(k.st()['view'] == 'write', '候选窗出来，岛不收')
@@ -98,5 +121,18 @@ def typing():      # 中文输入法：打着字，候选窗出来，岛不能�
             for c in 'zaijian': vk(ord(c.upper()))
             time.sleep(.8); vk(13); time.sleep(.8); k.ok(k.st()['view'] == 'write' and 'zaijian' in J('write.value'), '拼音还没选完按回车，是上屏不是发送：' + J('write.value')); shot('回车')
         part(k, '输入法', f)
-try: {'手': hands, '输入法': typing}[sys.argv[1]]()
+def opened():      # 像头一回拿到的人那样：从下载文件夹里双击
+    import shutil
+    ok = lambda c, t: print(('过 ' if c else '没过 ') + t); home = os.environ['USERPROFILE']; exe = home + r'\Downloads\Yowo 后台.exe'; data = os.environ['APPDATA'] + r'\newhome-host'; state = data + r'\state.json'
+    os.makedirs(home + r'\Downloads', exist_ok=True); shutil.copy(EXE, exe); clear(); up = lambda: os.system('curl -s -o nul http://127.0.0.1:8787/hello') == 0; page = lambda: [x[1] for x in windows().values() if 'Yowo' in x[1] and x[0].startswith('Chrome')]
+    with Watch() as a: at = time.time(); subprocess.Popen(['explorer.exe', exe]); until(page, 40); took = time.time() - at; time.sleep(3)
+    shot('双击以后'); ok(page(), f'双击，{took:.1f} 秒后浏览器里打开设置页：{page()}'); ok(not a.black(), '没有冒出黑窗口：' + str(a.black())); ok(until(up, 5), '后台开着'); ok(until(seen, 15), '岛出来了'); shot('岛出来了')
+    raw = open(state, encoding='utf-8').read(); ok('"sealed"' in raw and '"admin": ""' in raw, '口令锁着存的'); print('最前面', front())
+    with Watch() as a: subprocess.Popen(['explorer.exe', exe]); time.sleep(6)
+    ok(not a.black() and len([1 for l in os.popen('tasklist /fi "imagename eq newhome-host.exe"').read().splitlines() if 'newhome' in l]) == 2, '再双击一次，不多开一份'); shot('再双击')
+    r = subprocess.run([exe, 'status'], capture_output=True, text=True, encoding='utf-8'); ok('后台编号' in r.stdout, '别的程序接得到它的输出'); subprocess.Popen('start conhost.exe cmd /k "' + exe + '" status', shell=True); time.sleep(4); shot('命令行里敲')
+    subprocess.run(['taskkill', '/F', '/IM', 'newhome-host.exe'], capture_output=True); time.sleep(2); open(state, 'w', encoding='utf-8').write(raw.replace('"sealed": "win:', '"sealed": "win:AAAA')); bad = open(state, encoding='utf-8').read(); dlg = lambda: [h for h, x in windows().items() if x == ('#32770', 'Yowo')]
+    subprocess.Popen(['explorer.exe', exe]); ok(until(dlg, 15), '锁打不开，弹出来问'); time.sleep(.5); shot('弹窗'); vk(0x1B); time.sleep(2); ok(not dlg() and not up() and open(state, encoding='utf-8').read() == bad, '取消：什么也不动')
+    subprocess.Popen(['explorer.exe', exe]); until(dlg, 15); time.sleep(.5); vk(0x25); vk(13); ok(until(up, 20), '确定：重新开起来'); time.sleep(5); shot('重新设置以后'); ok(len([f for f in os.listdir(data) if f.startswith('state-2')]) == 1, '原来那份另存着')
+try: {'双击': opened, '手': hands, '输入法': typing}[sys.argv[1]]()
 except Exception as e: print('出事：', e); shot('没开起来')
