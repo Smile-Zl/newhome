@@ -271,7 +271,7 @@ func (h *Host) isleTask(id string) (map[string]any, error) {
 				continue
 			}
 			words := append([]Word{}, t.Words...)
-			if len(words) == 0 || words[0].At.Sub(t.Created).Abs() > 5*time.Second { // 手机上交代的：头一句就是任务里写的
+			if !t.PC { // 手机上交代的：头一句就是任务里写的
 				words = append([]Word{{At: t.Created, Text: orDefault(t.Prompt, t.Title)}}, words...)
 			}
 			runs := []isleRun{}
@@ -558,7 +558,7 @@ func (h *Host) isleKick() {
 	}
 }
 
-func (h *Host) isleLoop(ctx context.Context) {
+func (h *Host) isleLoop(ctx context.Context, port string) {
 	if !isleCan {
 		return
 	}
@@ -577,7 +577,7 @@ func (h *Host) isleLoop(ctx context.Context) {
 			continue
 		}
 		began := time.Now()
-		cmd := exec.CommandContext(one, exe, "isle", "-data", h.st.Dir(), "-port", fmt.Sprint(h.port))
+		cmd := exec.CommandContext(one, exe, "isle", "-data", h.st.Dir(), "-port", port)
 		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 		detach(cmd)
 		err := cmd.Run()

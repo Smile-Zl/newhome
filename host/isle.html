@@ -15,8 +15,8 @@ button{cursor:pointer;text-align:left}button:disabled{opacity:.4;cursor:default}
 #isle{position:absolute;z-index:3;left:50%;top:0;width:var(--w);height:var(--h);margin-left:calc(var(--w) / -2);border-radius:var(--r);background:#000;overflow:hidden;box-shadow:0 6px 22px #0000003d,0 0 0 .5px #ffffff1f;
  transition:width .5s var(--spring),height .5s var(--spring),margin-left .5s var(--spring),border-radius .5s var(--spring),top .5s var(--spring)}
 #isle.nub{border-radius:0 0 var(--r) var(--r);box-shadow:0 0 0 .5px #ffffff2e}
-.lay{position:absolute;top:0;left:50%;transform:translateX(-50%) scale(.96);opacity:0;filter:blur(6px);visibility:hidden;transition:opacity .12s,filter .12s,transform .3s,visibility 0s .12s}
-.lay.on{opacity:1;filter:none;visibility:visible;transform:translateX(-50%);transition:opacity .24s .11s,filter .24s .11s,transform .45s .05s var(--spring),visibility 0s}
+.lay{position:absolute;top:0;left:50%;transform:translateX(-50%) scale(.96);opacity:0;filter:blur(6px);visibility:hidden;pointer-events:none;transition:opacity .12s,filter .12s,transform .3s,visibility 0s .12s}
+.lay.on{opacity:1;filter:none;visibility:visible;pointer-events:auto;transform:translateX(-50%);transition:opacity .24s .11s,filter .24s .11s,transform .45s .05s var(--spring),visibility 0s}
 #l-nub{width:88px;height:9px}
 #l-hover{width:320px;height:92px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:16px;font-weight:600}
 #l-work{width:320px;height:42px;display:flex;align-items:center;gap:12px;padding:0 18px 0 14px}
@@ -196,6 +196,7 @@ function work(x, text, n) {
   shown = x; put(null)
   const b = $('#l-work b'); if (b.textContent !== text) b.textContent = text
   $('#l-work').ariaLabel = x.title + ' ' + text; $('#l-work').dataset.n = n > 1 ? n : ''
+  $('#l-work').classList.toggle('busy', !x.ask)      // 等点头的时候没在做事，字标停着
   tick(); if (view !== 'work') show('work')
 }
 function tick() {
@@ -224,7 +225,7 @@ function done(x) {
   if (same) return
   shown = x
   if (r.state === 'done' && (r.files.length || x.from)) {
-    $('#l-tuck span').textContent = x.title + ' ' + t('已完成'); show('tuck'); put(x.from ? null : x)
+    $('#l-tuck span').textContent = (r.files.length ? r.files[0].replace(/\.[^.]+$/, '') : x.title) + ' ' + t('已完成'); show('tuck'); put(x.from ? null : x)
     if (!x.from) hush(r.id)
     return
   }

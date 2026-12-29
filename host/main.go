@@ -116,8 +116,16 @@ func main() {
 		defer cancel()
 		h.quit = cancel
 		fmt.Printf("Yowo 后台 %s 在运行，地址 %s，数据在 %s\n", version, listen, *dir)
-		go h.isleLoop(ctx)
-		if err := h.Serve(ctx, listen); err != nil && ctx.Err() == nil {
+		isle := make(chan struct{})
+		_, at, _ := net.SplitHostPort(listen)
+		go func() { h.isleLoop(ctx, at); close(isle) }()
+		err = h.Serve(ctx, listen)
+		cancel()
+		select { // 岛先收走，后台再退：不留一个点了没反应的
+		case <-isle:
+		case <-time.After(3 * time.Second):
+		}
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
 			fail(err)
 		}
 	case "open", "start": // open 打开设置页；start 只在后台开起来（登录时自启用这个）
