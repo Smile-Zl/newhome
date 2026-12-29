@@ -107,6 +107,13 @@ jobs:
           # 小应用打开时走到哪一步、花了多久（见 Plug.step），连同网页进程的动静；最多等一分半
           ( xcrun simctl spawn "$UDID" log show --last 100m --style compact --predicate 'subsystem == "app.newhome" OR (process == "Newhome" AND subsystem == "com.apple.WebKit" AND category == "Process")' 2>&1 | tail -c 3000000 > ../out/web.txt ) & show=$!
           for i in $(seq 90); do kill -0 "$show" 2>/dev/null || break; sleep 1; done; kill "$show" 2>/dev/null
+          if [ "$SHOP" = 1 ]; then      # 手表那三页：装到一块 46 毫米的表上，中英各截一遍
+            W=$(xcrun simctl list devices available | grep -E 'Apple Watch Series 1[0-9] \(46mm\)' | tail -1 | grep -oE '[0-9A-F-]{36}')
+            { xcrun simctl boot "$W"; xcrun simctl bootstatus "$W" -b; xcrun simctl install "$W" build/Build/Products/Debug-watchsimulator/NewhomeWatch.app
+              for g in zh-Hans en; do for p in ask today heart; do
+                xcrun simctl terminate "$W" app.newhome.watchkitapp; xcrun simctl launch "$W" app.newhome.watchkitapp -shop $p -AppleLanguages "($g)"; sleep 12; xcrun simctl io "$W" screenshot "$PWD/../out/watch-$g-$p.png"
+              done; done; } > ../out/watch.txt 2>&1
+          fi
           xcrun simctl ui "$UDID" appearance dark
           xcrun simctl launch "$UDID" app.newhome -AppleLanguages "(zh-Hans)"; sleep 6
           xcrun simctl io "$UDID" screenshot "$PWD/../out/dark.png"

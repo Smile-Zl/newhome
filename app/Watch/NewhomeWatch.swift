@@ -9,18 +9,38 @@ import WatchKit
 @main struct NewhomeWatch: App {
     @State private var link = Link()
     @State private var heart = Heart()
+    @State private var page = WatchShop.page ?? "ask"
 
     var body: some Scene {
         WindowGroup {
-            TabView {
-                AskPage()
-                TodayPage()
-                HeartPage()
+            TabView(selection: $page) {
+                AskPage().tag("ask")
+                TodayPage().tag("today")
+                HeartPage().tag("heart")
             }
             .tabViewStyle(.verticalPage)
             .environment(link)
             .environment(heart)
         }
+    }
+}
+
+/// 商店截图用：带着「-shop 哪一页」打开时摆上写好的内容。只有测试用的那一版认，打出去的包里不认
+nonisolated enum WatchShop {
+#if DEBUG
+    static let page: String? = {
+        let a = ProcessInfo.processInfo.arguments
+        return a.firstIndex(of: "-shop").flatMap { a.dropFirst($0 + 1).first }
+    }()
+#else
+    static let page: String? = nil
+#endif
+    static func l(_ zh: String, _ en: String) -> String { Bundle.main.preferredLocalizations.first?.hasPrefix("zh") == true ? zh : en }
+    static var said: (String, String) { (l("明天要带伞吗", "Do I need an umbrella tomorrow?"), l("要带。下午有小雨，十三度左右。", "Yes. Light rain in the afternoon, around 55°F.")) }
+    static var day: Day {
+        Day(title: l("今天", "Today"), rows: [Row(id: "1", kind: "todo", time: l("14:00", "2:00 PM"), title: l("交初稿", "Submit first draft"), done: false, late: false),
+                                             Row(id: "2", kind: "remind", time: l("17:30", "5:30 PM"), title: l("去取快递", "Pick up package"), done: false, late: false),
+                                             Row(id: "3", kind: "remind", time: l("20:00", "8:00 PM"), title: l("给妈妈打电话", "Call Mom"), done: false, late: false)])
     }
 }
 
@@ -103,12 +123,13 @@ struct AskPage: View {
                     }
                     if !note.isEmpty {
                         Text(note).font(.footnote).foregroundStyle(.secondary)
-                    } else if !link.reachable, waiting.isEmpty {
+                    } else if !link.reachable, waiting.isEmpty, WatchShop.page == nil {
                         Text("无法连接 iPhone。请将 iPhone 放在附近。").font(.footnote).foregroundStyle(.secondary)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .onAppear { if WatchShop.page != nil { (asked, answer) = WatchShop.said } }
             .navigationTitle("Yowo")
         }
     }
@@ -269,6 +290,7 @@ struct TodayPage: View {
 
     /// byHand：自己点的刷新。没读到要说一声；到点自己读的，手上有今天的那份就不打扰
     private func load(byHand: Bool = false) async {
+        if WatchShop.page != nil { (day, loaded, failed, at) = (WatchShop.day, true, false, .now); return }
         round += 1
         let mine = round
         let asked = day.rows.filter { $0.kind == "todo" && $0.done }.map(\.id)
@@ -437,6 +459,7 @@ struct HeartPage: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .onAppear { if WatchShop.page != nil { (heart.on, heart.bpm) = (true, 68) } }
             .navigationTitle("心率")
         }
     }
