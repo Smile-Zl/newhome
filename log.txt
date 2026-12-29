@@ -1,0 +1,188 @@
+=== RUN   TestRealBrowser
+    browser_test.go:14: 
+--- SKIP: TestRealBrowser (0.00s)
+=== RUN   TestChatRoundTrip
+--- PASS: TestChatRoundTrip (0.13s)
+=== RUN   TestChatGoneIsGone
+--- PASS: TestChatGoneIsGone (0.09s)
+=== RUN   TestChatWipeSparesNew
+--- PASS: TestChatWipeSparesNew (0.09s)
+=== RUN   TestChatWipeKeepsFiles
+--- PASS: TestChatWipeKeepsFiles (0.05s)
+=== RUN   TestChatSurvivesRestart
+--- PASS: TestChatSurvivesRestart (0.05s)
+=== RUN   TestChatUnreadableIsNotGone
+--- PASS: TestChatUnreadableIsNotGone (0.05s)
+=== RUN   TestChatAskTwice
+--- PASS: TestChatAskTwice (0.06s)
+=== RUN   TestChatStop
+--- PASS: TestChatStop (0.09s)
+=== RUN   TestChatStopBetween
+--- PASS: TestChatStopBetween (0.06s)
+=== RUN   TestChatForgets
+--- PASS: TestChatForgets (0.12s)
+=== RUN   TestChatAway
+--- PASS: TestChatAway (0.05s)
+=== RUN   TestChatRestoredPhone
+--- PASS: TestChatRestoredPhone (0.05s)
+=== RUN   TestChatOrder
+--- PASS: TestChatOrder (0.00s)
+=== RUN   TestChatForgetsWhileQueued
+--- PASS: TestChatForgetsWhileQueued (0.08s)
+=== RUN   TestDropSession
+--- PASS: TestDropSession (0.01s)
+=== RUN   TestChatTwoProviders
+--- PASS: TestChatTwoProviders (0.08s)
+=== RUN   TestChatScriptKeepsTail
+--- PASS: TestChatScriptKeepsTail (0.00s)
+=== RUN   TestChatEvict
+--- PASS: TestChatEvict (0.07s)
+=== RUN   TestPairAndCall
+--- PASS: TestPairAndCall (0.01s)
+=== RUN   TestSafeNames
+--- PASS: TestSafeNames (0.00s)
+=== RUN   TestRollback
+--- PASS: TestRollback (0.00s)
+=== RUN   TestReplayRefused
+--- PASS: TestReplayRefused (0.00s)
+=== RUN   TestNextRepeat
+--- PASS: TestNextRepeat (0.00s)
+=== RUN   TestPriceAndPlain
+--- PASS: TestPriceAndPlain (0.00s)
+=== RUN   TestNoPrivateURLs
+--- PASS: TestNoPrivateURLs (0.00s)
+=== RUN   TestAPITaskWithApproval
+--- PASS: TestAPITaskWithApproval (2.07s)
+=== RUN   TestRiskyCommands
+--- PASS: TestRiskyCommands (0.00s)
+=== RUN   TestRunCommandInFolder
+--- PASS: TestRunCommandInFolder (3.02s)
+=== RUN   TestWithinFollowsLinks
+--- PASS: TestWithinFollowsLinks (0.00s)
+=== RUN   TestSlotsParkAndReturn
+--- PASS: TestSlotsParkAndReturn (0.00s)
+=== RUN   TestGateModes
+--- PASS: TestGateModes (0.00s)
+=== RUN   TestGateMCP
+--- PASS: TestGateMCP (0.01s)
+=== RUN   TestGatePlaywright
+--- PASS: TestGatePlaywright (0.00s)
+=== RUN   TestMCPClient
+--- PASS: TestMCPClient (0.00s)
+=== RUN   TestRelayAddress
+--- PASS: TestRelayAddress (0.00s)
+=== RUN   TestRetrySameAnswer
+--- PASS: TestRetrySameAnswer (0.00s)
+=== RUN   TestHookDecides
+--- PASS: TestHookDecides (0.00s)
+=== RUN   TestBypassTurnedOff
+--- PASS: TestBypassTurnedOff (0.01s)
+=== RUN   TestHookCommand
+--- PASS: TestHookCommand (0.00s)
+=== RUN   TestClaudeVersion
+--- PASS: TestClaudeVersion (0.00s)
+=== RUN   TestListKeepsOldTasks
+--- PASS: TestListKeepsOldTasks (0.01s)
+=== RUN   TestWatchEndsWithWord
+--- PASS: TestWatchEndsWithWord (0.00s)
+=== RUN   TestStopWhenPipeHeld
+--- PASS: TestStopWhenPipeHeld (1.00s)
+=== RUN   TestParseICSAndUpcoming
+--- PASS: TestParseICSAndUpcoming (0.00s)
+=== RUN   TestRecurringEvents
+--- PASS: TestRecurringEvents (0.00s)
+=== RUN   TestMailText
+--- PASS: TestMailText (0.00s)
+=== RUN   TestInboxFor
+--- PASS: TestInboxFor (0.00s)
+=== RUN   TestIMAPFake
+--- PASS: TestIMAPFake (0.00s)
+=== RUN   TestICSReviewCases
+--- PASS: TestICSReviewCases (0.02s)
+=== RUN   TestMailBodyNotAttachment
+--- PASS: TestMailBodyNotAttachment (0.00s)
+=== RUN   TestAfterInbox
+--- PASS: TestAfterInbox (0.00s)
+=== RUN   TestCalendarErrorHidesLink
+--- PASS: TestCalendarErrorHidesLink (0.00s)
+=== RUN   TestICSRound2
+--- PASS: TestICSRound2 (0.00s)
+=== RUN   TestInboxMarkCarriesOver
+--- PASS: TestInboxMarkCarriesOver (0.01s)
+=== RUN   TestReadSkipsFlagNotice
+--- PASS: TestReadSkipsFlagNotice (0.00s)
+=== RUN   TestSetPosAndUnknownNote
+--- PASS: TestSetPosAndUnknownNote (0.00s)
+=== RUN   TestIsleNew
+--- PASS: TestIsleNew (0.04s)
+=== RUN   TestIsleRefuses
+--- PASS: TestIsleRefuses (0.00s)
+=== RUN   TestIsleSeesPhoneTasks
+--- PASS: TestIsleSeesPhoneTasks (0.15s)
+=== RUN   TestIslePageLocalOnly
+--- PASS: TestIslePageLocalOnly (0.00s)
+=== RUN   TestPeek
+--- PASS: TestPeek (0.00s)
+=== RUN   TestRunOutsideNeedsYes
+--- PASS: TestRunOutsideNeedsYes (0.00s)
+=== RUN   TestRealPlaywright
+    pw_test.go:12: 
+--- SKIP: TestRealPlaywright (0.00s)
+=== RUN   TestThroughRelay
+    relay_test.go:14: 要先起新家服务器，设 RELAY_URL
+--- SKIP: TestThroughRelay (0.00s)
+=== RUN   TestSealed
+--- PASS: TestSealed (0.12s)
+=== RUN   TestSealOld
+--- PASS: TestSealOld (0.01s)
+=== RUN   TestStartOver
+--- PASS: TestStartOver (2.69s)
+=== RUN   TestReadWhileSaving
+--- PASS: TestReadWhileSaving (0.12s)
+=== RUN   TestSealFast
+--- PASS: TestSealFast (0.00s)
+=== RUN   TestSetupPageLocalOnly
+--- PASS: TestSetupPageLocalOnly (0.00s)
+=== RUN   TestSetupAdmin
+--- PASS: TestSetupAdmin (0.31s)
+=== RUN   TestSetupTicket
+--- PASS: TestSetupTicket (0.00s)
+=== RUN   TestAskRunningChecksPeer
+--- PASS: TestAskRunningChecksPeer (0.00s)
+=== RUN   TestLock
+--- PASS: TestLock (0.00s)
+=== RUN   TestQR
+--- PASS: TestQR (0.01s)
+=== RUN   TestAutostartText
+--- PASS: TestAutostartText (0.00s)
+=== RUN   TestInstallRollsBack
+--- PASS: TestInstallRollsBack (0.05s)
+=== RUN   TestSayWhileWorkingAndAfter
+--- PASS: TestSayWhileWorkingAndAfter (0.11s)
+=== RUN   TestDailyStartsFresh
+--- PASS: TestDailyStartsFresh (0.06s)
+=== RUN   TestReadCLILines
+--- PASS: TestReadCLILines (0.00s)
+=== RUN   TestSayRightAfterStop
+--- PASS: TestSayRightAfterStop (0.10s)
+=== RUN   TestClaimedOnce
+--- PASS: TestClaimedOnce (0.01s)
+=== RUN   TestRestartMidRun
+--- PASS: TestRestartMidRun (0.00s)
+=== RUN   TestLongTalkSlims
+--- PASS: TestLongTalkSlims (0.03s)
+=== RUN   TestCodexManyFiles
+--- PASS: TestCodexManyFiles (0.00s)
+=== RUN   TestSayWhileQueued
+--- PASS: TestSayWhileQueued (0.01s)
+=== RUN   TestSayWhileOutOfBudget
+--- PASS: TestSayWhileOutOfBudget (0.01s)
+=== RUN   TestStoppedRunLeavesNote
+--- PASS: TestStoppedRunLeavesNote (0.01s)
+=== RUN   TestCodexTrouble
+--- PASS: TestCodexTrouble (0.00s)
+=== RUN   TestVector
+    vector_test.go:14: 
+--- SKIP: TestVector (0.00s)
+PASS
+ok  	newhome/host	11.198s
