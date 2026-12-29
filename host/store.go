@@ -103,6 +103,7 @@ type Task struct {
 	Key      string    `json:"key,omitempty"` // 手机给的幂等键：同一个任务提交两次只算一个
 	Mode     string    `json:"mode,omitempty"` // 权限模式：auto 自动（默认）| manual 手动 | edits 接受编辑 | plan 计划 | bypass 绕过权限
 	Notes    []string  `json:"notes,omitempty"` // 手机上补的话，还没给它看的
+	Talk     string    `json:"talk,omitempty"`  // 是接着手机上哪段对话聊的（见 chats.go）；空的是正经任务
 	PC       bool      `json:"pc,omitempty"`    // 在这台电脑的岛上交代的
 	Note     string    `json:"note,omitempty"`  // 岛上丢进来的文件放在哪、怎么用：干活时接在 Prompt 后面，不给手机看
 	Words    []Word    `json:"words,omitempty"` // 说过的话，原样（Notes 是还没给它看的，看完就清）

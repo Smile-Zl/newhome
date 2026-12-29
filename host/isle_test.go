@@ -139,11 +139,11 @@ func TestIsleSeesPhoneTasks(t *testing.T) {
 	}
 	id := h.newApproval(mine, mine.ID+".1", "command", map[string]string{"title": "删", "question": "允许吗？\nrm a"})
 	id2 := h.newApproval(fake, fake.ID+".1", "command", map[string]string{"title": "删", "question": "允许吗？"})
-	for range 20 { // 后面又来了一堆：等点头的还在最前面
+	for range 30 { // 后面又来了一堆：等点头的还在最前面
 		h.AddTask("p", Task{Title: "别的", Prompt: "x", Provider: "m"})
 	}
 	all := h.isleNow()["tasks"].([]isleLine)
-	if len(all) != 14 || all[0].Ask == nil || all[1].Ask == nil || all[0].ID != fake.ID || all[0].From == "" || all[1].From != "" {
+	if len(all) != 20 || all[0].Ask == nil || all[1].Ask == nil || all[0].ID != fake.ID || all[0].From == "" || all[1].From != "" {
 		t.Fatalf("排得不对：%+v", all[:2])
 	}
 	for _, a := range []string{id, id2} {

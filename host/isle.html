@@ -39,7 +39,7 @@ pre{font:12.5px/1.5 Consolas,"Microsoft YaHei UI",monospace;color:#d1d1d6;backgr
 .field textarea::placeholder{color:#8e8e93}
 .field select{appearance:none;color:var(--dim);font-size:13px;max-width:120px;height:32px;text-align:right;cursor:pointer;text-overflow:ellipsis}.field option{color:#000}
 .go{width:32px;height:32px;border-radius:50%;background:var(--blue);display:grid;place-items:center;flex:none}.go .ico{width:17px;height:17px;stroke-width:2.2}.go:disabled{background:#3a3a3c;opacity:1;color:#8e8e93}
-.rows{margin-top:10px}.rows h3{font-size:12px;font-weight:400;padding:4px 8px}
+.rows{margin-top:10px;max-height:min(296px,calc(100vh - 260px));overflow:auto}.rows::-webkit-scrollbar{width:6px}.rows::-webkit-scrollbar-thumb{background:#48484c;border-radius:3px}.rows h3{font-size:12px;font-weight:400;padding:4px 8px}
 .row{display:flex;align-items:center;gap:12px;width:100%;min-height:38px;padding:6px 8px;border-radius:11px}.row:hover{background:var(--fill)}.row .ico{color:var(--dim)}
 .foot{display:flex;align-items:center;gap:4px;margin-top:6px}.foot button{color:var(--dim);font-size:13px;padding:5px 8px;border-radius:8px}.foot button:hover{color:#fff}
 .err{color:#ff6961;font-size:13px;padding:8px 8px 0;overflow-wrap:anywhere}
@@ -81,6 +81,7 @@ pre{font:12.5px/1.5 Consolas,"Microsoft YaHei UI",monospace;color:#d1d1d6;backgr
 <symbol id="bub" viewBox="0 0 24 24"><path d="M5 5h14a2 2 0 012 2v8a2 2 0 01-2 2h-7l-5 4v-4H5a2 2 0 01-2-2V7a2 2 0 012-2z"/></symbol>
 <symbol id="iph" viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/></symbol>
 <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="job" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/></symbol>
 <symbol id="dot" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.5"/></symbol>
 </defs></svg>
 <div id="slot"><div id="paper" role="button" aria-label="打开文件"></div></div><div class="sr" id="speak" role="status"></div>
@@ -107,7 +108,7 @@ pre{font:12.5px/1.5 Consolas,"Microsoft YaHei UI",monospace;color:#d1d1d6;backgr
 const EN = !/^zh/i.test(navigator.language), D = EN ? {
   '打开 Yowo': 'Open Yowo', '打开文件': 'Open File', '松开以添加': 'Drop to Add', '输入要做的事': 'What needs doing?', '执行任务的 AI': 'AI for this task', '发送': 'Send', '设置': 'Settings', '停止': 'Stop', '确认停止': 'Confirm Stop', '收起': 'Close', '补充要求': 'Add a request',
   '最近': 'Recent', '请先选择执行任务的 AI': 'Choose an AI for tasks first', '允许': 'Allow', '不允许': 'Don’t Allow', '在电脑上执行此命令？': 'Run this command?', '等待允许': 'Needs permission', '正在准备': 'Preparing', '等待开始': 'Waiting to start', '已完成': 'Done', '未完成': 'Not finished', '已停止': 'Stopped', '已中断': 'Interrupted', '进行中': 'In progress',
-  '今日额度已用完，明天继续': 'Daily limit reached. Continues tomorrow.', '继续': 'Continue', '查看': 'View', '知道了': 'OK', '一段文字': 'Text', '移除': 'Remove', '每天': 'Daily', '每周': 'Weekly', '监测网页': 'Watching a page', '接着做': 'Continue', '后台未运行': 'The service isn’t running', '正在添加文件': 'Adding files', '新建任务': 'New Task', '新建': 'New', '链接': 'Link', '部分内容未能添加，请先存储到电脑': 'Some items couldn’t be added. Save them to this computer first.', '文字过长，仅添加了开头部分': 'The text is too long. Only the beginning was added.', '后台重启，这次没跑完': 'The service restarted before this finished.', '这个已经处理过了': 'Already handled', '已经过期': 'Expired', '没有这个任务': 'This task no longer exists', '文件已移除': 'The file was removed', '没有这个文件': 'File not found', '未能打开文件': 'Couldn’t open the file', '文件太多或太大（最多 500 MB、5000 个）': 'Too many files or too large (up to 500 MB and 5,000 files)',
+  '今日额度已用完，明天继续': 'Daily limit reached. Continues tomorrow.', '继续': 'Continue', '查看': 'View', '知道了': 'OK', '一段文字': 'Text', '移除': 'Remove', '每天': 'Daily', '每周': 'Weekly', '监测网页': 'Watching a page', '接着做': 'Continue', '接着聊': 'Continue', '输入消息': 'Message', '正在回复': 'Replying', '刚刚': 'Just now', '昨天': 'Yesterday', '手机上正在聊': 'Active on iPhone', '后台重启，这次没跑完': 'The service restarted before this finished.', '没有这段对话': 'This conversation no longer exists', '后台未运行': 'The service isn’t running', '正在添加文件': 'Adding files', '新建任务': 'New Task', '新建': 'New', '链接': 'Link', '部分内容未能添加，请先存储到电脑': 'Some items couldn’t be added. Save them to this computer first.', '文字过长，仅添加了开头部分': 'The text is too long. Only the beginning was added.', '后台重启，这次没跑完': 'The service restarted before this finished.', '这个已经处理过了': 'Already handled', '已经过期': 'Expired', '没有这个任务': 'This task no longer exists', '文件已移除': 'The file was removed', '没有这个文件': 'File not found', '未能打开文件': 'Couldn’t open the file', '文件太多或太大（最多 500 MB、5000 个）': 'Too many files or too large (up to 500 MB and 5,000 files)',
 } : {}
 const t = s => Object.hasOwn(D, s) ? D[s] : s, $ = (s, e = document) => e.querySelector(s), $$ = (s, e = document) => [...e.querySelectorAll(s)]
 if (EN) { document.documentElement.lang = 'en'; for (const e of $$('[data-t]')) e.textContent = t(e.textContent); for (const e of $$('[aria-label]')) e.ariaLabel = t(e.ariaLabel); for (const e of $$('[placeholder]')) e.placeholder = t(e.placeholder) }
@@ -130,7 +131,7 @@ async function call(op, body) {
 const ask = async (op, body) => JSON.parse(await call(op, body))
 
 /* 现在是哪一种样子。user：是人点开的（写、看），别的事不打断它 */
-let view = 'nub', user = false, now = { tasks: [], providers: [], pick: '' }, files = [], quotes = [], open = '', shown = null, busy = false, away = false, stale = false, late = []
+let view = 'nub', user = false, now = { tasks: [], chats: [], providers: [], pick: '' }, files = [], quotes = [], open = '', shown = null, busy = false, away = false, stale = false, late = []
 const folded = new Set(), tucked = new Set(), quick = new Map(), clip = new Map(), drafts = new Map(), taking = new Set(), opening = new Map()
 const isle = $('#isle'), paper = $('#paper'), RADIUS = { nub: 5, hover: 34, work: 21, tuck: 19, permit: 32, write: 32, tell: 32, talk: 32 }
 let shrink
@@ -201,7 +202,7 @@ function settle() {
   if (wait) permit(wait)
   else if (fresh) done(fresh)
   else if (asks[0]) work(asks[0], t('等待允许'), on.length)
-  else if (on[0]) work(on[0], rows(on[0].run?.steps || []).at(-1) || t(on[0].run ? '正在准备' : '等待开始'), on.length)
+  else if (on[0]) work(on[0], rows(on[0].run?.steps || []).at(-1) || t(on[0].talk ? '正在回复' : on[0].run ? '正在准备' : '等待开始'), on.length)
   else if (news[0]) done(news[0])
   else { shown = null; put(null); if (stale || view !== 'nub') show('nub') }
   stale = false
@@ -248,7 +249,7 @@ function done(x) {
   put(null)
   const good = r.state === 'done', text = good ? plain(r.summary || t('已完成')) : r.error || t('未完成')
   $('#l-tell').replaceChildren(el('h2', { textContent: good ? x.title : t(r.state === 'interrupted' ? '已中断' : '未完成') }), el('div', { className: 'hold said', textContent: text, tabIndex: 0 }),
-    el('div', { className: 'two', style: 'margin-top:0' }, el('button', { type: 'button', textContent: t('知道了'), onclick: () => seen(x) }), el('button', { type: 'button', textContent: t(good ? '接着做' : '查看'), onclick: () => { seen(x); talk(x.id) } })))
+    el('div', { className: 'two', style: 'margin-top:0' }, el('button', { type: 'button', textContent: t('知道了'), onclick: () => seen(x) }), el('button', { type: 'button', textContent: t(good ? x.talk ? '接着聊' : '接着做' : '查看'), onclick: () => { seen(x); into(x) } })))
   show('tell'); speak($('#l-tell h2').textContent)
 }
 async function seen(x) { x.seen = true; for (const y of now.tasks) if (y.id === x.id && y.run?.id === x.run.id) y.seen = true; if (!user) rest(); try { await call('isle_seen', { task: x.id, run: x.run.id }) } catch {} }
@@ -279,7 +280,7 @@ function carry(node, run, names, tap) {      // 按住拖走就是文件，点�
     addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', end)
   })
 }
-const look1 = () => { const x = shown; if (!x) return; if (x.run.files.length > 1) return talk(x.id); opening.set(x.run.id, x); post({ id: x.run.id, open: { run: x.run.id, names: x.run.files } }) }      // 好几份的：点开看清单
+const look1 = () => { const x = shown; if (!x) return; if (x.run.files.length > 1) return into(x); opening.set(x.run.id, x); post({ id: x.run.id, open: { run: x.run.id, names: x.run.files } }) }      // 好几份的：点开看清单
 carry(paper, () => paper.dataset.run, () => shown.run.files, look1)
 paper.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); look1() } })
 
@@ -298,10 +299,20 @@ function chips() {
   box.replaceChildren(...files.map((p, i) => one(files, i, 'doc', p.split(/[\\/]/).pop() || p, p)), ...quotes.map((q, i) => one(quotes, i, 'bub', /^https?:\S+$/.test(q) ? t('链接') + ' ' + q.replace(/^https?:\/\/(www\.)?/, '') : '「' + q.slice(0, 12) + '」', q.slice(0, 300))))
   box.hidden = !files.length && !quotes.length; list()
 }
+let listed = ''
+function when(at, c) {
+  const d = new Date(at), gap = Date.now() - d, day = n => { const x = new Date(); x.setDate(x.getDate() - n); return x.toDateString() }
+  if (c && gap < 600e3) return t('手机上正在聊')
+  if (gap < 60e3) return t('刚刚')
+  if (d.toDateString() === day(0)) return d.toLocaleTimeString(EN ? 'en-US' : 'zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })
+  return d.toDateString() === day(1) ? t('昨天') : d.toLocaleDateString(EN ? 'en-US' : 'zh-CN', { month: 'short', day: 'numeric' })
+}
 function list() {
-  const all = now.tasks.slice(0, files.length || quotes.length ? 0 : 5)
-  $('#list').replaceChildren(...(now.providers.length ? [] : [el('button', { className: 'row', type: 'button', onclick: setup }, ico('dot'), el('span', { className: 'grow', textContent: t('请先选择执行任务的 AI') }))]),
-    ...(all.length ? [el('h3', { className: 'dim', textContent: t('最近') })] : []), ...all.map(x => el('button', { className: 'row', type: 'button', onclick: () => talk(x.id) }, ico(x.from ? 'iph' : 'bub'), el('span', { className: 'grow cut', textContent: x.title }), el('span', { className: 'dim', textContent: status(x), style: 'font-size:13px;white-space:nowrap' }))))
+  // 手机上的对话和交代过的事排在一起，最近的在前；接着聊的那件任务归到它那段对话里
+  const all = files.length || quotes.length ? [] : [...now.chats.map(c => ({ c, x: now.tasks.find(x => x.id === c.task), at: c.at })), ...now.tasks.filter(x => !x.talk).map(x => ({ x, at: x.at }))].sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 30)
+    .map(({ c, x, at }) => ({ id: c ? c.id : x.id, chat: !!c, title: c ? c.title : x.title, from: c || x.from, right: x && (!c || live(x) || x.ask) ? status(x) : when(at, c) }))
+  const same = JSON.stringify([all, now.providers.length]); if (same !== listed) { listed = same; $('#list').replaceChildren(...(now.providers.length ? [] : [el('button', { className: 'row', type: 'button', onclick: setup }, ico('dot'), el('span', { className: 'grow', textContent: t('请先选择执行任务的 AI') }))]),
+    ...(all.length ? [el('h3', { className: 'dim', textContent: t('最近') })] : []), ...all.map(x => el('button', { className: 'row', type: 'button', onclick: () => x.chat ? chat(x.id) : talk(x.id) }, ico(x.chat ? 'bub' : 'job'), el('span', { className: 'grow cut', textContent: x.title }), el('span', { className: 'dim', textContent: x.right, style: 'font-size:13px;white-space:nowrap' })))) }
   const kinds = JSON.stringify(now.providers)
   if (who.dataset.kinds !== kinds) { who.dataset.kinds = kinds; who.replaceChildren(...now.providers.map(p => el('option', { value: p.id, textContent: p.name })))
   who.value = who.dataset.mine && now.providers.some(p => p.id === who.dataset.mine) ? who.dataset.mine : now.pick; if (who.selectedIndex < 0) who.selectedIndex = 0 }
@@ -328,30 +339,35 @@ $('#new').onsubmit = async e => {
 }
 
 /* 看一件：说过的话、做到哪 */
-async function talk(id) {
-  keep(); open = id; trouble(''); unsure(); more.value = drafts.get(id) || ''; grow(more); $('#all').replaceChildren(); $('#stop').hidden = true; $('#name').textContent = now.tasks.find(x => x.id === id)?.title || ''
+let chatting = ''      // 开着的是手机上哪段对话；空的是一件任务
+const chat = id => talk(id, true)
+const into = x => x.talk && now.chats.some(c => c.id === x.talk) ? chat(x.talk) : talk(x.id)
+async function talk(id, isChat = false) {
+  keep(); open = id; chatting = isChat ? id : ''; more.placeholder = more.ariaLabel = t(isChat ? '输入消息' : '补充要求'); trouble(''); unsure(); more.value = drafts.get(id) || ''; grow(more); $('#all').replaceChildren(); $('#stop').hidden = true; $('#name').textContent = (isChat ? now.chats : now.tasks).find(x => x.id === id)?.title || ''
   put(null); show('talk', true); await draw(true)
 }
 let drawn = ''
 async function draw(first) {
   const id = open, box = $('#all'); let d
-  try { d = await ask('isle_task', { task: id }) } catch (e) { return trouble(e.message) }
+  try { d = await ask(chatting ? 'isle_chat' : 'isle_task', { task: id, chat: id }) } catch (e) { return trouble(e.message) }
   if (open !== id || view !== 'talk') return
   const mark = JSON.stringify(d); if (!first && (mark === drawn || String(getSelection()) && $('#all').contains(getSelection().anchorNode))) return      // 正选着字：先不重画
   drawn = mark
   const end = first || box.scrollHeight - box.scrollTop - box.clientHeight < 40, x = d.task
-  $('#name').textContent = x.title; $('#stop').hidden = !(live(x) || starting(x) || x.state === 'active'); $('#more').hidden = x.watch || x.state !== 'active' && !!x.kind
-  const all = [...d.words.map(w => [w.at, me(w)]), ...d.runs.map(r => [r.started, did(r, x)])].sort((a, b) => new Date(a[0]) - new Date(b[0])).map(a => a[1])
-  if (x.ask) all.push(permitBox(x))
+  $('#name').textContent = d.chat ? d.chat.title : x.title; $('#stop').hidden = !x || !(live(x) || starting(x) || x.state === 'active'); $('#more').hidden = !!x && (x.watch || x.state !== 'active' && !!x.kind)
+  const all = d.chat ? [...d.lines.map(line), ...(x && (live(x) || starting(x)) ? [did(x.run && !x.run.ended ? x.run : { state: 'running', steps: [], files: [] }, x)] : [])] : [...d.words.map(w => [w.at, me(w)]), ...d.runs.map(r => [r.started, did(r, x)])].sort((a, b) => new Date(a[0]) - new Date(b[0])).map(a => a[1])
+  if (x?.ask) all.push(permitBox(x))
   box.replaceChildren(...all); if (end) box.scrollTop = box.scrollHeight
   size()
-  if (x.run && !x.seen && x.run.ended) { x.seen = true; const mine = now.tasks.find(y => y.id === id); if (mine) mine.seen = true; call('isle_seen', { task: id, run: x.run.id }).catch(() => {}) }
+  if (x?.run && !x.seen && x.run.ended) { x.seen = true; const mine = now.tasks.find(y => y.id === x.id); if (mine) mine.seen = true; call('isle_seen', { task: x.id, run: x.run.id }).catch(() => {}) }
 }
 const me = w => el('div', { className: 'me' }, ...(w.files?.length ? [el('small', { textContent: w.files.join('、') })] : []), w.text)
+const line = l => l.mine ? me(l) : did({ id: l.run, state: 'done', steps: [], summary: l.text, files: l.files || [], told: l.trouble }, null)
 function did(r, x) {
   const on = r.state === 'running' || r.state === 'waiting', all = rows(r.steps), some = on ? all.slice(-5) : []
   const box = el('div', { className: 'did' }, ...some.map((s, i) => el('div', { className: 'step' + (i === some.length - 1 && r.state === 'running' ? ' now' : '') }, ico(i === some.length - 1 && r.state === 'running' ? 'dot' : 'ok'), el('span', { className: 'cut', textContent: s }))))
-  if (on && !some.length) box.append(el('div', { className: 'step now', textContent: t('正在准备') }))
+  if (on && !some.length) box.append(el('div', { className: 'step now', textContent: t(x?.talk ? '正在回复' : '正在准备') }))
+  if (r.told) box.append(el('div', { className: 'step', textContent: t(r.told) }))
   if (r.wait === 'quota') box.append(el('div', { className: 'step', textContent: t('今日额度已用完，明天继续') }))
   if (r.summary) box.append(el('div', { className: 'said', textContent: plain(r.summary) }))
   if (!on && r.state !== 'done') box.append(el('div', { className: 'step', textContent: r.state === 'cancelled' ? t('已停止') : (r.state === 'interrupted' ? t('已中断') : r.error || t('未完成')) }))
@@ -362,18 +378,18 @@ function did(r, x) {
 $('#more').onsubmit = async e => {
   e.preventDefault(); const text = more.value.trim(), id = open; if (!text) return
   more.value = ''; grow(more); trouble('')
-  try { await call('isle_say', { task: id, text }); await look(); if (open === id) await draw(true) } catch (err) { if (open === id && !more.value) { more.value = text; grow(more) } else drafts.set(id, text); trouble(err.message) }
+  try { await (chatting ? call('isle_chat_say', { chat: id, text, provider: who.value || now.pick }) : call('isle_say', { task: id, text })); await look(); if (open === id) await draw(true) } catch (err) { if (open === id && !more.value) { more.value = text; grow(more) } else drafts.set(id, text); trouble(err.message) }
 }
 let sure
 function unsure() { clearTimeout(sure); sure = null; $('#stop').textContent = t('停止') }      // 换了一件就重新问
 $('#stop').onclick = async () => { if (!sure) { $('#stop').textContent = t('确认停止'); sure = setTimeout(unsure, 3000); return }
-  unsure(); const id = open; try { await call('isle_stop', { task: id }); await look(); if (open === id) await draw(true) } catch (e) { trouble(e.message) } }
+  unsure(); const id = open, task = chatting ? now.chats.find(c => c.id === id)?.task : id; try { await call('isle_stop', { task }); await look(); if (open === id) await draw(true) } catch (e) { trouble(e.message) } }
 
 /* 点、拖进来、点别处 */
 const press = (n, f) => { n.addEventListener('click', f); n.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); f() } }) }
 press($('#l-nub'), compose); $('#l-nub').addEventListener('pointerdown', e => e.preventDefault())
-press($('#l-work'), () => { const x = shown; if (!x) return compose(); if (x.ask) { folded.delete(x.ask.id); return permit(x) } talk(x.id) })
-press($('#l-tuck'), () => { const x = shown; if (!x.from && !paper.classList.contains('out')) { tucked.delete(x.run.id); put(x); hush(x.run.id) } else talk(x.id) })
+press($('#l-work'), () => { const x = shown; if (!x) return compose(); if (x.ask) { folded.delete(x.ask.id); return permit(x) } into(x) })
+press($('#l-tuck'), () => { const x = shown; if (!x.from && !paper.classList.contains('out')) { tucked.delete(x.run.id); put(x); hush(x.run.id) } else into(x) })
 addEventListener('keydown', e => { if (e.key === 'Escape' && !e.isComposing) leave() })
 addEventListener('blur', () => { if (!carrying) setTimeout(() => { if (!document.hasFocus() && !carrying) leave() }, 120) })
 addEventListener('pointerdown', e => { if (!e.target.closest('#isle,#paper')) leave() })

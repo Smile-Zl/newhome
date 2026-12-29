@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"os/exec"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -34,13 +35,14 @@ type Host struct {
 	tickets map[string]time.Time // 打开设置页的一次性码 → 到什么时候
 	leaving bool                 // 准备退出：不再领新活
 	taking  int                  // 正在收几批丢进来的文件：没收完不算闲着
+	chats   *chatBook            // 手机上的对话，在电脑上接着聊
 	isleBad bool                 // 屏幕顶上的岛试了几次都没开起来
 	isleStop context.CancelFunc  // 让屏幕顶上的岛重新看一眼开关（见 isle.go）
 	quit    context.CancelFunc // 让整个后台停下（设置页的「退出」、换新版本时用）
 }
 
 func NewHost(st *Store) *Host {
-	return &Host{st: st, seen: seen{}, running: map[string]context.CancelFunc{}, waits: map[string]map[string]bool{}, wake: make(chan struct{}, 1), browser: NewBrowser(st.Dir()), pw: map[string]*mcpChild{}, inboxed: map[string]bool{}}
+	return &Host{st: st, seen: seen{}, running: map[string]context.CancelFunc{}, waits: map[string]map[string]bool{}, wake: make(chan struct{}, 1), browser: NewBrowser(st.Dir()), pw: map[string]*mcpChild{}, inboxed: map[string]bool{}, chats: &chatBook{dir: filepath.Join(st.Dir(), "chats")}}
 }
 
 func (h *Host) Serve(ctx context.Context, addr string) error {
@@ -66,6 +68,7 @@ func (h *Host) Serve(ctx context.Context, addr string) error {
 		ln.Close()
 		return err
 	}
+	h.chatsRecover()
 	if _, p, err := net.SplitHostPort(addr); err == nil {
 		h.port, _ = strconv.Atoi(p)
 	}
@@ -106,7 +109,11 @@ func (h *Host) Admin(op string, body map[string]string) (string, error) {
 		port, _ := strconv.Atoi(body["port"])
 		return h.st.NewInvite(port, 5*time.Minute)
 	case "revoke":
-		return "已撤销", h.st.Revoke(body["id"])
+		err := h.st.Revoke(body["id"])
+		if err == nil {
+			h.chatsForget(body["id"])
+		}
+		return "已撤销", err
 	case "provider":
 		p := Provider{ID: body["name"], Style: body["style"], Base: body["base"], Model: body["model"], Key: body["key"]}
 		if err := h.nameFree(p, body["new"] == "1"); err != nil {
@@ -187,7 +194,7 @@ func (h *Host) Admin(op string, body map[string]string) (string, error) {
 		return "ok", nil
 	case "page", "qr", "provider_off", "autostart", "quit", "ticket":
 		return h.adminSetup(op, body)
-	case "isle", "isle_task", "isle_new", "isle_say", "isle_answer", "isle_stop", "isle_seen", "isle_file", "isle_peek", "isle_setup", "isle_on":
+	case "isle", "isle_chat", "isle_chat_say", "isle_task", "isle_new", "isle_say", "isle_answer", "isle_stop", "isle_seen", "isle_file", "isle_peek", "isle_setup", "isle_on":
 		return h.isleAdmin(op, body)
 	case "browser":
 		return h.adminBrowse(body)
@@ -326,6 +333,24 @@ func (h *Host) handle(phone string, c Call) (any, error) {
 		}
 		json.Unmarshal(c.Params, &p)
 		return h.Say(phone, p.Task, p.Text)
+	case "chats_sync":
+		var p struct {
+			On   bool        `json:"on"`
+			Have [][2]string `json:"have"`
+			Got  []string    `json:"got"`
+		}
+		if err := json.Unmarshal(c.Params, &p); err != nil {
+			return nil, errors.New("格式不对")
+		}
+		return h.ChatsSync(phone, p.On, p.Have, p.Got)
+	case "chats_put":
+		var p struct {
+			Chats []Chat `json:"chats"`
+		}
+		if err := json.Unmarshal(c.Params, &p); err != nil {
+			return nil, errors.New("格式不对")
+		}
+		return "ok", h.ChatsPut(phone, p.Chats)
 	case "cancel":
 		var p struct {
 			Task string `json:"task"`
@@ -384,7 +409,7 @@ func (h *Host) Status() string {
 func (h *Host) List(phone string, since int64) map[string]any {
 	var out map[string]any
 	h.st.Read(func(s *State) {
-		mine := map[string]bool{}
+		mine, talks := map[string]bool{}, map[string]bool{}
 		tasks := []Task{}
 		for _, t := range s.Tasks {
 			if t.Phone == phone {
@@ -393,13 +418,17 @@ func (h *Host) List(phone string, since int64) map[string]any {
 					w := *t.Watch
 					t.Watch = &w
 				}
+				if t.Talk != "" { // 接着聊天说的那几句：回到聊天里去，不当任务列
+					talks[t.ID] = true
+					continue
+				}
 				t.Words, t.Note = nil, "" // 手机用不上
 				tasks = append(tasks, t)
 			}
 		}
 		runs := []Run{}
 		for _, r := range s.Runs {
-			if mine[r.Task] {
+			if mine[r.Task] && !talks[r.Task] {
 				runs = append(runs, r)
 			}
 		}

@@ -2,7 +2,7 @@ import sys, os, time, base64, json, random, shutil, subprocess, threading; sys.p
 from h import *
 HERE = os.path.dirname(os.path.abspath(__file__)); EXE = HERE + r'\yowo.exe'
 class Kit:
-    def __init__(s, name, provider=True, env={}, real=False, dark=False):
+    def __init__(s, name, provider=True, env={}, real=False, before=None):
         n = random.randint(20000, 39000) + os.getpid() % 7 * 3; s.host, s.ai, s.dbg = n, n + 1, n + 2; s.name = name
         s.room = os.path.join(HERE, 'room', f'{name}-{n}'); s.data = s.room + r'\data'; s.box = s.room + r'\box'; os.makedirs(s.data); os.makedirs(s.box + r'\旧资料')
         for i in (1, 2, 3): open(s.box + rf'\旧资料\{i}.txt', 'w', encoding='utf-8').write('旧的')
@@ -16,6 +16,7 @@ class Kit:
         else: raise Exception('假 AI 没开起来')
         if provider: s.cli('provider', '-style', 'openai', '-base', f'http://127.0.0.1:{s.ai}/v1', '-model', '假的', '-name', 'DeepSeek')
         if not real: json.dump(dict(json.load(open(s.data + r'\state.json', encoding='utf-8')), isle_off=True), open(s.data + r'\state.json', 'w', encoding='utf-8')) if provider else s.off()
+        if before: before(s)
         s.log = open(s.room + r'\host.log', 'w', encoding='utf-8'); s.kids.append(subprocess.Popen([EXE, 'run', '-data', s.data, '-port', str(s.host), '-listen', f'127.0.0.1:{s.host}'], env=e, stdout=s.log, stderr=s.log, creationflags=0x08000000))
         if not real:
             for _ in range(40):

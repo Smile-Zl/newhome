@@ -49,6 +49,10 @@ func (h *Host) isleAdmin(op string, body map[string]string) (string, error) {
 	switch op {
 	case "isle":
 		return give(h.isleNow(), nil)
+	case "isle_chat":
+		return give(h.isleChat(body["chat"]))
+	case "isle_chat_say":
+		return "ok", h.ChatSay(body["chat"], body["text"], body["provider"])
 	case "isle_task":
 		return give(h.isleTask(body["task"]))
 	case "isle_new":
@@ -160,6 +164,7 @@ type isleLine struct {
 	State string    `json:"state"`
 	From  string    `json:"from,omitempty"` // 手机上交代的：那台手机的名字
 	Watch bool      `json:"watch,omitempty"`
+	Talk  string    `json:"talk,omitempty"` // 是接着哪段对话聊的
 	Kind  string    `json:"kind,omitempty"` // daily、weekly
 	Next  time.Time `json:"next,omitzero"`
 	At    time.Time `json:"at"` // 最后有动静是什么时候
@@ -170,7 +175,7 @@ type isleLine struct {
 
 // 岛要的一眼：最近的十几件，每件到哪了
 func (h *Host) isleNow() map[string]any {
-	out := map[string]any{}
+	out := map[string]any{"chats": h.isleChats()}
 	h.st.Read(func(s *State) {
 		names := map[string]string{}
 		for _, p := range s.Phones {
@@ -190,8 +195,8 @@ func (h *Host) isleNow() map[string]any {
 			}
 			return all[i].At.After(all[j].At)
 		})
-		if len(all) > 14 {
-			all = all[:14]
+		if len(all) > 20 {
+			all = all[:20]
 		}
 		out["tasks"], out["providers"], out["pick"], out["phones"] = all, ps, s.IslePick, len(s.Phones)
 	})
@@ -209,7 +214,7 @@ func providerName(p Provider) string {
 }
 
 func (s *State) isleLine(t Task, names map[string]string) isleLine {
-	l := isleLine{ID: t.ID, Title: t.Title, State: t.State, Watch: t.Watch != nil, Next: t.NextAt, At: t.Created}
+	l := isleLine{ID: t.ID, Title: t.Title, State: t.State, Watch: t.Watch != nil, Talk: t.Talk, Next: t.NextAt, At: t.Created}
 	if !t.PC {
 		l.From = orDefault(names[t.Phone], "iPhone")
 	}

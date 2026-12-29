@@ -14,7 +14,7 @@ import (
 
 // 手机交来一个任务：检查一遍、算好第一次什么时候跑
 func (h *Host) AddTask(phone string, t Task) (Task, error) {
-	t.ID, t.PC, t.Words, t.Seen, t.Note = "", false, nil, "", "" // 这几样是后台自己记的，不听手机的
+	t.ID, t.PC, t.Words, t.Seen, t.Note, t.Talk = "", false, nil, "", "", "" // 这几样是后台自己记的，不听手机的
 	return h.addTask(phone, t)
 }
 
@@ -573,12 +573,14 @@ func (h *Host) runTask(ctx context.Context, stop context.CancelFunc, t Task, run
 	if errors.As(err, &over) {
 		state = "waiting" // 今天额度用完：明天再跑，不算失败
 	}
+	left := 0
 	h.st.Do(func(s *State) error {
 		for i := range s.Tasks {
 			if s.Tasks[i].ID != t.ID {
 				continue
 			}
 			tk := &s.Tasks[i]
+			left = len(tk.Notes)
 			if t.Watch != nil {
 				tk.Watch.LastSeen = t.Watch.LastSeen
 			}
@@ -621,7 +623,8 @@ func (h *Host) runTask(ctx context.Context, stop context.CancelFunc, t Task, run
 		s.log(t.ID, runID, state, firstLine(text, 200))
 		return nil
 	})
-	if !quiet || res.Hit || err != nil || expired {
+	h.chatDone(t, runID, state, text, res.Files, left)
+	if t.Talk == "" && (!quiet || res.Hit || err != nil || expired) { // 接着聊天说的：人就在电脑前，不往手机上推
 		h.notify(t.Phone)
 	}
 }
