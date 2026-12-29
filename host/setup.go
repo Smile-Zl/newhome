@@ -88,8 +88,7 @@ func (h *Host) pageInfo() pageInfo {
 	p := pageInfo{Version: version, Phones: []pagePhone{}, Providers: []pageProvider{}, Found: map[string]bool{}, Autostart: autostartOn()}
 	p.Computer, _ = os.Hostname()
 	for id, name := range map[string]string{"claude-code": "claude", "codex": "codex"} {
-		_, err := findCLI(name)
-		p.Found[id] = err == nil
+		p.Found[id] = hasCLI(name)
 	}
 	if isleCan {
 		on := h.isleOn()

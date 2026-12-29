@@ -178,6 +178,33 @@ func within(dir, p string) bool {
 	return under(root, real)
 }
 
+// 这次运行还在才做；做到一半运行停了，跟着停
+func whileAlive(ctx context.Context, port int, token, run string, do func(context.Context) string) string {
+	alive := func() bool {
+		_, err := askRunning(port, token, "alive", map[string]string{"run": run})
+		return err == nil
+	}
+	if !alive() {
+		return "这次运行已经停了，没有执行"
+	}
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	go func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(1500 * time.Millisecond):
+				if !alive() {
+					stop()
+					return
+				}
+			}
+		}
+	}()
+	return do(ctx)
+}
+
 // Codex 用的：它自己的命令出不了任务文件夹
 var outsideTool = tool{"run_outside", "在用户的电脑上执行一条要动到任务文件夹外面的命令（移动、改名、删除用户的原件，打开程序等）。每条都会先让用户看到原文、点「允许」才执行，所以一次写清楚一件事。只在任务文件夹里做的不要用它。",
 	map[string]any{"type": "object", "properties": map[string]any{"command": map[string]any{"type": "string", "description": map[bool]string{true: "PowerShell 命令", false: "sh 命令"}[runtime.GOOS == "windows"] + "，路径写完整的"}}, "required": []string{"command"}}}
@@ -287,7 +314,7 @@ func gateLoop(r io.Reader, w io.Writer, port int, token, task, run, dir, mode st
 			}
 			return text(gateBrowse(ctx, port, token, task, run, mode, name, raw)), nil
 		}
-		if name == outsideTool.Name && outside {
+		if name == outsideTool.Name && outside && mode != "plan" && mode != "bypass" {
 			c := strings.TrimSpace(str(raw["command"]))
 			if c == "" || len(c) > 4000 {
 				return text("命令是空的或者太长"), nil
@@ -299,7 +326,7 @@ func gateLoop(r io.Reader, w io.Writer, port int, token, task, run, dir, mode st
 			if !waitAnswer(ctx, port, token, task, run, ask) {
 				return text("用户没允许执行这条命令，别换个写法再试"), nil
 			}
-			return text(execCommand(ctx, dir, c)), nil
+			return text(whileAlive(ctx, port, token, run, func(ctx context.Context) string { return execCommand(ctx, dir, c) })), nil
 		}
 		if name != "approve" {
 			return nil, map[string]any{"code": -32602, "message": "没有这个工具：" + name}
@@ -356,7 +383,7 @@ func gateLoop(r io.Reader, w io.Writer, port int, token, task, run, dir, mode st
 				"inputSchema": map[string]any{"type": "object", "properties": map[string]any{"tool_name": map[string]any{"type": "string"}, "input": map[string]any{"type": "object"}, "tool_use_id": map[string]any{"type": "string"}}, "required": []string{"tool_name", "input"}},
 			}}
 			tools := browserTools // 浏览器：用这台电脑上用户登录好的浏览器
-			if playwright {      // 打开了 Playwright：转交它的工具（每一步还是先过这里的检查）
+			if playwright {       // 打开了 Playwright：转交它的工具（每一步还是先过这里的检查）
 				mu.Lock()
 				if child == nil {
 					if c, err := startPlaywright(dataDir, dir); err == nil {
@@ -560,4 +587,3 @@ func gateConfig(dataDir string, port int, task, run, dir, mode string, playwrigh
 	b, _ := json.Marshal(cfg)
 	return string(b), nil
 }
-

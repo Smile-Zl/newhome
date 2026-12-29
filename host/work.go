@@ -129,7 +129,7 @@ func (h *Host) work(ctx context.Context, t Task, run, said string) (Result, erro
 			box = "danger-full-access"
 		}
 		args := []string{"exec", "--json", "--sandbox", box, "--skip-git-repo-check", "-c", `approval_policy="never"`} // 没人在旁边：不停下来等，沙盒外的做不了就做不了
-		if box == "workspace-write" { // 命令不许联网（读过的邮件不会被命令带出去）；要上网走「先问再做」的浏览器
+		if box == "workspace-write" {                                                                                  // 命令不许联网（读过的邮件不会被命令带出去）；要上网走「先问再做」的浏览器
 			args = append(args, "-c", "sandbox_workspace_write.network_access=false")
 		}
 		var mail bool
@@ -409,17 +409,37 @@ func innerError(s string) string {
 }
 
 // 电脑上装了好几份 Codex 的（命令行一份、桌面版自己带一份），用最新的：旧的常常不认新模型
-var cliSeen sync.Map // 路径加修改时间 → 版本
+var (
+	cliMu   sync.Mutex
+	cliSeen = map[string][3]int{}    // 路径加修改时间 → 版本
+	cliBad  = map[string]time.Time{} // 问版本没答上来的：过一阵再问，别每回都等
+)
+
+func codexFiles() []string {
+	if runtime.GOOS != "windows" {
+		return nil
+	}
+	all, _ := filepath.Glob(filepath.Join(os.Getenv("LOCALAPPDATA"), "OpenAI", "Codex", "bin", "*", "codex.exe"))
+	return all
+}
+
+// 装没装：只看有没有这个文件，不去跑它
+func hasCLI(name string) bool {
+	_, err := exec.LookPath(name)
+	return err == nil || name == "codex" && len(codexFiles()) > 0
+}
 
 func findCLI(name string) (string, error) {
 	path, err := exec.LookPath(name)
-	if name != "codex" || runtime.GOOS != "windows" {
+	all := codexFiles()
+	if name != "codex" || len(all) == 0 {
 		return path, err
 	}
-	all, _ := filepath.Glob(filepath.Join(os.Getenv("LOCALAPPDATA"), "OpenAI", "Codex", "bin", "*", "codex.exe"))
 	if err == nil {
 		all = append([]string{path}, all...)
 	}
+	cliMu.Lock()
+	defer cliMu.Unlock()
 	best, top := "", [3]int{-1}
 	for _, p := range all {
 		i, e := os.Stat(p)
@@ -427,23 +447,27 @@ func findCLI(name string) (string, error) {
 			continue
 		}
 		key := p + i.ModTime().String()
-		v, ok := cliSeen.Load(key)
+		n, ok := cliSeen[key]
 		if !ok {
-			ctx, stop := context.WithTimeout(context.Background(), 10*time.Second)
-			b, e := exec.CommandContext(ctx, p, "--version").Output()
+			if time.Since(cliBad[key]) < 5*time.Minute {
+				continue
+			}
+			ctx, stop := context.WithTimeout(context.Background(), 5*time.Second)
+			c := exec.CommandContext(ctx, p, "--version")
+			c.WaitDelay = time.Second
+			b, e := c.Output()
 			stop()
-			n := [3]int{-1}
-			if m := versionRe.FindStringSubmatch(string(b)); e == nil && m != nil {
-				for k := range n {
-					n[k], _ = strconv.Atoi(m[k+1])
-				}
+			m := versionRe.FindStringSubmatch(string(b))
+			if e != nil || m == nil {
+				cliBad[key] = time.Now()
+				continue
 			}
-			v = n
-			if e == nil { // 没跑起来的下回再试
-				cliSeen.Store(key, n)
+			for k := range n {
+				n[k], _ = strconv.Atoi(m[k+1])
 			}
+			cliSeen[key] = n
 		}
-		if n := v.([3]int); slices.Compare(n[:], top[:]) > 0 {
+		if slices.Compare(n[:], top[:]) > 0 {
 			best, top = p, n
 		}
 	}
@@ -781,7 +805,7 @@ func chat(ctx context.Context, p Provider, sys string, msgs []map[string]any, we
 		for k, v := range hdr {
 			req.Header.Set(k, v)
 		}
-		resp, err = (&http.Client{Timeout: 5 * time.Minute, CheckRedirect: noRedirect}).Do(req)      // 不跟跳转：密钥不能被带去别处
+		resp, err = (&http.Client{Timeout: 5 * time.Minute, CheckRedirect: noRedirect}).Do(req) // 不跟跳转：密钥不能被带去别处
 		if err != nil {
 			return "", nil, 0, nil, errors.New("连不上 AI 服务")
 		}

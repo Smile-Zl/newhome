@@ -3,6 +3,7 @@ package main
 import (
 	"archive/zip"
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http/httptest"
 	"os"
@@ -203,5 +204,34 @@ func TestPeek(t *testing.T) {
 	}
 	if peek(put(t, filepath.Join(dir, "c.docx"), "不是压缩包")) != "" || peek(put(t, filepath.Join(dir, "d.pdf"), "%PDF")) != "" || peek(put(t, filepath.Join(dir, "e.txt"), "\xff\xfe\x00a")) != "" {
 		t.Error("读不了的该是空的")
+	}
+}
+
+// Codex 要动文件夹外面的：没点头、问不到人，一律不做；计划模式里根本没有这个工具
+func TestRunOutsideNeedsYes(t *testing.T) {
+	dir := t.TempDir()
+	mark := filepath.Join(dir, "动过了.txt")
+	cmd, _ := json.Marshal("echo x > '" + mark + "'")
+	in := `{"jsonrpc":"2.0","id":1,"method":"tools/list"}` + "\n" + `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"run_outside","arguments":{"command":` + string(cmd) + `}}}` + "\n"
+	t.Setenv("NEWHOME_OUTSIDE", "1")
+	for _, mode := range []string{"auto", "plan"} {
+		var out strings.Builder
+		if err := gateLoop(strings.NewReader(in), &out, 1, "x", "t", "r", dir, mode); err != nil {
+			t.Fatal(err)
+		}
+		want := map[string]string{"auto": "没允许", "plan": "没有这个工具"}[mode]
+		if !strings.Contains(out.String(), "run_outside") || !strings.Contains(out.String(), want) {
+			t.Errorf("%s：%s", mode, out.String())
+		}
+	}
+	if got := whileAlive(context.Background(), 1, "x", "r", func(context.Context) string { os.WriteFile(mark, nil, 0o600); return "做了" }); got == "做了" {
+		t.Error("运行已经没了，不该做")
+	}
+	if _, err := os.Stat(mark); err == nil {
+		t.Error("没点头就动了")
+	}
+	args, err := codexMCP(dir, 1, "t", "r", dir, "plan", false)
+	if err != nil || strings.Contains(strings.Join(args, " "), "NEWHOME_OUTSIDE") {
+		t.Error("计划模式不该给", err)
 	}
 }

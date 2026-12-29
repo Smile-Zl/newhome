@@ -1108,7 +1108,7 @@ func afterInbox(tool string, args map[string]any) string {
 		return "打开网址：" + str(args["url"])
 	case "WebSearch":
 		return "上网搜：" + str(args["query"])
-	case "Bash", "PowerShell", "run_command":
+	case "Bash", "PowerShell", "run_command", "run_outside":
 		return "执行命令：" + firstLine(str(args["command"]), 200)
 	case "browser_open", "browser_navigate":
 		return "打开网页：" + str(args["url"])

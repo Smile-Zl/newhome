@@ -130,8 +130,8 @@ async function call(op, body) {
 const ask = async (op, body) => JSON.parse(await call(op, body))
 
 /* 现在是哪一种样子。user：是人点开的（写、看），别的事不打断它 */
-let view = 'nub', user = false, now = { tasks: [], providers: [], pick: '' }, files = [], quotes = [], open = '', shown = null, busy = false, away = false, stale = false, taking = 0
-const folded = new Set(), tucked = new Set(), quick = new Map(), clip = new Map(), drafts = new Map()
+let view = 'nub', user = false, now = { tasks: [], providers: [], pick: '' }, files = [], quotes = [], open = '', shown = null, busy = false, away = false, stale = false, late = []
+const folded = new Set(), tucked = new Set(), quick = new Map(), clip = new Map(), drafts = new Map(), taking = new Set(), opening = new Map()
 const isle = $('#isle'), paper = $('#paper'), RADIUS = { nub: 5, hover: 34, work: 21, tuck: 19, permit: 32, write: 32, tell: 32, talk: 32 }
 let shrink
 function size() {
@@ -192,7 +192,7 @@ const result = x => x.run && ['done', 'failed', 'interrupted'].includes(x.run.st
 /* 该摆什么：要点头的最先，然后正在做的，再是刚做好的 */
 function settle() {
   const asks = now.tasks.filter(x => x.ask)
-  for (const b of $$('.wait')) { const x = asks.find(x => x.id !== open || view !== 'talk'); b.hidden = !x; if (x) { b.textContent = `「${x.title}」${t('等待允许')}`; b.onclick = () => { folded.delete(x.ask.id); user = false; stale = true; permit(x); stale = false } } }      // 正写着、看着的时候不抢，只提一句
+  for (const b of $$('.wait')) { const x = asks.find(x => x.id !== open || view !== 'talk'); b.hidden = !x || busy; if (x) { b.textContent = `「${x.title}」${t('等待允许')}`; b.onclick = () => { folded.delete(x.ask.id); user = false; stale = true; permit(x); stale = false } } }      // 正写着、看着的时候不抢，只提一句
   if (user || busy || view === 'hover') return
   if (away) { if (stale) show('nub'); stale = false; return }
   const held = view === 'permit' && !stale && asks.find(x => x.ask.id === shown?.ask?.id)      // 正看着的那一问不换掉
@@ -274,23 +274,23 @@ function carry(node, run, names, tap) {      // 按住拖走就是文件，点�
     if (e.button) return
     e.preventDefault()
     const x = e.screenX, y = e.screenY, end = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', end) }
-    const move = e => { if (Math.hypot(e.screenX - x, e.screenY - y) > 5) { end(); carrying = node; node.classList.add('held'); post({ drag: { run: run(), names: names() } }) } }
+    const move = e => { if (Math.hypot(e.screenX - x, e.screenY - y) > 5) { end(); carrying = { node, item: node === paper ? shown : null }; node.classList.add('held'); post({ drag: { run: run(), names: names() } }) } }
     const up = () => { end(); tap() }
     addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', end)
   })
 }
-const look1 = () => { const x = shown; if (!x) return; if (x.run.files.length > 1) return talk(x.id); opening = x; post({ open: { run: x.run.id, names: x.run.files } }) }      // 好几份的：点开看清单
-let opening = null
+const look1 = () => { const x = shown; if (!x) return; if (x.run.files.length > 1) return talk(x.id); opening.set(x.run.id, x); post({ id: x.run.id, open: { run: x.run.id, names: x.run.files } }) }      // 好几份的：点开看清单
 carry(paper, () => paper.dataset.run, () => shown.run.files, look1)
 paper.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); look1() } })
 
 /* 写 */
 const write = $('#new textarea'), more = $('#more textarea'), who = $('#who')
+let sending = '', sent = ''      // 一模一样的又发一遍（回话丢了、岛重开了）只算一件；改过一个字就是新的
 function grow(a) { a.style.height = '30px'; a.style.height = Math.min(120, a.scrollHeight) + 'px'; ready() }
-function ready() { $('#new .go').disabled = busy || !!taking || !write.value.trim() || !now.providers.length; $('#more .go').disabled = !more.value.trim(); keep() }
+function ready() { $('#new .go').disabled = busy || taking.size > 0 || !write.value.trim() || !now.providers.length; $('#more .go').disabled = !more.value.trim(); keep() }
 /* 没发出去的字和文件：收起、重启都还在 */
-function keep() { if (open) drafts.set(open, more.value); try { localStorage.setItem('draft', JSON.stringify({ text: write.value, files, quotes })) } catch {} }
-try { const d = JSON.parse(localStorage.getItem('draft') || '{}'); write.value = d.text || ''; files = d.files || []; quotes = d.quotes || [] } catch {}
+function keep() { if (open) drafts.set(open, more.value); try { localStorage.setItem('draft', JSON.stringify({ text: write.value, files, quotes, sent, sending })) } catch {} }
+try { const d = JSON.parse(localStorage.getItem('draft') || '{}'); write.value = d.text || ''; files = d.files || []; quotes = d.quotes || []; sent = d.sent || ''; sending = d.sending || '' } catch {}
 for (const a of [write, more]) { a.addEventListener('input', () => grow(a)); a.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); a.form.requestSubmit() } }) }
 function trouble(s) { for (const e of ['#err', '#err2']) { $(e).textContent = s; $(e).hidden = !s; $(e).style.color = '' } if (s) speak(s); if (s && !user) compose() }
 function chips() {
@@ -314,17 +314,16 @@ const setup = () => { call('isle_setup').catch(e => trouble(e.message)); fold() 
 $('#set').onclick = setup; $('#fold').onclick = fold; $('#fresh').onclick = () => { keep(); compose() }
 for (const b of $$('.plus')) b.onclick = e => { e.stopPropagation(); compose() }
 const newKey = () => [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join('')
-let sending = '', sent = ''      // 一模一样的又发一遍（回话丢了）只算一件；改过一个字就是新的
 $('#new').onsubmit = async e => {
   e.preventDefault()
   if ($('#new .go').disabled) return
   busy = write.readOnly = true; ready(); trouble('')
   if (files.length) $('#err').textContent = t('正在添加文件'), $('#err').hidden = false, $('#err').style.color = 'var(--dim)'
   try {
-    const same = JSON.stringify([write.value, files, quotes, who.value]); if (same !== sent) { sent = same; sending = newKey() }
+    const same = JSON.stringify([write.value, files, quotes, who.value]); if (same !== sent) { sent = same; sending = newKey() } keep()
     await call('isle_new', { text: [write.value.trim(), ...quotes.map(q => /^https?:\S+$/.test(q) ? q : '「' + q + '」')].join('\n\n'), provider: who.value, files: files.join('\n'), key: sending })
-    sent = ''; write.value = ''; files = []; quotes = []; busy = write.readOnly = false; grow(write); await look(); fold()
-  } catch (e) { busy = write.readOnly = false; trouble(e.message) }
+    sent = ''; write.value = ''; files = late; late = []; quotes = []; busy = write.readOnly = false; grow(write); await look(); fold()
+  } catch (e) { busy = write.readOnly = false; files.push(...late); late = []; chips(); trouble(e.message) }
   ready()
 }
 
@@ -391,7 +390,7 @@ addEventListener('dragenter', over); addEventListener('dragover', over)
 addEventListener('drop', e => {
   e.preventDefault(); clearTimeout(hot); if (busy || carrying) return
   const d = e.dataTransfer
-  if (d.files.length) { taking++; setTimeout(() => { if (taking) { taking = 0; ready() } }, 5000); window.chrome?.webview?.postMessageWithAdditionalObjects?.('files', d.files); return compose() }
+  if (d.files.length) { const one = {}; taking.add(one); setTimeout(() => { if (taking.delete(one)) ready() }, 5000); window.chrome?.webview?.postMessageWithAdditionalObjects?.('files', d.files); return compose() }
   const s = (d.getData('text/uri-list').split('\n').find(x => x && x[0] !== '#') || d.getData('text/plain')).trim()
   if (s) quotes.push(s.slice(0, 12000))
   compose(); if (s.length > 12000) trouble(t('文字过长，仅添加了开头部分'))
@@ -399,9 +398,9 @@ addEventListener('drop', e => {
 
 /* 窗口那边说的 */
 window.yowo = {
-  given(paths, lost) { taking = Math.max(0, taking - 1); if (busy) return; for (const p of paths) if (!files.includes(p)) files.push(p); compose(); if (lost) trouble(t('部分内容未能添加，请先存储到电脑')) },
-  opened(ok) { const x = opening; opening = null; if (x && ok) seen(x) },
-  dragged(ok) { const n = carrying; carrying = null; n?.classList.remove('held'); dispatchEvent(new PointerEvent('pointerup')); if (n === paper && ok && shown) seen(shown) },
+  given(paths, lost) { taking.delete([...taking][0]); const to = busy ? late : files; for (const p of paths) if (!to.includes(p)) to.push(p); if (busy) return; compose(); if (lost) trouble(t('部分内容未能添加，请先存储到电脑')) },
+  opened(ok, id) { const x = opening.get(id); opening.delete(id); if (x && ok) seen(x) },
+  dragged(ok) { const c = carrying; carrying = null; c?.node.classList.remove('held'); if (c?.item && ok) seen(c.item) },
   trouble(s) { trouble(t(s)) },
   away(on) { away = on; if (!on) look() },
 }

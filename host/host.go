@@ -171,6 +171,11 @@ func (h *Host) Admin(op string, body map[string]string) (string, error) {
 		}
 		h.park(body["run"], id) // 等她的时候让出干活的位子
 		return id, nil
+	case "alive": // 这次运行还在不在：点了允许又马上叫停的，那条命令不再做
+		if !h.isRunning(body["run"]) {
+			return "", errors.New("这次运行已经结束")
+		}
+		return "ok", nil
 	case "gate_state":
 		st, run := h.approvalState(body["id"]), h.approvalRun(body["id"])
 		if st != "pending" && !h.unpark(run, body["id"]) { // 她回了，但两个位子都有人在干：等空出来再接着干

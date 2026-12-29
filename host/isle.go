@@ -317,6 +317,9 @@ func (h *Host) isleNew(text, provider, key string, files []string) (Task, error)
 	if provider == "" {
 		return Task{}, errors.New("请先选择执行任务的 AI")
 	}
+	if old := h.sentBefore(phone, key); old != nil { // 回话丢了又发来一遍：还是原来那件，文件也不用再抄
+		return *old, nil
+	}
 	t := Task{Title: firstLine(text, 24), Prompt: text, Provider: provider, Schedule: Schedule{Kind: "once"}, PC: true, Key: key}
 	word := Word{At: time.Now(), Text: text}
 	for _, f := range files {
@@ -333,11 +336,12 @@ func (h *Host) isleNew(text, provider, key string, files []string) (Task, error)
 		h.taking++
 		h.mu.Unlock()
 		defer func() { h.mu.Lock(); h.taking--; h.mu.Unlock() }()
-		if err := h.notOurs(files); err != nil {
+		reals, err := h.notOurs(files)
+		if err != nil {
 			return Task{}, err
 		}
 		dir := workDir(h.st.Dir(), t.ID)
-		note, err := takeFiles(files, filepath.Join(dir, givenDir))
+		note, err := takeFiles(files, reals, filepath.Join(dir, givenDir))
 		if err != nil {
 			os.RemoveAll(dir)
 			return Task{}, err
@@ -349,7 +353,7 @@ func (h *Host) isleNew(text, provider, key string, files []string) (Task, error)
 		os.RemoveAll(workDir(h.st.Dir(), t.ID))
 		return Task{}, err
 	}
-	if out.ID != t.ID { // 回话丢了又发来一遍：还是原来那件，刚抄的不要
+	if out.ID != t.ID { // 两遍几乎同时到的：留先到的那件，刚抄的不要
 		os.RemoveAll(workDir(h.st.Dir(), t.ID))
 	}
 	h.st.Do(func(s *State) error { s.IslePick = provider; return nil })
@@ -362,28 +366,40 @@ const (
 	givenFiles = 5000
 )
 
-// Yowo 自己的数据（里面有密钥）不收；把它的上一级整个拖进来也不收：会一路抄到自己头上
-func (h *Host) notOurs(paths []string) error {
+func (h *Host) sentBefore(phone, key string) (old *Task) {
+	h.st.Read(func(s *State) {
+		for _, t := range s.Tasks {
+			if key != "" && t.Key == key && t.Phone == phone {
+				old = &t
+			}
+		}
+	})
+	return
+}
+
+// 每一份真正在哪（是链接的，找到它指着的那份）。Yowo 自己的数据（里面有密钥）不收；把它的上一级整个拖进来也不收：会一路抄到自己头上
+func (h *Host) notOurs(paths []string) (reals []string, err error) {
 	ours, err := filepath.EvalSymlinks(h.st.Dir())
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for _, p := range paths {
 		real, err := filepath.EvalSymlinks(p)
 		if err != nil {
-			return fmt.Errorf("未能读取「%s」", filepath.Base(p))
+			return nil, fmt.Errorf("未能读取「%s」", filepath.Base(p))
 		}
 		if within(ours, real) || within(real, ours) {
-			return errors.New("无法添加 Yowo 自己的数据文件夹")
+			return nil, errors.New("无法添加 Yowo 自己的数据文件夹")
 		}
+		reals = append(reals, real)
 	}
-	return nil
+	return reals, nil
 }
 
 var errTooMuch = errors.New("文件太多或太大（最多 500 MB、5000 个）")
 
 // 丢进来的文件抄一份给它做：原件不动。回一段说明，写清楚哪份是从哪来的
-func takeFiles(paths []string, to string) (string, error) {
+func takeFiles(paths, reals []string, to string) (string, error) {
 	if len(paths) > 200 {
 		return "", errTooMuch
 	}
@@ -392,9 +408,9 @@ func takeFiles(paths []string, to string) (string, error) {
 	}
 	left, count, skipped := int64(givenBytes), 0, 0
 	var said []string
-	for _, p := range paths {
-		real, err := filepath.EvalSymlinks(p) // 拖进来的是个链接：抄它指着的那份
-		if err != nil || !filepath.IsAbs(p) {
+	for i, p := range paths {
+		real := reals[i]
+		if !filepath.IsAbs(p) {
 			return "", fmt.Errorf("未能读取「%s」", filepath.Base(p))
 		}
 		info, err := os.Stat(real)

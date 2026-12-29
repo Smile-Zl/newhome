@@ -56,6 +56,7 @@ type isleWindow struct {
 	mu     sync.Mutex
 	todo   []func() // 排着队等窗口这条线来做的
 	busy   bool     // 正拖着一份
+	inside bool     // 正在做排着队的事：拖的时候系统还会送消息进来，后面的先等着
 	home   string   // 岛那一页的网址开头：别处来的话不听
 	front  uintptr  // 上一眼最前面是谁
 	ready  chan struct{}
@@ -125,6 +126,9 @@ func runIsle(dir string, port int, token string) error {
 		s.PutAreDevToolsEnabled(w.test)
 		s.PutIsStatusBarEnabled(false)
 		s.PutIsZoomControlEnabled(false)
+	}
+	if c3 := c.GetController().GetICoreWebView2Controller3(); c3 != nil { // 这个库关掉了自动跟着缩放，打开：字和裁的那块要一起变
+		c3.PutShouldDetectMonitorScaleChanges(true)
 	}
 	c.Resize()
 	c.Show() // 它生出来时外框还没亮，自己也就藏着：要叫一声
@@ -229,6 +233,25 @@ func (w *isleWindow) setRegion(all [][4]int) {
 	}
 }
 
+func (w *isleWindow) drain() {
+	if w.inside {
+		return
+	}
+	w.inside = true
+	defer func() { w.inside = false }()
+	for {
+		w.mu.Lock()
+		if len(w.todo) == 0 {
+			w.mu.Unlock()
+			return
+		}
+		f := w.todo[0]
+		w.todo = w.todo[1:]
+		w.mu.Unlock()
+		f()
+	}
+}
+
 // 岛自己那一页说的才听
 func (w *isleWindow) mine(a *edge.ICoreWebView2WebMessageReceivedEventArgs) bool {
 	from, err := a.GetSource()
@@ -246,7 +269,10 @@ func (w *isleWindow) later(f func()) {
 func (w *isleWindow) proc(h, m, a, b uintptr) uintptr {
 	switch m {
 	case 0x0113: // WM_TIMER
-		w.look()
+		if !w.inside { // 正拖着东西：岛先别躲、别挪
+			w.drain()
+			w.look()
+		}
 		return 0
 	case 0x007E, 0x02E0: // 换了分辨率、缩放
 		w.settle()
@@ -266,13 +292,7 @@ func (w *isleWindow) proc(h, m, a, b uintptr) uintptr {
 			w.before = f
 		}
 	case msgRun:
-		w.mu.Lock()
-		all := w.todo
-		w.todo = nil
-		w.mu.Unlock()
-		for _, f := range all {
-			f()
-		}
+		w.drain()
 		return 0
 	case msgBye, 0x0010:
 		win(user32, "DestroyWindow", h)
@@ -288,9 +308,6 @@ func (w *isleWindow) settle() {
 	x, y, ww, hh := w.place()
 	win(user32, "SetWindowPos", w.hwnd, ^uintptr(0), x, y, ww, hh, 0x10)
 	if w.page != nil {
-		if c := w.page.GetController().GetICoreWebView2Controller3(); c != nil { // 这个库关掉了自动跟着缩放：字和裁的那块要一起变
-			c.PutRasterizationScale(float64(w.px(9600)) / 9600)
-		}
 		w.page.Resize()
 	}
 	w.setRegion(w.region)
@@ -355,8 +372,9 @@ func (w *isleWindow) tell(name string, v ...any) {
 func (w *isleWindow) heard(s string) {
 	var m struct {
 		Region [][4]int
-		Bye    bool // 一次性码过期了：关掉重来
-		Calm   bool // 收起来了：把焦点还给刚才用着的程序
+		Bye    bool   // 一次性码过期了：关掉重来
+		ID     string // 打开哪一件：回话时原样带回
+		Calm   bool   // 收起来了：把焦点还给刚才用着的程序
 		Drag   *struct {
 			Run   string
 			Names []string
@@ -408,7 +426,7 @@ func (w *isleWindow) heard(s string) {
 			for _, p := range paths {
 				openFile(p)
 			}
-			w.tell("opened", len(paths) > 0)
+			w.tell("opened", len(paths) > 0, m.ID)
 		})
 	}
 }
