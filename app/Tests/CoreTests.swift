@@ -2747,12 +2747,14 @@ struct CoreTests {
         #expect(Companion.sees(a, owner: Recall.ai, subject: .user))        // 以前没分的
         #expect(!Companion.sees(a, owner: b, subject: .user))               // 默认互不知道
         Companion.save(a, Companion(memory: .split)); Companion.save(b, Companion(memory: .split))
-        #expect(Companion.sees(a, owner: b, subject: .user) && !Companion.sees(a, owner: b, subject: .us))
+        #expect(Companion.sees(a, owner: b, subject: .user))      // 跟主线程走的两句不用 && 连着：Xcode 27 编不过
+        #expect(!Companion.sees(a, owner: b, subject: .us))
         Companion.save(a, Companion(memory: .shared)); Companion.save(b, Companion(memory: .shared))
         #expect(Companion.sees(a, owner: b, subject: .us))
         Companion.save(b, Companion(memory: .own))
         #expect(!Companion.sees(a, owner: b, subject: .user))               // 对方要互不知道：不给
-        #expect(Companion.sees(a, chat: Entry(id: UUID(), title: "", date: .now, who: a)) && !Companion.sees(a, chat: Entry(id: UUID(), title: "", date: .now, who: b)))
+        #expect(Companion.sees(a, chat: Entry(id: UUID(), title: "", date: .now, who: a)))
+        #expect(!Companion.sees(a, chat: Entry(id: UUID(), title: "", date: .now, who: b)))
     }
 
     @Test func 主动消息自己定() {

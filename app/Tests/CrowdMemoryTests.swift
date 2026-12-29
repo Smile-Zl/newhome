@@ -23,7 +23,8 @@ import Testing
         #expect(try await v.usable(nil, room: "g1").map(\.text) == ["在这个群里输了的要唱歌"])
         #expect(try await v.hunt("过敏", scopes: [Vault.daily], who: who("deepseek")).count == 1)
         #expect(try await v.hunt("过敏", scopes: [Vault.daily], who: who("claude")).isEmpty)
-        #expect(Companion.sees("deepseek", m) && !Companion.sees("claude", m))
+        #expect(Companion.sees("deepseek", m))
+        #expect(!Companion.sees("claude", m))
         try await v.welcome("g1", ["claude"])      // 后来拉进来的：翻得到群里以前的话，也算听见了。群自己的事不变成它私下带着的
         #expect(try await sees("claude") == ["对虾过敏"])
         #expect(Recall.line(m).contains("said_in_group"))
