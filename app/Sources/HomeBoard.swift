@@ -583,7 +583,7 @@ private struct SlabMenu: ViewModifier {
 }
 
 /// 右下角那道弧：拖它改大小
-private struct Corner: Shape {
+nonisolated private struct Corner: Shape {      // 系统会在别的线程上画：Xcode 27 不许它跟着主线程
     func path(in r: CGRect) -> Path {
         var p = Path()
         p.move(to: CGPoint(x: r.maxX, y: r.minY))
