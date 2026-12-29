@@ -9,6 +9,16 @@ final class WalkTests: XCTestCase {
         add(a)
     }
 
+    /// 点了没动静的话再点一下，记下来。12-30 那趟全套，测试机慢得找个按钮要半分钟，模拟的点击丢了两回；
+    /// 再点还是没动静才是真坏了。记录里搜「点丢了」：机器不慢也丢，就要当 App 的毛病查
+    @MainActor private func again(_ what: XCUIElement, _ name: String, _ done: () -> Bool) -> Bool {
+        if done() { return true }
+        shot("点丢了-\(name)")
+        print("点丢了：\(name)")
+        if what.exists, what.isHittable { what.tap() }
+        return done()
+    }
+
     /// 点「连接」。头一次连这个地址会先问能不能把内容发过去：点「允许」
     @MainActor private func tapConnect(_ app: XCUIApplication) {
         app.navigationBars.buttons["连接"].tap()
@@ -1616,14 +1626,16 @@ final class WalkTests: XCTestCase {
             shot("任务卡\(name)1")
             // 点开卡片：升上来的过程连拍几张，看底色有没有先灰一下
             for (title, status, words) in [("整理本周资料", "进行中", "运行中"), ("删除旧资料", "等待允许", "等待批准")] {
-                app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", title, status)).firstMatch.tap()
+                let one = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", title, status)).firstMatch
+                one.tap()
                 for i in 1...4 { shot("任务详情\(name)-\(status)-升\(i)") }
-                XCTAssert(app.navigationBars[title].waitForExistence(timeout: 6), "点「\(title)」没出来详情")
+                guard again(one, title, { app.navigationBars[title].waitForExistence(timeout: 6) }) else { XCTFail("点「\(title)」没出来详情"); continue }
                 XCTAssert(has(words), "「\(title)」的详情没读出来")
                 if status == "进行中" { XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == '运行中'")).count, 1, "下面又单摆了一个「运行中」的空标题") }
                 shot("任务详情\(name)-\(status)")
-                app.navigationBars[title].buttons["关闭"].tap()
-                XCTAssert(app.navigationBars[title].waitForNonExistence(timeout: 6), "详情关不掉")
+                let close = app.navigationBars[title].buttons["关闭"]
+                close.tap()
+                XCTAssert(again(close, "关闭\(title)", { app.navigationBars[title].waitForNonExistence(timeout: 6) }), "详情关不掉")
             }
             if !dark {
                 XCTAssert(has("读取 14 个文件"), "步骤没并成一行")
@@ -1784,9 +1796,11 @@ final class WalkTests: XCTestCase {
             app.navigationBars["周报.md"].buttons["取消"].tap()
             XCTAssert(app.navigationBars["周报"].buttons["分享"].waitForExistence(timeout: 8))
             guard i < 5 else { break }
-            app.navigationBars["周报"].buttons["关闭"].tap()
-            XCTAssert(app.navigationBars["周报"].waitForNonExistence(timeout: 8))
+            let close = app.navigationBars["周报"].buttons["关闭"]
+            close.tap()
+            XCTAssert(again(close, "关闭周报", { app.navigationBars["周报"].waitForNonExistence(timeout: 8) }), "第 \(i) 回关不掉")
             card.tap()
+            XCTAssert(again(card, "打开周报", { app.navigationBars["周报"].waitForExistence(timeout: 8) }), "第 \(i) 回关了以后点不开")
         }
         if !app.navigationBars["周报"].exists { card.tap(); _ = app.navigationBars["周报"].waitForExistence(timeout: 8) }
         app.navigationBars["周报"].buttons["分享"].tap()
