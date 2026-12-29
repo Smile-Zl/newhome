@@ -68,11 +68,16 @@ func (h *Host) runCommand(ctx context.Context, t Task, run, dir, command string)
 			return "用户没允许执行这条命令，换个不碰任务文件夹外面的办法，或者先问用户"
 		}
 	}
+	return execCommand(ctx, dir, command)
+}
+
+// 真去执行一条：该问的都问过了才到这里
+func execCommand(ctx context.Context, dir, command string) string {
 	cctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
 	var c *exec.Cmd
 	if runtime.GOOS == "windows" {
-		c = exec.CommandContext(cctx, "powershell", "-NoProfile", "-NonInteractive", "-Command", "[Console]::OutputEncoding=[Text.Encoding]::UTF8;"+command) // 不写明的话，中文系统回来的是国标码，读出来全是乱码
+		c = exec.CommandContext(cctx, "powershell", "-NoProfile", "-NonInteractive", "-Command", command)
 	} else {
 		c = exec.CommandContext(cctx, "/bin/sh", "-c", command)
 	}
@@ -84,7 +89,7 @@ func (h *Host) runCommand(ctx context.Context, t Task, run, dir, command string)
 	c.Stdout = &limited{&out, 200 << 10}
 	c.Stderr = c.Stdout
 	err := c.Run()
-	text := out.String()
+	text := readable(out.Bytes())
 	if r := []rune(text); len(r) > 12000 {
 		text = string(r[:4000]) + "\n…（中间省略）…\n" + string(r[len(r)-6000:])
 	}

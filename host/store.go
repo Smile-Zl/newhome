@@ -104,6 +104,7 @@ type Task struct {
 	Mode     string    `json:"mode,omitempty"` // 权限模式：auto 自动（默认）| manual 手动 | edits 接受编辑 | plan 计划 | bypass 绕过权限
 	Notes    []string  `json:"notes,omitempty"` // 手机上补的话，还没给它看的
 	PC       bool      `json:"pc,omitempty"`    // 在这台电脑的岛上交代的
+	Note     string    `json:"note,omitempty"`  // 岛上丢进来的文件放在哪、怎么用：干活时接在 Prompt 后面，不给手机看
 	Words    []Word    `json:"words,omitempty"` // 说过的话，原样（Notes 是还没给它看的，看完就清）
 	Seen     string    `json:"seen,omitempty"`  // 岛上看过哪一回的结果了
 	ReadMail bool      `json:"read_mail,omitempty"` // 读过邮件或日历：以后每次运行往外连都先问（记在后台这边，任务删不掉）

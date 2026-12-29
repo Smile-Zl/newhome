@@ -81,18 +81,22 @@ type pageInfo struct {
 	Autostart bool            `json:"autostart"`
 	Active    int             `json:"active"`
 	Isle      *bool           `json:"isle,omitempty"` // 屏幕顶上的岛开没开；这种电脑没有就不给
+	IsleBad   bool            `json:"isle_bad,omitempty"`
 }
 
 func (h *Host) pageInfo() pageInfo {
 	p := pageInfo{Version: version, Phones: []pagePhone{}, Providers: []pageProvider{}, Found: map[string]bool{}, Autostart: autostartOn()}
 	p.Computer, _ = os.Hostname()
 	for id, name := range map[string]string{"claude-code": "claude", "codex": "codex"} {
-		_, err := exec.LookPath(name)
+		_, err := findCLI(name)
 		p.Found[id] = err == nil
 	}
 	if isleCan {
 		on := h.isleOn()
 		p.Isle = &on
+		h.mu.Lock()
+		p.IsleBad = on && h.isleBad
+		h.mu.Unlock()
 	}
 	h.st.Read(func(s *State) {
 		for _, x := range s.Phones {
@@ -168,7 +172,7 @@ var errWorking = errors.New("有任务正在运行")
 func (h *Host) leave(idle bool) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if idle && (h.active > 0 || len(h.running) > 0) {
+	if idle && (h.active > 0 || len(h.running) > 0 || h.taking > 0) {
 		return false
 	}
 	h.leaving = true

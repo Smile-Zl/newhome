@@ -52,7 +52,7 @@ func (h *Host) isleAdmin(op string, body map[string]string) (string, error) {
 	case "isle_task":
 		return give(h.isleTask(body["task"]))
 	case "isle_new":
-		return give(h.isleNew(body["text"], body["provider"], lines(body["files"])))
+		return give(h.isleNew(body["text"], body["provider"], body["key"], lines(body["files"])))
 	case "isle_say":
 		phone, err := h.ownerOf(body["task"])
 		if err != nil {
@@ -142,7 +142,7 @@ type isleRun struct {
 	State   string      `json:"state"`
 	Wait    string      `json:"wait,omitempty"`
 	Started time.Time   `json:"started"`
-	Ended   time.Time   `json:"ended,omitempty"`
+	Ended   time.Time   `json:"ended,omitzero"`
 	Summary string      `json:"summary,omitempty"`
 	Error   string      `json:"error,omitempty"`
 	Files   []string    `json:"files"`
@@ -161,7 +161,7 @@ type isleLine struct {
 	From  string    `json:"from,omitempty"` // 手机上交代的：那台手机的名字
 	Watch bool      `json:"watch,omitempty"`
 	Kind  string    `json:"kind,omitempty"` // daily、weekly
-	Next  time.Time `json:"next"`
+	Next  time.Time `json:"next,omitzero"`
 	At    time.Time `json:"at"` // 最后有动静是什么时候
 	Seen  bool      `json:"seen"`
 	Run   *isleRun  `json:"run,omitempty"`
@@ -293,7 +293,7 @@ func (h *Host) isleTask(id string) (map[string]any, error) {
 }
 
 // 在岛上交代一件
-func (h *Host) isleNew(text, provider string, files []string) (Task, error) {
+func (h *Host) isleNew(text, provider, key string, files []string) (Task, error) {
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return Task{}, errors.New("请输入要做什么")
@@ -303,8 +303,8 @@ func (h *Host) isleNew(text, provider string, files []string) (Task, error) {
 	}
 	phone := pcOwner
 	h.st.Read(func(s *State) {
-		if n := len(s.Phones); n > 0 {
-			phone = s.Phones[n-1].ID
+		if len(s.Phones) == 1 { // 只配了一台：就是对方自己的手机，那头也看得到。配了好几台的分不清是谁的，留在电脑上
+			phone = s.Phones[0].ID
 		}
 		ok := false
 		for _, p := range s.Providers {
@@ -317,7 +317,7 @@ func (h *Host) isleNew(text, provider string, files []string) (Task, error) {
 	if provider == "" {
 		return Task{}, errors.New("请先选择执行任务的 AI")
 	}
-	t := Task{Title: firstLine(text, 24), Prompt: text, Provider: provider, Schedule: Schedule{Kind: "once"}, PC: true}
+	t := Task{Title: firstLine(text, 24), Prompt: text, Provider: provider, Schedule: Schedule{Kind: "once"}, PC: true, Key: key}
 	word := Word{At: time.Now(), Text: text}
 	for _, f := range files {
 		word.Files = append(word.Files, filepath.Base(f))
@@ -325,18 +325,32 @@ func (h *Host) isleNew(text, provider string, files []string) (Task, error) {
 	t.Words = []Word{word}
 	t.ID = randomID(8) // 先定下编号：文件要在开跑以前放进它的文件夹
 	if len(files) > 0 {
+		h.mu.Lock()
+		if h.leaving {
+			h.mu.Unlock()
+			return Task{}, errors.New("后台正在退出，请稍后重试")
+		}
+		h.taking++
+		h.mu.Unlock()
+		defer func() { h.mu.Lock(); h.taking--; h.mu.Unlock() }()
+		if err := h.notOurs(files); err != nil {
+			return Task{}, err
+		}
 		dir := workDir(h.st.Dir(), t.ID)
 		note, err := takeFiles(files, filepath.Join(dir, givenDir))
 		if err != nil {
 			os.RemoveAll(dir)
 			return Task{}, err
 		}
-		t.Prompt += note
+		t.Note = note
 	}
 	out, err := h.addTask(phone, t)
 	if err != nil {
 		os.RemoveAll(workDir(h.st.Dir(), t.ID))
 		return Task{}, err
+	}
+	if out.ID != t.ID { // 回话丢了又发来一遍：还是原来那件，刚抄的不要
+		os.RemoveAll(workDir(h.st.Dir(), t.ID))
 	}
 	h.st.Do(func(s *State) error { s.IslePick = provider; return nil })
 	return out, nil
@@ -348,6 +362,24 @@ const (
 	givenFiles = 5000
 )
 
+// Yowo 自己的数据（里面有密钥）不收；把它的上一级整个拖进来也不收：会一路抄到自己头上
+func (h *Host) notOurs(paths []string) error {
+	ours, err := filepath.EvalSymlinks(h.st.Dir())
+	if err != nil {
+		return err
+	}
+	for _, p := range paths {
+		real, err := filepath.EvalSymlinks(p)
+		if err != nil {
+			return fmt.Errorf("未能读取「%s」", filepath.Base(p))
+		}
+		if within(ours, real) || within(real, ours) {
+			return errors.New("无法添加 Yowo 自己的数据文件夹")
+		}
+	}
+	return nil
+}
+
 var errTooMuch = errors.New("文件太多或太大（最多 500 MB、5000 个）")
 
 // 丢进来的文件抄一份给它做：原件不动。回一段说明，写清楚哪份是从哪来的
@@ -358,15 +390,19 @@ func takeFiles(paths []string, to string) (string, error) {
 	if err := os.MkdirAll(to, 0o700); err != nil {
 		return "", errors.New("未能存储文件，请检查磁盘空间")
 	}
-	left, count := int64(givenBytes), 0
+	left, count, skipped := int64(givenBytes), 0, 0
 	var said []string
 	for _, p := range paths {
-		info, err := os.Stat(p)
+		real, err := filepath.EvalSymlinks(p) // 拖进来的是个链接：抄它指着的那份
 		if err != nil || !filepath.IsAbs(p) {
 			return "", fmt.Errorf("未能读取「%s」", filepath.Base(p))
 		}
+		info, err := os.Stat(real)
+		if err != nil {
+			return "", fmt.Errorf("未能读取「%s」", filepath.Base(p))
+		}
 		name := freeName(to, filepath.Base(p))
-		if err := copyTree(p, filepath.Join(to, name), info, &left, &count); err != nil {
+		if err := copyTree(real, filepath.Join(to, name), info, &left, &count, &skipped); err != nil {
 			if errors.Is(err, errTooMuch) {
 				return "", err
 			}
@@ -375,6 +411,9 @@ func takeFiles(paths []string, to string) (string, error) {
 		if len(said) < 60 {
 			said = append(said, fmt.Sprintf("- %s/%s（原件：%s）", givenDir, name, p))
 		}
+	}
+	if skipped > 0 {
+		said = append(said, fmt.Sprintf("（里面有 %d 个链接没有抄，需要的话告诉用户）", skipped))
 	}
 	return "\n\n用户交来的文件，已经抄了一份放在当前文件夹的「" + givenDir + "」里：\n" + strings.Join(said, "\n") +
 		"\n读和改都用抄来的这份。做好的成品直接放在当前文件夹，不要放进「" + givenDir + "」。用户要你整理、移动、改名或删除原件时，才对原件的路径动手；删除要移到回收站，不要直接抹掉。", nil
@@ -392,7 +431,7 @@ func freeName(dir, name string) string {
 	}
 }
 
-func copyTree(from, to string, info fs.FileInfo, left *int64, count *int) error {
+func copyTree(from, to string, info fs.FileInfo, left *int64, count, skipped *int) error {
 	if !info.IsDir() {
 		return copyOne(from, to, info, left, count)
 	}
@@ -410,7 +449,8 @@ func copyTree(from, to string, info fs.FileInfo, left *int64, count *int) error 
 				return errTooMuch
 			}
 			return os.MkdirAll(filepath.Join(to, rel), 0o700)
-		case !d.Type().IsRegular(): // 链接、替身不跟过去
+		case !d.Type().IsRegular(): // 里面的链接不跟过去
+			*skipped++
 			return nil
 		}
 		i, err := d.Info()
@@ -462,11 +502,10 @@ func (h *Host) madeFiles(run string, names []string) ([]string, error) {
 	})
 	var out []string
 	for _, n := range names {
-		clean, good := safeName(n)
-		if !good || !ok[n] {
+		if !ok[n] || n != filepath.Base(n) || strings.ContainsAny(n, `/\\:`) {
 			return nil, errors.New("没有这个文件")
 		}
-		p := filepath.Join(h.st.Dir(), "runs", filepath.Base(run), clean)
+		p := filepath.Join(h.st.Dir(), "runs", filepath.Base(run), n)
 		if i, err := os.Lstat(p); err != nil || !i.Mode().IsRegular() {
 			return nil, errors.New("文件已移除")
 		}
@@ -510,6 +549,9 @@ func peek(path string) string {
 
 // Word 的正文，一段一行
 func docxText(r io.ReaderAt, size int64, most int) string {
+	if size > 60<<20 { // 特别大的不拆
+		return ""
+	}
 	z, err := zip.NewReader(r, size)
 	if err != nil {
 		return ""
@@ -536,11 +578,11 @@ func docxText(r io.ReaderAt, size int64, most int) string {
 			}
 		case xml.CharData:
 			if in {
-				b.Write(x)
+				b.Write(x[:min(len(x), most-min(most, b.Len())+4)])
 			}
 		}
 	}
-	return strings.TrimSpace(b.String())
+	return strings.TrimSpace(strings.ToValidUTF8(b.String(), ""))
 }
 
 // ———— 岛的窗口：后台开着它就开着，后台停了它也停 ————
@@ -570,6 +612,9 @@ func (h *Host) isleLoop(ctx context.Context, port string) {
 		one, stop := context.WithCancel(ctx)
 		h.mu.Lock()
 		h.isleStop = stop // 开关一动：正开着的关掉，关着的马上去看
+		h.mu.Unlock()
+		h.mu.Lock()
+		h.isleBad = bad >= 4
 		h.mu.Unlock()
 		if !h.isleOn() || bad >= 4 { // 连着几次一开就倒（没装网页组件、没有桌面）：不再试，等开关再动
 			<-one.Done()

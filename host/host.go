@@ -33,6 +33,8 @@ type Host struct {
 	wake    chan struct{}
 	tickets map[string]time.Time // 打开设置页的一次性码 → 到什么时候
 	leaving bool                 // 准备退出：不再领新活
+	taking  int                  // 正在收几批丢进来的文件：没收完不算闲着
+	isleBad bool                 // 屏幕顶上的岛试了几次都没开起来
 	isleStop context.CancelFunc  // 让屏幕顶上的岛重新看一眼开关（见 isle.go）
 	quit    context.CancelFunc // 让整个后台停下（设置页的「退出」、换新版本时用）
 }
@@ -386,7 +388,7 @@ func (h *Host) List(phone string, since int64) map[string]any {
 					w := *t.Watch
 					t.Watch = &w
 				}
-				t.Words = nil // 手机用不上
+				t.Words, t.Note = nil, "" // 手机用不上
 				tasks = append(tasks, t)
 			}
 		}

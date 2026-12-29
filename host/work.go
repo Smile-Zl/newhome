@@ -16,8 +16,10 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -50,6 +52,7 @@ func (h *Host) work(ctx context.Context, t Task, run, said string) (Result, erro
 	if over := h.overBudget(); over != "" {
 		return Result{}, &budgetErr{over}
 	}
+	t.Prompt += t.Note
 	dir := workDir(h.st.Dir(), t.ID) // 每个任务一个自己的文件夹，下次接着用（写了一半的代码还在）
 	defer h.browser.done(run)        // 用过浏览器的：关掉这次的标签页
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -141,6 +144,9 @@ func (h *Host) work(ctx context.Context, t Task, run, said string) (Result, erro
 		}
 		if p.Model != "" {
 			args = append(args, "--model", p.Model)
+		}
+		if box == "workspace-write" {
+			t.Prompt += "\n\n（你自己的命令出不了当前文件夹。要动外面的东西，比如移动、改名、删除用户的原件，用 newhome 里的 run_outside 工具：它会先问用户，用户允许了就能做。用户明确要的才做，不要因为自己写不到就说做不了。）"
 		}
 		res, err = h.runTalk(ctx, t, dir, "codex", past, said, step, codexReader(), func(session string) []string {
 			if session != "" {
@@ -282,7 +288,7 @@ func listFiles(dir string) []string {
 // 文件名：只要名字本身，不准带路径、不准是 Windows 的保留名、不准带冒号（备用数据流）
 func safeName(name string) (string, bool) {
 	name = strings.TrimSpace(name)
-	if name == "" || name != filepath.Base(name) || strings.HasPrefix(name, ".") || strings.ContainsAny(name, `:\/<>|?*"`) || len(name) > 120 {
+	if name == "" || name != filepath.Base(name) || strings.HasPrefix(name, ".") || strings.ContainsAny(name, `:\/<>|?*"`) || len([]rune(name)) > 120 {
 		return "", false
 	}
 	stem := strings.ToUpper(strings.SplitN(name, ".", 2)[0])
@@ -331,7 +337,7 @@ func (h *Host) runTalk(ctx context.Context, t Task, dir, name string, past talk,
 }
 
 func runCLI(ctx context.Context, dir, name string, args []string, prompt string, step stepFunc, parse func(map[string]any) line) (Result, string, error) {
-	path, err := exec.LookPath(name)
+	path, err := findCLI(name)
 	session := ""
 	if err != nil {
 		return Result{}, session, fmt.Errorf("这台电脑上没找到 %s，请先安装并登录", name)
@@ -351,6 +357,7 @@ func runCLI(ctx context.Context, dir, name string, args []string, prompt string,
 		return Result{}, session, err
 	}
 	var res Result
+	trouble := ""
 	sc := bufio.NewScanner(out)
 	sc.Buffer(make([]byte, 1<<20), 8<<20)
 	for sc.Scan() {
@@ -368,6 +375,7 @@ func runCLI(ctx context.Context, dir, name string, args []string, prompt string,
 		if l.session != "" {
 			session = l.session
 		}
+		trouble = orDefault(l.trouble, trouble)
 		res.Tokens += l.tokens
 	}
 	if err := sc.Err(); err != nil && ctx.Err() == nil {
@@ -380,12 +388,69 @@ func runCLI(ctx context.Context, dir, name string, args []string, prompt string,
 		if strings.Contains(strings.ToLower(msg), "login") || strings.Contains(strings.ToLower(msg), "auth") {
 			return res, session, fmt.Errorf("%s 需要在这台电脑上重新登录", name)
 		}
-		return res, session, fmt.Errorf("%s 出错了：%s", name, firstLine(msg, 200))
+		if strings.Contains(trouble, "model") && (strings.Contains(trouble, "not supported") || strings.Contains(trouble, "not found") || strings.Contains(trouble, "does not exist")) {
+			return res, session, fmt.Errorf("这台电脑上的 %s 不支持当前设置的模型，请更新它，或更换模型后重试", map[string]string{"codex": "Codex", "claude": "Claude Code"}[name])
+		}
+		return res, session, fmt.Errorf("%s 出错了：%s", name, firstLine(orDefault(trouble, msg), 200))
 	}
 	if res.Summary == "" && ctx.Err() == nil {
 		return res, session, fmt.Errorf("%s 没有给出结果", name)
 	}
 	return res, session, nil
+}
+
+// 它报错时常把服务器回的整段 JSON 塞进一句话里：剥出里面那句人话
+func innerError(s string) string {
+	var m struct{ Error struct{ Message string } }
+	if json.Unmarshal([]byte(s), &m) == nil && m.Error.Message != "" {
+		return m.Error.Message
+	}
+	return s
+}
+
+// 电脑上装了好几份 Codex 的（命令行一份、桌面版自己带一份），用最新的：旧的常常不认新模型
+var cliSeen sync.Map // 路径加修改时间 → 版本
+
+func findCLI(name string) (string, error) {
+	path, err := exec.LookPath(name)
+	if name != "codex" || runtime.GOOS != "windows" {
+		return path, err
+	}
+	all, _ := filepath.Glob(filepath.Join(os.Getenv("LOCALAPPDATA"), "OpenAI", "Codex", "bin", "*", "codex.exe"))
+	if err == nil {
+		all = append([]string{path}, all...)
+	}
+	best, top := "", [3]int{-1}
+	for _, p := range all {
+		i, e := os.Stat(p)
+		if e != nil {
+			continue
+		}
+		key := p + i.ModTime().String()
+		v, ok := cliSeen.Load(key)
+		if !ok {
+			ctx, stop := context.WithTimeout(context.Background(), 10*time.Second)
+			b, e := exec.CommandContext(ctx, p, "--version").Output()
+			stop()
+			n := [3]int{-1}
+			if m := versionRe.FindStringSubmatch(string(b)); e == nil && m != nil {
+				for k := range n {
+					n[k], _ = strconv.Atoi(m[k+1])
+				}
+			}
+			v = n
+			if e == nil { // 没跑起来的下回再试
+				cliSeen.Store(key, n)
+			}
+		}
+		if n := v.([3]int); slices.Compare(n[:], top[:]) > 0 {
+			best, top = p, n
+		}
+	}
+	if best == "" {
+		return path, err
+	}
+	return best, nil
 }
 
 // Claude Code 的 stream-json：一行一个事件
@@ -441,6 +506,9 @@ func codexReader() func(map[string]any) line {
 				seen[id] = now
 				l.steps = append(l.steps, all...)
 			}
+		case "error", "turn.failed":
+			e, _ := m["error"].(map[string]any)
+			l.trouble = innerError(orDefault(str(e["message"]), str(m["message"])))
 		case "turn.completed":
 			if u, ok := m["usage"].(map[string]any); ok {
 				l.tokens = num(u["input_tokens"]) - num(u["cached_input_tokens"]) + num(u["output_tokens"]) // 它把重复读的也算在里面

@@ -36,12 +36,18 @@ func TestIsleNew(t *testing.T) {
 	box := t.TempDir()
 	a, b := put(t, filepath.Join(box, "甲", "记录.txt"), "一"), put(t, filepath.Join(box, "乙", "记录.txt"), "二")
 	put(t, filepath.Join(box, "旧", "里面", "深.txt"), "深")
-	got, err := h.isleNew("整理一下\n第二行", "没有的", []string{a, b, filepath.Join(box, "旧")})
+	got, err := h.isleNew("整理一下\n第二行", "没有的", "k1", []string{a, b, filepath.Join(box, "旧")})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got.Title != "整理一下" || !got.PC || got.Provider != "m" || got.Words[0].Text != "整理一下\n第二行" || len(got.Words[0].Files) != 3 {
 		t.Fatalf("记得不对：%+v", got)
+	}
+	if two, err := h.isleNew("整理一下\n第二行", "m", "k1", []string{a}); err != nil || two.ID != got.ID { // 同一份发了两遍
+		t.Error("该还是原来那件", two.ID, err)
+	}
+	if all, _ := os.ReadDir(filepath.Join(h.st.Dir(), "work")); len(all) != 1 {
+		t.Error("第二遍抄的没收走")
 	}
 	in := filepath.Join(workDir(h.st.Dir(), got.ID), givenDir)
 	for p, want := range map[string]string{"记录.txt": "一", "记录 (2).txt": "二", "旧/里面/深.txt": "深"} { // 重名的不互相盖
@@ -89,17 +95,23 @@ func TestIsleRefuses(t *testing.T) {
 	box := t.TempDir()
 	a := put(t, filepath.Join(box, "a.txt"), "一")
 	for _, c := range [][]string{{a, filepath.Join(box, "没有.txt")}, {a, "相对.txt"}} {
-		if _, err := h.isleNew("做", "m", c); err == nil {
+		if _, err := h.isleNew("做", "m", "", c); err == nil {
 			t.Error("该拦：", c)
 		}
 	}
-	if _, err := h.isleNew("  ", "m", nil); err == nil {
+	if _, err := h.isleNew("  ", "m", "", nil); err == nil {
 		t.Error("空的该拦")
 	}
-	left, count := int64(3), 0
+	if _, err := h.isleNew("做", "m", "", []string{filepath.Join(h.st.Dir(), "state.json")}); err == nil {
+		t.Error("自己的数据（里面有密钥）不该收")
+	}
+	if _, err := h.isleNew("做", "m", "", []string{filepath.Dir(h.st.Dir())}); err == nil {
+		t.Error("把数据的上一级整个拖来也不该收")
+	}
+	left, count, skipped := int64(3), 0, 0
 	big := put(t, filepath.Join(box, "大", "b.txt"), "四个字节")
 	i, _ := os.Stat(filepath.Dir(big))
-	if err := copyTree(filepath.Dir(big), filepath.Join(box, "抄"), i, &left, &count); !errors.Is(err, errTooMuch) {
+	if err := copyTree(filepath.Dir(big), filepath.Join(box, "抄"), i, &left, &count, &skipped); !errors.Is(err, errTooMuch) {
 		t.Error("太大该拦：", err)
 	}
 	if all, _ := os.ReadDir(filepath.Join(h.st.Dir(), "work")); len(all) != 0 {
@@ -115,7 +127,7 @@ func TestIsleRefuses(t *testing.T) {
 // 手机上交代的：岛上看得到、点得了；手机冒充不了「电脑上交代的」
 func TestIsleSeesPhoneTasks(t *testing.T) {
 	h := isleHost(t, &fakeAI{got: make(chan []any, 9), turns: []func() map[string]any{func() map[string]any { return says("好") }}})
-	mine, err := h.isleNew("电脑上的", "m", nil)
+	mine, err := h.isleNew("电脑上的", "m", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

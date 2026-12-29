@@ -64,7 +64,7 @@ func describe(c toolCall) (act, arg string) {
 		return "web", shortURL(str(c.Args["url"]))
 	case "write_file":
 		return "write", str(c.Args["name"])
-	case "run_command":
+	case "run_command", "run_outside":
 		return "run", firstLine(str(c.Args["command"]), 80)
 	case "read_file":
 		return "read", baseName(str(c.Args["path"]))
@@ -91,6 +91,7 @@ type line struct {
 	final   string
 	tokens  int
 	session string
+	trouble string // 它自己说的没成的原因
 }
 
 // Claude Code 的一步

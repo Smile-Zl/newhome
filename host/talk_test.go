@@ -341,3 +341,16 @@ func TestStoppedRunLeavesNote(t *testing.T) {
 		}
 	})
 }
+
+// 它报的错：剥出里面那句人话
+func TestCodexTrouble(t *testing.T) {
+	r := codexReader()
+	var m map[string]any
+	json.Unmarshal([]byte(`{"type":"turn.failed","error":{"message":"{\"type\":\"error\",\"status\":400,\"error\":{\"message\":\"The 'x' model is not supported\"}}"}}`), &m)
+	if got := r(m).trouble; got != "The 'x' model is not supported" {
+		t.Errorf("%q", got)
+	}
+	if got := innerError("平常一句"); got != "平常一句" {
+		t.Error(got)
+	}
+}

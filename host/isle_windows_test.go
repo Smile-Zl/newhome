@@ -1,4 +1,4 @@
-//go:build windows
+//go:build windows && (amd64 || arm64)
 
 package main
 
@@ -18,7 +18,7 @@ func TestDragBundle(t *testing.T) {
 	defer win(ole32, "OleUninitialize")
 	dir := t.TempDir()
 	want := []string{put(t, filepath.Join(dir, "周报 (2).md"), "一"), put(t, filepath.Join(dir, "表.csv"), "二")}
-	data, free := dataObject(0, append(want, filepath.Join(dir, "没有.txt")))
+	data, free := dataObject(0, want)
 	defer free()
 	if data == nil {
 		t.Fatal("没包起来")
@@ -51,7 +51,7 @@ func TestDragBundle(t *testing.T) {
 			t.Errorf("第 %d 份是 %s，该是 %s", i, got, p)
 		}
 	}
-	if d, free := dataObject(0, []string{filepath.Join(dir, "没有.txt")}); d != nil {
+	if d, free := dataObject(0, append(want, filepath.Join(dir, "没有.txt"))); d != nil {
 		t.Error("没有的文件不该包得出来")
 	} else {
 		free()

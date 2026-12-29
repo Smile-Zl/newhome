@@ -14,7 +14,7 @@ import (
 
 // 手机交来一个任务：检查一遍、算好第一次什么时候跑
 func (h *Host) AddTask(phone string, t Task) (Task, error) {
-	t.ID, t.PC, t.Words, t.Seen = "", false, nil, "" // 这几样是后台自己记的，不听手机的
+	t.ID, t.PC, t.Words, t.Seen, t.Note = "", false, nil, "", "" // 这几样是后台自己记的，不听手机的
 	return h.addTask(phone, t)
 }
 
@@ -158,6 +158,7 @@ func nextRepeat(sc Schedule, after time.Time) (time.Time, error) {
 }
 
 func (h *Host) Cancel(phone, task string) error {
+	var stops []context.CancelFunc
 	err := h.st.Do(func(s *State) error {
 		for i := range s.Tasks {
 			if s.Tasks[i].ID == task && s.Tasks[i].Phone == phone {
@@ -168,6 +169,13 @@ func (h *Host) Cancel(phone, task string) error {
 						s.Approvals[j].State = "expired"
 					}
 				}
+				h.mu.Lock() // 认领也在这把存储锁里：这一刻在跑的才停，紧接着又补一句另开的那回不碰
+				for run, stop := range h.running {
+					if strings.HasPrefix(run, task+".") {
+						stops = append(stops, stop)
+					}
+				}
+				h.mu.Unlock()
 				return nil
 			}
 		}
@@ -176,14 +184,10 @@ func (h *Host) Cancel(phone, task string) error {
 	if err != nil {
 		return err
 	}
-	h.poke()
-	h.mu.Lock()
-	for run, stop := range h.running { // 正在跑的也停下
-		if strings.HasPrefix(run, task+".") {
-			stop()
-		}
+	for _, stop := range stops { // 正在跑的也停下
+		stop()
 	}
-	h.mu.Unlock()
+	h.poke()
 	return nil
 }
 

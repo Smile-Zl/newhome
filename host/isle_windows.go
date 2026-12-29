@@ -1,4 +1,4 @@
-//go:build windows
+//go:build windows && (amd64 || arm64)
 
 package main
 
@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	"unsafe"
@@ -43,7 +44,7 @@ type rect struct{ L, T, R, B int32 }
 const (
 	isleW, isleH = 640, 700 // 岛最大能展开到这么大（按 100% 缩放算）
 	wmApp        = 0x8000
-	msgDrag      = wmApp + 1 // 把文档拖出去：要在收消息的那一层外面做
+	msgRun       = wmApp + 1 // 有事要在窗口这条线上做（见 later）
 	msgBye       = wmApp + 2 // 后台停了
 )
 
@@ -51,11 +52,16 @@ type isleWindow struct {
 	hwnd   uintptr
 	page   *edge.Chromium
 	ask    func(op string, body map[string]string) (string, error)
-	region [4]int
-	drag   []string // 正要拖出去的
-	hidden bool     // 别人全屏，先躲着
-	before uintptr  // 点岛以前用着的那个窗口
-	test   bool     // 自动测试：摆在屏幕外面，不看全屏
+	region [][4]int
+	mu     sync.Mutex
+	todo   []func() // 排着队等窗口这条线来做的
+	busy   bool     // 正拖着一份
+	home   string   // 岛那一页的网址开头：别处来的话不听
+	front  uintptr  // 上一眼最前面是谁
+	ready  chan struct{}
+	hidden bool    // 别人全屏，先躲着
+	before uintptr // 点岛以前用着的那个窗口
+	test   bool    // 自动测试：摆在屏幕外面，不看全屏
 }
 
 func runIsle(dir string, port int, token string) error {
@@ -69,7 +75,7 @@ func runIsle(dir string, port int, token string) error {
 		return err
 	}
 	defer unlock()
-	w := &isleWindow{test: os.Getenv("YOWO_ISLE_TEST") != ""}
+	w := &isleWindow{home: fmt.Sprintf("http://127.0.0.1:%d/", port), ready: make(chan struct{}), test: os.Getenv("YOWO_ISLE_TEST") != ""}
 	w.ask = func(op string, body map[string]string) (string, error) { return askRunning(port, token, op, body) }
 	code, err := w.ask("ticket", nil)
 	for i := 0; i < 40 && errors.Is(err, errNotRunning); i++ { // 后台正在开
@@ -92,10 +98,26 @@ func runIsle(dir string, port int, token string) error {
 		c.AdditionalBrowserArgs = []string{a}
 	}
 	c.SetErrorCallback(func(e error) { fmt.Println("岛：", e) }) // 接着它自己会退出，后台过会儿再开
-	c.MessageCallback = func(s string, _ *edge.ICoreWebView2, _ *edge.ICoreWebView2WebMessageReceivedEventArgs) { w.heard(s) }
-	c.MessageWithAdditionalObjectsCallback = func(_ string, _ *edge.ICoreWebView2, a *edge.ICoreWebView2WebMessageReceivedEventArgs) { w.given(a) }
+	c.MessageCallback = func(s string, _ *edge.ICoreWebView2, a *edge.ICoreWebView2WebMessageReceivedEventArgs) {
+		if w.mine(a) {
+			w.heard(s)
+		}
+	}
+	c.MessageWithAdditionalObjectsCallback = func(_ string, _ *edge.ICoreWebView2, a *edge.ICoreWebView2WebMessageReceivedEventArgs) {
+		if w.mine(a) {
+			w.given(a)
+		}
+	}
 	c.ProcessFailedCallback = func(*edge.ICoreWebView2, *edge.ICoreWebView2ProcessFailedEventArgs) { os.Exit(4) } // 网页那头倒了：整个重来
 	w.page = c
+	go func() { // 网页组件没装、卡住了：不一直占着，让后台知道没开起来
+		select {
+		case <-w.ready:
+		case <-time.After(40 * time.Second):
+			fmt.Println("岛：等了 40 秒，网页组件没开起来")
+			os.Exit(5)
+		}
+	}()
 	c.Embed(w.hwnd)
 	c.SetBackgroundColour(0, 0, 0, 0)
 	if s, err := c.GetSettings(); err == nil {
@@ -105,8 +127,9 @@ func runIsle(dir string, port int, token string) error {
 		s.PutIsZoomControlEnabled(false)
 	}
 	c.Resize()
-	c.Navigate(fmt.Sprintf("http://127.0.0.1:%d/isle#%s", port, code))
-	w.setRegion([4]int{isleW/2 - 60, 0, 120, 14})
+	c.Show() // 它生出来时外框还没亮，自己也就藏着：要叫一声
+	c.Navigate(w.home + "isle#" + code)
+	w.setRegion([][4]int{{isleW/2 - 60, 0, 120, 14}})
 	win(user32, "SetWindowPos", w.hwnd, ^uintptr(0), 0, 0, 0, 0, 0x1|0x2|0x10|0x40) // 置顶、亮出来、不抢焦点
 	win(user32, "SetTimer", w.hwnd, 1, 700, 0)
 	go w.watchHost()
@@ -120,8 +143,8 @@ func runIsle(dir string, port int, token string) error {
 
 // 后台没了，岛也收：不留一个点了没反应的
 func (w *isleWindow) watchHost() {
-	for bad := 0; bad < 3; time.Sleep(5 * time.Second) {
-		if _, err := w.ask("status", nil); errors.Is(err, errNotRunning) {
+	for bad := 0; bad < 4; time.Sleep(4 * time.Second) {
+		if _, err := w.ask("status", nil); err != nil { // 连不上，或者那个端口上已经是别的程序
 			bad++
 		} else {
 			bad = 0
@@ -190,10 +213,34 @@ func (w *isleWindow) px(v int) uintptr {
 }
 
 // 只占岛自己那一块：别处点得到后面的程序
-func (w *isleWindow) setRegion(r [4]int) {
-	w.region = r
-	rgn := win(gdi32, "CreateRectRgn", w.px(r[0]), w.px(r[1]), w.px(r[0]+r[2]), w.px(r[1]+r[3]))
-	win(user32, "SetWindowRgn", w.hwnd, rgn, 1) // 交出去以后归系统管
+func (w *isleWindow) setRegion(all [][4]int) {
+	if len(all) == 0 || len(all) > 9 {
+		return
+	}
+	w.region = all
+	sum := win(gdi32, "CreateRectRgn", 0, 0, 0, 0)
+	for _, r := range all {
+		one := win(gdi32, "CreateRectRgn", w.px(r[0]), w.px(r[1]), w.px(r[0]+r[2]), w.px(r[1]+r[3]))
+		win(gdi32, "CombineRgn", sum, sum, one, 2)
+		win(gdi32, "DeleteObject", one)
+	}
+	if sum != 0 && win(user32, "SetWindowRgn", w.hwnd, sum, 1) == 0 { // 裁上了就归系统管，没裁上的自己收
+		win(gdi32, "DeleteObject", sum)
+	}
+}
+
+// 岛自己那一页说的才听
+func (w *isleWindow) mine(a *edge.ICoreWebView2WebMessageReceivedEventArgs) bool {
+	from, err := a.GetSource()
+	return err == nil && strings.HasPrefix(from, w.home)
+}
+
+// 排到窗口这条线上做：问后台、开文件都不在这条线上等，不然后台一慢，岛就僵在那儿挡着屏幕
+func (w *isleWindow) later(f func()) {
+	w.mu.Lock()
+	w.todo = append(w.todo, f)
+	w.mu.Unlock()
+	win(user32, "PostMessageW", w.hwnd, msgRun, 0, 0)
 }
 
 func (w *isleWindow) proc(h, m, a, b uintptr) uintptr {
@@ -214,9 +261,18 @@ func (w *isleWindow) proc(h, m, a, b uintptr) uintptr {
 			w.page.Focus()
 		}
 		return 0
-	case msgDrag:
-		ok := dragOut(h, w.drag)
-		w.tell("dragged", ok)
+	case 0x0021: // WM_MOUSEACTIVATE：正要被点到，记下点以前在用哪个窗口
+		if f := win(user32, "GetForegroundWindow"); f != 0 && f != w.hwnd {
+			w.before = f
+		}
+	case msgRun:
+		w.mu.Lock()
+		all := w.todo
+		w.todo = nil
+		w.mu.Unlock()
+		for _, f := range all {
+			f()
+		}
 		return 0
 	case msgBye, 0x0010:
 		win(user32, "DestroyWindow", h)
@@ -232,6 +288,9 @@ func (w *isleWindow) settle() {
 	x, y, ww, hh := w.place()
 	win(user32, "SetWindowPos", w.hwnd, ^uintptr(0), x, y, ww, hh, 0x10)
 	if w.page != nil {
+		if c := w.page.GetController().GetICoreWebView2Controller3(); c != nil { // 这个库关掉了自动跟着缩放：字和裁的那块要一起变
+			c.PutRasterizationScale(float64(w.px(9600)) / 9600)
+		}
 		w.page.Resize()
 	}
 	w.setRegion(w.region)
@@ -248,9 +307,11 @@ func (w *isleWindow) look() {
 	}
 	var state int32
 	win(shell32, "SHQueryUserNotificationState", uintptr(unsafe.Pointer(&state)))
-	full := front != w.hwnd && (state == 3 || state == 4 || fills(front)) // 3 独占全屏，4 放幻灯片；2 说不准，看它是不是真占满了
+	full := front != w.hwnd && (state == 3 || state == 4 || fills(front) || state == 2 && fills(middle())) // 3 独占全屏，4 放幻灯片；2 说不准，看它是不是真占满了（人在副屏上、主屏还在放片子也算）
+	moved := front != w.front
+	w.front = front
 	if full == w.hidden {
-		if !full { // 别的程序也会把自己提到最上面：再提回来
+		if !full && moved { // 换了程序：可能被它盖住了，提回来
 			win(user32, "SetWindowPos", w.hwnd, ^uintptr(0), 0, 0, 0, 0, 0x1|0x2|0x10)
 		}
 		return
@@ -258,6 +319,12 @@ func (w *isleWindow) look() {
 	w.hidden = full
 	win(user32, "SetWindowPos", w.hwnd, ^uintptr(0), 0, 0, 0, 0, 0x1|0x2|0x10|map[bool]uintptr{true: 0x80, false: 0x40}[full])
 	w.tell("away", full)
+}
+
+// 主屏幕正中间是谁
+func middle() uintptr {
+	at := uintptr(uint32(win(user32, "GetSystemMetrics", 0)/2)) | win(user32, "GetSystemMetrics", 1)/2<<32 // POINT 按值传：两个 32 位并成一个
+	return win(user32, "GetAncestor", win(user32, "WindowFromPoint", at), 2)
 }
 
 // 这个窗口是不是把主屏幕整个占满了（桌面自己不算）
@@ -277,17 +344,18 @@ func fills(h uintptr) bool {
 	return r.L <= 0 && r.T <= 0 && r.R >= sw && r.B >= sh && win(user32, "GetWindowLongW", h, ^uintptr(15))&0x00C00000 != 0x00C00000 // 最大化的普通窗口带标题栏，不算
 }
 
-func (w *isleWindow) tell(name string, v any) {
+func (w *isleWindow) tell(name string, v ...any) {
 	b, _ := json.Marshal(v)
 	if w.page != nil {
-		w.page.Eval("window.yowo&&yowo." + name + "(" + string(b) + ")")
+		w.page.Eval("window.yowo&&yowo." + name + "(..." + string(b) + ")")
 	}
 }
 
 // 那一页要这边做的事
 func (w *isleWindow) heard(s string) {
 	var m struct {
-		Region []int
+		Region [][4]int
+		Bye    bool // 一次性码过期了：关掉重来
 		Calm   bool // 收起来了：把焦点还给刚才用着的程序
 		Drag   *struct {
 			Run   string
@@ -301,32 +369,56 @@ func (w *isleWindow) heard(s string) {
 	if json.Unmarshal([]byte(s), &m) != nil {
 		return
 	}
-	made := func(run string, names []string) []string {
-		out, err := w.ask("isle_file", map[string]string{"run": run, "names": strings.Join(names, "\n")})
-		if err != nil {
-			w.tell("trouble", err.Error())
-			return nil
-		}
-		return lines(out)
+	// 去问文件在哪，问到了再回窗口这条线上来
+	made := func(run string, names []string, then func(paths []string)) {
+		go func() {
+			out, err := w.ask("isle_file", map[string]string{"run": run, "names": strings.Join(names, "\n")})
+			w.later(func() {
+				if err != nil {
+					w.tell("trouble", err.Error())
+				}
+				then(lines(out))
+			})
+		}()
 	}
-	if len(m.Region) == 4 {
-		w.setRegion([4]int(m.Region))
+	if m.Bye {
+		win(user32, "PostMessageW", w.hwnd, msgBye, 0, 0)
+	}
+	if m.Region != nil {
+		select {
+		case <-w.ready:
+		default:
+			close(w.ready) // 头一回报来大小：这一页真的跑起来了
+		}
+		w.setRegion(m.Region)
 	}
 	if m.Calm && w.before != 0 && win(user32, "GetForegroundWindow") == w.hwnd {
 		win(user32, "SetForegroundWindow", w.before)
 	}
-	if m.Drag != nil {
-		if w.drag = made(m.Drag.Run, m.Drag.Names); len(w.drag) > 0 {
-			win(user32, "PostMessageW", w.hwnd, msgDrag, 0, 0)
-		} else {
-			w.tell("dragged", false)
-		}
+	if m.Drag != nil && !w.busy {
+		w.busy = true
+		made(m.Drag.Run, m.Drag.Names, func(paths []string) {
+			ok := len(paths) > 0 && int16(win(user32, "GetAsyncKeyState", held())) < 0 && dragOut(w.hwnd, paths) // 问的工夫已经松手了：不拖
+			w.busy = false
+			w.tell("dragged", ok)
+		})
 	}
 	if m.Open != nil {
-		for _, p := range made(m.Open.Run, m.Open.Names) {
-			openFile(p)
-		}
+		made(m.Open.Run, m.Open.Names, func(paths []string) {
+			for _, p := range paths {
+				openFile(p)
+			}
+			w.tell("opened", len(paths) > 0)
+		})
 	}
+}
+
+// 按着的是哪个键：左右键对调过的，左键是另一个
+func held() uintptr {
+	if win(user32, "GetSystemMetrics", 23) != 0 {
+		return 2
+	}
+	return 1
 }
 
 // 用平常打开它的程序打开；能自己跑起来的（脚本、程序）不直接开，只在文件夹里指给人看
@@ -349,19 +441,28 @@ func (w *isleWindow) given(a *edge.ICoreWebView2WebMessageReceivedEventArgs) {
 	}
 	defer all.Release()
 	n, _ := all.GetCount()
-	paths := []string{}
+	paths, lost := []string{}, 0
 	for i := uint32(0); i < n && i < 500; i++ {
 		one, err := all.GetValueAtIndex(i)
 		if err != nil || one == nil {
+			lost++
 			continue
 		}
-		f := (*edge.ICoreWebView2File)(unsafe.Pointer(one))
-		if p, err := f.GetPath(); err == nil && p != "" {
+		var f *edge.ICoreWebView2File // 先问清楚它是不是文件，再当文件用
+		(*comObj)(unsafe.Pointer(one)).call(0, uintptr(unsafe.Pointer(&iidFile)), uintptr(unsafe.Pointer(&f)))
+		(*comObj)(unsafe.Pointer(one)).call(2)
+		if f == nil {
+			lost++
+			continue
+		}
+		if p, err := f.GetPath(); err == nil && p != "" { // 网页上拖来的图没有路径
 			paths = append(paths, p)
+		} else {
+			lost++
 		}
 		f.Release()
 	}
-	w.tell("given", paths)
+	w.tell("given", paths, lost)
 }
 
 // ———— 拖出去：跟从文件夹里拖文件一模一样，桌面、微信、邮件都收 ————
@@ -375,6 +476,7 @@ func (o *comObj) call(i int, a ...uintptr) uintptr {
 }
 
 var (
+	iidFile   = syscall.GUID{Data1: 0xF2C19559, Data2: 0x6BC1, Data3: 0x4583, Data4: [8]byte{0xA7, 0x57, 0x90, 0x02, 0x1B, 0xE9, 0xAF, 0xEC}}
 	iidFolder = syscall.GUID{Data1: 0x000214E6, Data4: [8]byte{0xC0, 0, 0, 0, 0, 0, 0, 0x46}}
 	iidData   = syscall.GUID{Data1: 0x0000010E, Data4: [8]byte{0xC0, 0, 0, 0, 0, 0, 0, 0x46}}
 )
@@ -408,7 +510,7 @@ func dataObject(hwnd uintptr, paths []string) (*comObj, func()) {
 		}
 		kids = append(kids, kid)
 	}
-	if len(kids) == 0 {
+	if len(kids) == 0 || len(kids) != len(paths) { // 少了一份也算没成：不能悄悄只给一半
 		return nil, free
 	}
 	var data *comObj

@@ -33,7 +33,12 @@ func codexMCP(dataDir string, port int, task, run, dir, mode string, playwright 
 	if runtime.GOOS == "windows" && mode != "bypass" { // Windows 上它自己的命令不经过「先问再做」，沙盒也不一定拦得住联网：不给它看邮箱
 		env += `, NEWHOME_NOMAIL="1"`
 	}
-	return []string{"-c", "mcp_servers.newhome.command=" + strconv.Quote(self), "-c", "mcp_servers.newhome.args=[" + strings.Join(q, ",") + "]",
+	if mode != "plan" && mode != "bypass" { // 它自己出不了任务文件夹：要动外面的走 run_outside，每条都先问
+		env += `, NEWHOME_OUTSIDE="1"`
+	}
+	return []string{"-c", "mcp_servers.newhome.tool_timeout_sec=90000", // 默认只等一分钟：点头晚一点它就当没允许了
+		"-c", `mcp_servers.newhome.default_tools_approval_mode="approve"`, // 该问的由我们这边问对方；不写的话，没人在旁边时它自己先替对方拒了，根本问不到
+		"-c", "mcp_servers.newhome.command=" + strconv.Quote(self), "-c", "mcp_servers.newhome.args=[" + strings.Join(q, ",") + "]",
 		"-c", "mcp_servers.newhome.env={" + env + "}"}, nil
 }
 
@@ -173,6 +178,10 @@ func within(dir, p string) bool {
 	return under(root, real)
 }
 
+// Codex 用的：它自己的命令出不了任务文件夹
+var outsideTool = tool{"run_outside", "在用户的电脑上执行一条要动到任务文件夹外面的命令（移动、改名、删除用户的原件，打开程序等）。每条都会先让用户看到原文、点「允许」才执行，所以一次写清楚一件事。只在任务文件夹里做的不要用它。",
+	map[string]any{"type": "object", "properties": map[string]any{"command": map[string]any{"type": "string", "description": map[bool]string{true: "PowerShell 命令", false: "sh 命令"}[runtime.GOOS == "windows"] + "，路径写完整的"}}, "required": []string{"command"}}}
+
 // MCP 服务（stdio）：只有一个工具 approve
 func gateServe(port int, token, task, run, dir, mode string, pw bool) error {
 	return gateLoop(os.Stdin, os.Stdout, port, token, task, run, dir, mode, pw)
@@ -233,6 +242,7 @@ func gateLoop(r io.Reader, w io.Writer, port int, token, task, run, dir, mode st
 		}
 		return ""
 	}
+	outside := os.Getenv("NEWHOME_OUTSIDE") == "1"
 	noMail := os.Getenv("NEWHOME_NOMAIL") == "1" // Codex 在 Windows 上：它自己的命令不经过这里，拦不住，就不给邮箱
 	inboxNames := func() string {
 		names, err := askRunning(port, token, "inbox", nil)
@@ -276,6 +286,20 @@ func gateLoop(r io.Reader, w io.Writer, port int, token, task, run, dir, mode st
 				return text("用户没允许这一步"), nil
 			}
 			return text(gateBrowse(ctx, port, token, task, run, mode, name, raw)), nil
+		}
+		if name == outsideTool.Name && outside {
+			c := strings.TrimSpace(str(raw["command"]))
+			if c == "" || len(c) > 4000 {
+				return text("命令是空的或者太长"), nil
+			}
+			ask := "允许在电脑上执行这条命令吗？\n" + c
+			if g := guardAsk(name, raw); g != "" {
+				ask = g + "\n\n" + ask
+			}
+			if !waitAnswer(ctx, port, token, task, run, ask) {
+				return text("用户没允许执行这条命令，别换个写法再试"), nil
+			}
+			return text(execCommand(ctx, dir, c)), nil
 		}
 		if name != "approve" {
 			return nil, map[string]any{"code": -32602, "message": "没有这个工具：" + name}
@@ -350,6 +374,9 @@ func gateLoop(r io.Reader, w io.Writer, port int, token, task, run, dir, mode st
 						tools = append(append([]tool{}, tools...), t)
 					}
 				}
+			}
+			if outside {
+				tools = append(append([]tool{}, tools...), outsideTool)
 			}
 			for _, b := range tools {
 				list = append(list, map[string]any{"name": b.Name, "description": b.About, "inputSchema": b.Params})
