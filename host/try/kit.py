@@ -2,12 +2,13 @@ import sys, os, time, base64, json, random, shutil, subprocess, threading; sys.p
 from h import *
 HERE = os.path.dirname(os.path.abspath(__file__)); EXE = HERE + r'\yowo.exe'
 class Kit:
-    def __init__(s, name, provider=True, env={}, real=False, before=None):
+    def __init__(s, name, provider=True, env={}, real=False, before=None, hands=False):      # hands：跟平常一样摆在屏幕上（只在借来的电脑上用）
         n = random.randint(20000, 39000) + os.getpid() % 7 * 3; s.host, s.ai, s.dbg = n, n + 1, n + 2; s.name = name
         s.room = os.path.join(HERE, 'room', f'{name}-{n}'); s.data = s.room + r'\data'; s.box = s.room + r'\box'; os.makedirs(s.data); os.makedirs(s.box + r'\旧资料')
         for i in (1, 2, 3): open(s.box + rf'\旧资料\{i}.txt', 'w', encoding='utf-8').write('旧的')
         open(s.box + r'\访谈记录.txt', 'w', encoding='utf-8').write('第一位：找不到入口\n'); open(s.box + r'\价格.csv', 'w', encoding='utf-8').write('产品,价格\n甲,18\n')
-        e = dict(os.environ, NEWHOME_KEY='x', YOWO_ISLE_TEST=f'--remote-debugging-port={s.dbg} --disable-features=CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows', **env); s.env = e
+        e = dict(os.environ, NEWHOME_KEY='x', YOWO_ISLE_TEST=f'--remote-debugging-port={s.dbg} --disable-features=CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows'); e.update(env); s.env = e
+        if hands: e['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'] = f'--remote-debugging-port={s.dbg}'; del e['YOWO_ISLE_TEST']
         s.kids = [subprocess.Popen([sys.executable, '-X', 'utf8', HERE + r'\fake.py', s.box + r'\旧资料', str(s.ai), s.room + r'\ai.log'], creationflags=0x08000000)]
         import socket
         for _ in range(50):

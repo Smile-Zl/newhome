@@ -1,0 +1,45 @@
+name: hand
+# 借一台 Windows，用真的鼠标、键盘试电脑上的岛（host/try/真手.py）。推 hand 分支才跑；没过也不算失败，免得给人发邮件
+on: { push: { branches: [hand] } }
+concurrency: { group: hand, cancel-in-progress: true }
+permissions: { contents: write }
+jobs:
+  hand:
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { on: windows-2025, what: 手, to: hand-1 }
+          - { on: windows-2025, what: 输入法, to: hand-2 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: '1.27', cache-dependency-path: host/go.sum }
+      - name: 编译
+        continue-on-error: true
+        working-directory: host
+        run: |
+          go build -o try/yowo.exe .
+          pip install -q pillow
+      - name: 装中文输入法
+        if: matrix.what == '输入法'
+        continue-on-error: true
+        timeout-minutes: 12
+        run: |
+          try { Install-Language zh-CN -ErrorAction Stop | Out-String } catch { "Install-Language: $_"; Add-WindowsCapability -Online -Name 'Language.Basic~~~zh-CN~0.0.1.0' | Out-String }
+          $l = New-WinUserLanguageList zh-Hans-CN; Set-WinUserLanguageList $l -Force; Get-WinUserLanguageList | Out-String
+      - name: 试
+        continue-on-error: true
+        timeout-minutes: 8
+        working-directory: host/try
+        shell: bash
+        run: mkdir -p out; python -X utf8 真手.py ${{ matrix.what }} 2>&1 | tee out/log.txt; cp room/*/host.log out/ 2>/dev/null; true
+      - name: 结果
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p host/try/out; cd host/try/out && git init -q -b r && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "${{ github.sha }}" --allow-empty
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" r:${{ matrix.to }} || true
