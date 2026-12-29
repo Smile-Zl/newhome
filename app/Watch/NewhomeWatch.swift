@@ -170,7 +170,9 @@ struct AskPage: View {
             if i % 10 == 9, case .answer(let a) = await link.send(["result": id], Got.read) { show(a); return }
         }
         guard waiting == id else { return }
-        (waiting, note) = ("", String(localized: "等待回复超时，请稍后重试。"))
+        if let a = link.answers[id] { show(a); return }      // 最后一刻到的
+        failed = (asked, id, .now)      // 话放回输入框：原样再发用同一个编号，手机其实答完了的不会问两遍
+        (text, asked, waiting, note) = (asked, "", "", String(localized: "等待回复超时，请稍后重试。"))
         WKInterfaceDevice.current().play(.failure)
     }
 
@@ -307,14 +309,21 @@ struct TodayPage: View {
         (day, loaded, failed, at) = (d.merged(into: day, asked: asked), true, false, .now)
     }
 
+    /// 按编号找：中间可能刷新过
+    private func mark(_ id: String, _ done: Bool) {
+        if let i = day.rows.firstIndex(where: { $0.id == id }) { day.rows[i].done = done }
+    }
+
     private func toggle(_ r: Row) {
         guard !sending.contains(r.id) else { return }
         sending.insert(r.id)
         let on = !r.done
+        round += 1      // 正在路上的那次刷新不要了：它可能已经不带这一条，晚到会把它抹掉
+        mark(r.id, on)      // 先画上，没成再改回来。这会儿刷新到了，做完的这条也留得住
         Task {
             let ok = await link.send(["done": r.id, "on": on]) { $0["ok"] as? Bool } ?? false
             sending.remove(r.id)
-            if ok, let i = day.rows.firstIndex(where: { $0.id == r.id }) { day.rows[i].done = on }      // 按编号找：中间可能刷新过
+            mark(r.id, ok ? on : !on)
             WKInterfaceDevice.current().play(ok ? .success : .failure)
         }
     }
@@ -332,6 +341,7 @@ struct TodayPage: View {
     private var session: HKWorkoutSession?
     private var builder: HKLiveWorkoutBuilder?
     private var sent = Date.distantPast
+    private var heard = Date.distantPast      // 最近一次测到是什么时候
     private var round = 0      // 第几次开：上一次留下的回调、等待都不算数
 
     func start() async {
@@ -366,6 +376,12 @@ struct TodayPage: View {
             await close()
             note = String(localized: "未能读取心率，已关闭。请确认已佩戴好手表，并在 iPhone 的「健康」中允许 Yowo 读取心率。")
         }
+        Task {      // 一分半没有新的（表摘下来了）：不挂着旧的那个数
+            while mine == round, on {
+                try? await Task.sleep(for: .seconds(15))
+                if mine == round, on, bpm > 0, Date.now.timeIntervalSince(heard) > 90 { bpm = 0 }
+            }
+        }
     }
 
     func stop() async {
@@ -388,7 +404,7 @@ struct TodayPage: View {
 
     private func took(_ v: Int) {
         guard on else { return }
-        bpm = v
+        (bpm, heard) = (v, .now)
         guard Date.now.timeIntervalSince(sent) >= 5, WCSession.default.isReachable else { return }
         sent = .now
         WCSession.default.sendMessage(["hr": v], replyHandler: nil, errorHandler: nil)
