@@ -7,8 +7,8 @@ class Kit:
         s.room = os.path.join(HERE, 'room', f'{name}-{n}'); s.data = s.room + r'\data'; s.box = s.room + r'\box'; os.makedirs(s.data); os.makedirs(s.box + r'\旧资料')
         for i in (1, 2, 3): open(s.box + rf'\旧资料\{i}.txt', 'w', encoding='utf-8').write('旧的')
         open(s.box + r'\访谈记录.txt', 'w', encoding='utf-8').write('第一位：找不到入口\n'); open(s.box + r'\价格.csv', 'w', encoding='utf-8').write('产品,价格\n甲,18\n')
-        e = dict(os.environ, NEWHOME_KEY='x', YOWO_ISLE_TEST=f'--remote-debugging-port={s.dbg} --disable-features=CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows'); e.update(env); s.env = e
-        if hands: e['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'] = f'--remote-debugging-port={s.dbg}'; del e['YOWO_ISLE_TEST']
+        e = dict(os.environ, NEWHOME_KEY='x', YOWO_PLAIN='1', YOWO_ISLE_TEST=f'--remote-debugging-port={s.dbg} --disable-features=CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows'); e.update(env); s.env = e
+        if hands: e.update(YOWO_ISLE_SHOW='1', YOWO_ISLE_TEST=f'--remote-debugging-port={s.dbg}'); del e['YOWO_PLAIN']
         s.kids = [subprocess.Popen([sys.executable, '-X', 'utf8', HERE + r'\fake.py', s.box + r'\旧资料', str(s.ai), s.room + r'\ai.log'], creationflags=0x08000000)]
         import socket
         for _ in range(50):

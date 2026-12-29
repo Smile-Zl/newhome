@@ -60,6 +60,7 @@ jobs:
           git log -1 --format=%s | sed 's/：.*//' | grep -q 导出文字 && { xcodebuild -exportLocalizations -project Newhome.xcodeproj -localizationPath ../out/loc -exportLanguage en > ../out/loc.log 2>&1; echo "导出文字：$?" >> ../out/loc.log; tail -30 ../out/loc.log; }      # 说明里写了导出文字：把界面上要翻译的字连同格式一起导出来（做英文版用）
           python3 -u fake.py > ../out/fake.txt 2>&1 &
           export TEST_RUNNER_YOWO_HOST=127.0.0.1:1      # 没编过、没起来：那两项测试要报坏，不能悄悄跳过
+          export YOWO_PLAIN=1      # 后台的口令照原样写，下面读得到（平时锁着，见 host/seal.go）
           ( cd ../host && go build -o /tmp/yowo-host . ) && {
             python3 -u ../host/try/fake.py /tmp/none 18799 /tmp/pc-ai.log > /dev/null 2>&1 &
             NEWHOME_KEY=x /tmp/yowo-host provider -data /tmp/yh -port 18787 -style openai -base http://127.0.0.1:18799/v1 -model m -name DeepSeek

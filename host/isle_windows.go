@@ -76,7 +76,7 @@ func runIsle(dir string, port int, token string) error {
 		return err
 	}
 	defer unlock()
-	w := &isleWindow{home: fmt.Sprintf("http://127.0.0.1:%d/", port), ready: make(chan struct{}), test: os.Getenv("YOWO_ISLE_TEST") != ""}
+	w := &isleWindow{home: fmt.Sprintf("http://127.0.0.1:%d/", port), ready: make(chan struct{}), test: os.Getenv("YOWO_ISLE_TEST") != "" && os.Getenv("YOWO_ISLE_SHOW") == ""} // SHOW：在借来的电脑上试，摆在屏幕上，跟平常一样
 	w.ask = func(op string, body map[string]string) (string, error) { return askRunning(port, token, op, body) }
 	code, err := w.ask("ticket", nil)
 	for i := 0; i < 40 && errors.Is(err, errNotRunning); i++ { // 后台正在开
@@ -202,7 +202,7 @@ func (w *isleWindow) place() (x, y, ww, hh uintptr) {
 		high = most
 	}
 	left, top := info.Work.L+(info.Work.R-info.Work.L-wide)/2, info.Work.T
-	if w.test && os.Getenv("YOWO_ISLE_SHOW") == "" {
+	if w.test {
 		left = -20000
 	}
 	return uintptr(left), uintptr(top), uintptr(wide), uintptr(high)

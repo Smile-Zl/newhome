@@ -206,6 +206,7 @@ func TestAutostartText(t *testing.T) {
 
 // 测试程序自己当「新版本」被拉起来时：什么都不做，直接退（不然会把整套测试又跑一遍）
 func TestMain(m *testing.M) {
+	os.Setenv("YOWO_PLAIN", "1") // 别的测试不碰系统的密钥保管；seal_test.go 里那几条自己打开
 	if os.Getenv("HOST_TEST_BROKEN") != "" {
 		os.Exit(3)
 	}

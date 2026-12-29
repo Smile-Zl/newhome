@@ -66,6 +66,11 @@ func main() {
 		listen = fmt.Sprintf(":%d", *port)
 	}
 	st, err := Open(*dir)
+	if errors.Is(err, errSealed) && len(os.Args) < 2 {
+		if err = askStartOver(*dir); err == nil {
+			st, err = Open(*dir)
+		}
+	}
 	if err != nil {
 		fail(err)
 	}
@@ -146,12 +151,7 @@ func main() {
 			return
 		}
 		if err := openSetup(*dir, *port, st.adminToken()); err != nil {
-			fmt.Fprintln(os.Stderr, "未能打开 Yowo 后台：", err)
-			if len(os.Args) < 2 { // 双击开的窗口：停一下，让人看清
-				fmt.Println("按回车键关闭")
-				fmt.Scanln()
-			}
-			os.Exit(1)
+			fail(fmt.Errorf("未能打开 Yowo 后台：%w", err))
 		}
 	case "isle": // 屏幕顶上的岛：由开着的后台拉起来
 		if err := runIsle(*dir, *port, st.adminToken()); err != nil {
@@ -328,7 +328,30 @@ func defaultDir() string {
 	return "newhome-host"
 }
 
+// 双击打开、锁却打不开：问一声要不要重新设置
+func askStartOver(dir string) error {
+	fmt.Println(errSealed)
+	fmt.Println()
+	fmt.Println("可以重新设置：任务和文件会保留，原来的数据另存一份；API 密钥需要重新填写，手机需要重新连接。")
+	fmt.Print("输入 y 并按回车键重新设置，直接按回车键关闭：")
+	var in string
+	fmt.Scanln(&in)
+	if !strings.EqualFold(strings.TrimSpace(in), "y") {
+		os.Exit(1)
+	}
+	unlock, err := takeLock(dir)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	return startOver(dir)
+}
+
 func fail(err error) {
 	fmt.Fprintln(os.Stderr, "出错了：", err)
+	if len(os.Args) < 2 { // 双击开的窗口：停一下，让人看清
+		fmt.Println("按回车键关闭")
+		fmt.Scanln()
+	}
 	os.Exit(1)
 }

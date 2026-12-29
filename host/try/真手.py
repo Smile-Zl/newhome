@@ -91,4 +91,5 @@ def typing():      # 中文输入法：打着字，候选窗出来，岛不能�
             for c in 'zaijian': vk(ord(c.upper()))
             time.sleep(.8); vk(13); time.sleep(.8); k.ok(k.st()['view'] == 'write' and 'zaijian' in J('write.value'), '拼音还没选完按回车，是上屏不是发送：' + J('write.value')); shot('回车')
         part(k, '输入法', f)
-{'手': hands, '输入法': typing}[sys.argv[1]]()
+try: {'手': hands, '输入法': typing}[sys.argv[1]]()
+except Exception as e: print('出事：', e); shot('没开起来')

@@ -13,11 +13,17 @@ jobs:
         include:
           - { on: windows-2025, what: 手, to: hand-1 }
           - { on: windows-2025, what: 输入法, to: hand-2 }
+          - { on: macos-26, what: 测, to: hand-3 }      # 顺便在 Mac 上把后台的测试跑一遍（钥匙串只有那儿有）
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with: { go-version: '1.27', cache-dependency-path: host/go.sum }
+      - name: Mac 上测后台
+        if: matrix.what == '测'
+        continue-on-error: true
+        run: mkdir -p host/try/out; cd host; { go vet . ; go test -v . ; } > try/out/log.txt 2>&1 || true
       - name: 编译
+        if: matrix.what != '测'
         continue-on-error: true
         working-directory: host
         run: |
@@ -31,6 +37,7 @@ jobs:
           try { Install-Language zh-CN -ErrorAction Stop | Out-String } catch { "Install-Language: $_"; Add-WindowsCapability -Online -Name 'Language.Basic~~~zh-CN~0.0.1.0' | Out-String }
           $l = New-WinUserLanguageList zh-Hans-CN; Set-WinUserLanguageList $l -Force; Get-WinUserLanguageList | Out-String
       - name: 试
+        if: matrix.what != '测'
         continue-on-error: true
         timeout-minutes: 8
         working-directory: host/try

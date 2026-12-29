@@ -16,6 +16,7 @@ import (
 
 // 存的东西都在一个 state.json 里（单机、量不大）：写的时候先写临时文件再换上，断电也不坏
 type State struct {
+	Sealed      string            `json:"sealed,omitempty"` // 锁起来的密钥、密码（见 seal.go）：只在文件里有，读进来就放回各自的位置
 	HostID      string            `json:"host_id"`
 	Key         string            `json:"key"` // 这台机器的 X25519 私钥（base64）
 	Phones      []Phone           `json:"phones"`
@@ -154,6 +155,9 @@ type Store struct {
 	dir  string
 	s    State
 	priv *ecdh.PrivateKey
+
+	lock   string // 文件里锁好的那一串，和它里头是什么
+	inside []byte
 }
 
 func Open(dir string) (*Store, error) {
@@ -166,6 +170,9 @@ func Open(dir string) (*Store, error) {
 		}
 	case errors.Is(err, os.ErrNotExist):
 	default:
+		return nil, err
+	}
+	if err := st.unseal(); err != nil {
 		return nil, err
 	}
 	if st.s.Key == "" {
@@ -319,7 +326,11 @@ func (st *Store) saveLocked() error {
 		st.s.Runs = recent(st.s.Runs, 900) // 一次多裁一些，不用每存一回都重排
 		sort.Slice(st.s.Runs, func(i, j int) bool { return st.s.Runs[i].Started.Before(st.s.Runs[j].Started) })
 	}
-	b, err := json.MarshalIndent(st.s, "", " ")
+	s, err := st.sealed()
+	if err != nil {
+		return err
+	}
+	b, err := json.MarshalIndent(s, "", " ")
 	if err != nil {
 		return err
 	}
