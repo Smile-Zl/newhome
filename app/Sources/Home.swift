@@ -1291,12 +1291,13 @@ import UserNotifications
         sift(chat, away: true)
     }
 
-    /// 在电脑上接着这段聊的几句，收进来（见 Ferry）：开着的插到眼前，没开着的直接改存着的那份。
-    /// 回：真存进盘里了没有。正写着、正在说话、刚删了还能撤销的先不动，下回再来
-    func bring(_ new: [Page.Line], to chat: UUID) async -> Bool {
-        guard drifts[chat] == nil, strays[chat] == nil, let at = entries.firstIndex(where: { $0.id == chat }) else { return false }
+    /// 在电脑上接着这段聊的几个来回，收进来（见 Ferry）：开着的插到眼前，没开着的直接改存着的那份。
+    /// 回：真存进盘里了没有。正写着、正在说话、正压着提要、刚删了还能撤销的先不动，下回再来
+    func bring(_ rounds: [Ferry.Round], to chat: UUID) async -> Bool {
+        let ids = Set(rounds.flatMap(\.lines).map(\.id))
+        guard !ids.isEmpty, drifts[chat] == nil, strays[chat] == nil, let at = entries.firstIndex(where: { $0.id == chat }) else { return false }
         guard chat == id else {
-            guard let last = disk.sync(execute: { [shelf] in shelf.weave(chat, new) }) else { return false }
+            guard let last = disk.sync(execute: { [shelf] in shelf.weave(chat, rounds) }) else { return false }
             var e = entries.remove(at: at)
             let newer = (last.at ?? .distantPast) > e.date
             (e.date, e.last) = (max(e.date, last.at ?? e.date), Home.preview([Bubble(last)]) ?? e.last)
@@ -1305,9 +1306,10 @@ import UserNotifications
             lineTurn += 1
             return true
         }
-        guard !writing, !holding, !calling, removed?.chat != chat else { return false }
+        guard !writing, !holding, !calling, tidying == nil, removed?.chat != chat, let left = disk.sync(execute: { [shelf] in shelf.lacks(chat, ids) }) else { return false }
         let old = bubbles.map(line), have = Set(old.map(\.id))
-        let out = Ferry.weave(new, into: old, floor: recap.flatMap { r in old.firstIndex { $0.id == r.upTo } }.map { $0 + 1 } ?? 0)
+        let some = rounds.map { Ferry.Round(after: $0.after, lines: $0.lines.filter { left.contains($0.id) || have.contains($0.id) }) }      // 早收起来的那截里有的，不再放第二遍
+        let out = Ferry.weave(some, into: old, floor: recap.flatMap { r in old.firstIndex { $0.id == r.upTo } }.map { $0 + 1 } ?? 0)
         if out.count != old.count {
             var all = bubbles
             for (i, l) in out.enumerated() where !have.contains(l.id) {
@@ -1319,8 +1321,7 @@ import UserNotifications
             save()
         }
         await withCheckedContinuation { c in disk.async { c.resume() } }
-        let ids = Set(new.map(\.id))
-        return disk.sync { [shelf] in shelf.holds(chat, ids) }
+        return disk.sync { [shelf] in shelf.lacks(chat, ids) }?.isEmpty == true
     }
 
     /// 在后面写到要动手的那一步：先停在这儿，回来了再做（动手机、问对方都得是眼前这段）。那一步的内容留着，不重新问

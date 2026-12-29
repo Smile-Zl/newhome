@@ -233,24 +233,29 @@ nonisolated struct Shelf: Sendable {
         return false
     }
 
-    /// 在电脑上接着聊的几句，插进没开着的那段（见 Ferry）。早收起来的那截里已经有的不再放。回：现在最后一句；没写成是 nil
-    func weave(_ id: UUID, _ new: [Page.Line]) -> Page.Line? {
-        guard var p = tail(id) else { return nil }
-        let far = Set((p.parts?.last).flatMap { part(id, $0.name) }?.map(\.id) ?? [])
-        let out = Ferry.weave(new.filter { !far.contains($0.id) }, into: p.lines, floor: p.recap.flatMap { r in p.lines.firstIndex { $0.id == r.upTo } }.map { $0 + 1 } ?? 0)
-        if out.count != p.lines.count {
-            p.lines = out
+    /// 盘上还有这段吗（读不读得出来不管）
+    func has(_ id: UUID) -> Bool { FileManager.default.fileExists(atPath: file(id).path(percentEncoded: false)) }
+
+    /// 这几句里，这段聊天整个翻一遍（早收起来的几截也翻）还没有的是哪几句。有一截读不出来：不知道，回 nil
+    func lacks(_ id: UUID, _ ids: Set<UUID>) -> Set<UUID>? {
+        guard let p = tail(id) else { return nil }
+        var left = ids.subtracting(p.lines.map(\.id))
+        for one in (p.parts ?? []).reversed() where !left.isEmpty {
+            guard let l = part(id, one.name) else { return nil }
+            left.subtract(l.map(\.id))
+        }
+        return left
+    }
+
+    /// 在电脑上接着聊的几个来回，插进没开着的那段（见 Ferry）。回：现在最后一句；没写成是 nil
+    func weave(_ id: UUID, _ rounds: [Ferry.Round]) -> Page.Line? {
+        guard var p = tail(id), let left = lacks(id, Set(rounds.flatMap(\.lines).map(\.id))) else { return nil }
+        if !left.isEmpty {
+            let near = Set(p.lines.map(\.id)), some = rounds.map { Ferry.Round(after: $0.after, lines: $0.lines.filter { left.contains($0.id) || near.contains($0.id) }) }      // 早收起来的那截里有的，不再放第二遍
+            p.lines = Ferry.weave(some, into: p.lines, floor: p.recap.flatMap { r in p.lines.firstIndex { $0.id == r.upTo } }.map { $0 + 1 } ?? 0)
             guard (try? JSONEncoder().encode(p).write(to: file(id), options: .atomic)) != nil else { return nil }
         }
         return p.lines.last { !$0.blank }
-    }
-
-    /// 这几句是不是真在盘上了
-    func holds(_ id: UUID, _ ids: Set<UUID>) -> Bool {
-        guard let p = tail(id) else { return false }
-        var left = ids.subtracting(p.lines.map(\.id))
-        for one in (p.parts ?? []).reversed() where !left.isEmpty { left.subtract((part(id, one.name) ?? []).map(\.id)) }
-        return left.isEmpty
     }
 
     /// 这段聊天里那张回执（按提醒的编号找）改一改

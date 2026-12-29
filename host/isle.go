@@ -52,7 +52,7 @@ func (h *Host) isleAdmin(op string, body map[string]string) (string, error) {
 	case "isle_chat":
 		return give(h.isleChat(body["chat"]))
 	case "isle_chat_say":
-		return "ok", h.ChatSay(body["chat"], body["text"], body["provider"])
+		return "ok", h.ChatSay(body["chat"], body["text"], body["provider"], body["key"])
 	case "isle_task":
 		return give(h.isleTask(body["task"]))
 	case "isle_new":

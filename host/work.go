@@ -328,7 +328,11 @@ func (h *Host) runTalk(ctx context.Context, t Task, dir, name string, past talk,
 		}
 		all.Tokens += res.Tokens
 		if res.Summary != "" {
-			all.Summary = res.Summary
+			if t.Talk != "" && all.Summary != "" { // 聊天里连着问了两句：两句的回答都要，不能只剩后一个
+				all.Summary += "\n\n" + res.Summary
+			} else {
+				all.Summary = res.Summary
+			}
 		}
 		if session != "" {
 			past.Session = session

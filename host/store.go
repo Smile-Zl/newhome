@@ -16,28 +16,30 @@ import (
 
 // 存的东西都在一个 state.json 里（单机、量不大）：写的时候先写临时文件再换上，断电也不坏
 type State struct {
-	HostID    string             `json:"host_id"`
-	Key       string             `json:"key"` // 这台机器的 X25519 私钥（base64）
-	Phones    []Phone            `json:"phones"`
-	Invites   []Invite           `json:"invites"`
-	Providers []Provider         `json:"providers"`
-	Tasks     []Task             `json:"tasks"`
-	Runs      []Run              `json:"runs"`
-	Approvals []Approval         `json:"approvals"`
-	Events    []Event            `json:"events"`
-	Seq       int64              `json:"seq"`
-	Spent     map[string]int     `json:"spent"` // 每天用了多少 token：日期 → 数
-	Pushes    map[string]PushTo  `json:"pushes"`
-	Revoked   []string           `json:"revoked"` // 撤销过的手机编号：不准再拿来配对
-	Relay       string           `json:"relay,omitempty"`        // 新家服务器（中转和推送；在电脑上设，手机改不了）
-	RelaySecret string           `json:"relay_secret,omitempty"` // 在服务器上登记用的口令
-	Admin     string             `json:"admin"`           // 本机管理用的口令（pair、revoke、provider 跟运行中的后台说话）
-	Bypass    bool               `json:"bypass,omitempty"` // 电脑上打开了才准任务用「绕过权限」
-	Playwright bool              `json:"playwright,omitempty"` // 电脑上打开了：Claude Code 用 Playwright 操作网页（要装 Node）
-	Mail      *MailConf          `json:"mail,omitempty"`      // 邮箱（只读），在电脑上设
-	Calendars []string           `json:"calendars,omitempty"` // 日历订阅链接（只读）
-	IsleOff   bool               `json:"isle_off,omitempty"`  // 不在屏幕顶部显示（见 isle.go）
-	IslePick  string             `json:"isle_pick,omitempty"` // 上次在岛上选的哪个 AI
+	HostID      string            `json:"host_id"`
+	Key         string            `json:"key"` // 这台机器的 X25519 私钥（base64）
+	Phones      []Phone           `json:"phones"`
+	Invites     []Invite          `json:"invites"`
+	Providers   []Provider        `json:"providers"`
+	Tasks       []Task            `json:"tasks"`
+	Runs        []Run             `json:"runs"`
+	Approvals   []Approval        `json:"approvals"`
+	Events      []Event           `json:"events"`
+	Seq         int64             `json:"seq"`
+	Spent       map[string]int    `json:"spent"` // 每天用了多少 token：日期 → 数
+	Pushes      map[string]PushTo `json:"pushes"`
+	Revoked     []string          `json:"revoked"`                // 撤销过的手机编号：不准再拿来配对
+	Relay       string            `json:"relay,omitempty"`        // 新家服务器（中转和推送；在电脑上设，手机改不了）
+	RelaySecret string            `json:"relay_secret,omitempty"` // 在服务器上登记用的口令
+	Admin       string            `json:"admin"`                  // 本机管理用的口令（pair、revoke、provider 跟运行中的后台说话）
+	Bypass      bool              `json:"bypass,omitempty"`       // 电脑上打开了才准任务用「绕过权限」
+	Playwright  bool              `json:"playwright,omitempty"`   // 电脑上打开了：Claude Code 用 Playwright 操作网页（要装 Node）
+	Mail        *MailConf         `json:"mail,omitempty"`         // 邮箱（只读），在电脑上设
+	Calendars   []string          `json:"calendars,omitempty"`    // 日历订阅链接（只读）
+	IsleOff     bool              `json:"isle_off,omitempty"`     // 不在屏幕顶部显示（见 isle.go）
+	ChatEpoch   map[string]int64  `json:"chat_epoch,omitempty"`   // 每台手机开关「在电脑上显示对话」到第几次了（见 chats.go）
+	Wipes       []Wipe            `json:"wipes,omitempty"`        // 不要了的对话，还没抹完的
+	IslePick    string            `json:"isle_pick,omitempty"`    // 上次在岛上选的哪个 AI
 }
 
 type Phone struct {
@@ -100,21 +102,21 @@ type Task struct {
 	State    string    `json:"state"`          // active | paused | ended
 	NextAt   time.Time `json:"next_at"`
 	Created  time.Time `json:"created"`
-	Key      string    `json:"key,omitempty"` // 手机给的幂等键：同一个任务提交两次只算一个
-	Mode     string    `json:"mode,omitempty"` // 权限模式：auto 自动（默认）| manual 手动 | edits 接受编辑 | plan 计划 | bypass 绕过权限
-	Notes    []string  `json:"notes,omitempty"` // 手机上补的话，还没给它看的
-	Talk     string    `json:"talk,omitempty"`  // 是接着手机上哪段对话聊的（见 chats.go）；空的是正经任务
-	PC       bool      `json:"pc,omitempty"`    // 在这台电脑的岛上交代的
-	Note     string    `json:"note,omitempty"`  // 岛上丢进来的文件放在哪、怎么用：干活时接在 Prompt 后面，不给手机看
-	Words    []Word    `json:"words,omitempty"` // 说过的话，原样（Notes 是还没给它看的，看完就清）
-	Seen     string    `json:"seen,omitempty"`  // 岛上看过哪一回的结果了
+	Key      string    `json:"key,omitempty"`       // 手机给的幂等键：同一个任务提交两次只算一个
+	Mode     string    `json:"mode,omitempty"`      // 权限模式：auto 自动（默认）| manual 手动 | edits 接受编辑 | plan 计划 | bypass 绕过权限
+	Notes    []string  `json:"notes,omitempty"`     // 手机上补的话，还没给它看的
+	Talk     string    `json:"talk,omitempty"`      // 是接着手机上哪段对话聊的（见 chats.go）；空的是正经任务
+	PC       bool      `json:"pc,omitempty"`        // 在这台电脑的岛上交代的
+	Note     string    `json:"note,omitempty"`      // 岛上丢进来的文件放在哪、怎么用：干活时接在 Prompt 后面，不给手机看
+	Words    []Word    `json:"words,omitempty"`     // 说过的话，原样（Notes 是还没给它看的，看完就清）
+	Seen     string    `json:"seen,omitempty"`      // 岛上看过哪一回的结果了
 	ReadMail bool      `json:"read_mail,omitempty"` // 读过邮件或日历：以后每次运行往外连都先问（记在后台这边，任务删不掉）
 }
 
 type Run struct {
 	ID      string    `json:"id"`
 	Task    string    `json:"task"`
-	State   string    `json:"state"` // running | waiting | done | failed | cancelled | interrupted
+	State   string    `json:"state"`          // running | waiting | done | failed | cancelled | interrupted
 	Wait    string    `json:"wait,omitempty"` // 等着的是什么：approval 等批准 | quota 今天额度用完（旧版本没有这一项）
 	Started time.Time `json:"started"`
 	Ended   time.Time `json:"ended,omitempty"`
@@ -364,7 +366,7 @@ func (st *Store) Revoke(id string) error {
 		}
 		s.Revoked = append(s.Revoked, id)
 		delete(s.Pushes, id)
-		for i := range s.Approvals {      // 它没用完的批准一起作废
+		for i := range s.Approvals { // 它没用完的批准一起作废
 			if s.Approvals[i].State == "pending" {
 				for _, t := range s.Tasks {
 					if t.ID == s.Approvals[i].Task && t.Phone == id {

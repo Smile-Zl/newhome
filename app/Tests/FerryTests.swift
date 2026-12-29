@@ -11,20 +11,37 @@ struct FerryTests {
     }
     private static func said(_ all: [Page.Line]) -> String { all.map(\.text).joined(separator: " ") }
 
-    @Test func weavesByTurn() {
-        let l = Self.l
-        let old = [l("问1", mine: true, 100), l("答1", mine: false, 160), l("问2", mine: true, 300), l("答2", mine: false, 320)]
-        #expect(Self.said(Ferry.weave([l("电问", mine: true, 400), l("电答", mine: false, 410)], into: old)) == "问1 答1 问2 答2 电问 电答")
-        // 手机上那句还没答完时在电脑上说的：放到它答完以后，不插进一问一答中间；自己的一来一回也不拆开
-        #expect(Self.said(Ferry.weave([l("电问", mine: true, 120), l("电答", mine: false, 310)], into: old)) == "问1 答1 电问 电答 问2 答2")
-        // 两回各归各的位置
-        #expect(Self.said(Ferry.weave([l("甲", mine: true, 200), l("乙", mine: false, 210), l("丙", mine: true, 500), l("丁", mine: false, 510)], into: old)) == "问1 答1 甲 乙 问2 答2 丙 丁")
+    /// 电脑上的一来一回；after：说的时候前面最后是哪句
+    private static func r(_ q: String, _ a: String, _ at: Double, after: Page.Line? = nil) -> Ferry.Round {
+        Ferry.Round(after: after?.id, lines: [l(q, mine: true, at), l(a, mine: false, at + 5)])
+    }
+
+    @Test func weavesByPlace() {
+        let old = [Self.l("问1", mine: true, 100), Self.l("答1", mine: false, 160), Self.l("问2", mine: true, 300), Self.l("答2", mine: false, 320)]
+        #expect(Self.said(Ferry.weave([Self.r("电问", "电答", 400, after: old[3])], into: old)) == "问1 答1 问2 答2 电问 电答")
+        // 照「当时前面是哪句」放，不管电脑的钟准不准
+        #expect(Self.said(Ferry.weave([Self.r("电问", "电答", 9000, after: old[1])], into: old)) == "问1 答1 电问 电答 问2 答2")
+        // 手机上那句还没答完时在电脑上说的：放到它答完以后，不插进一问一答中间
+        #expect(Self.said(Ferry.weave([Self.r("电问", "电答", 120, after: old[0])], into: old)) == "问1 答1 电问 电答 问2 答2")
+        // 前面那句不在眼前了：照时间
+        #expect(Self.said(Ferry.weave([Self.r("甲", "乙", 200), Self.r("丙", "丁", 500)], into: old)) == "问1 答1 甲 乙 问2 答2 丙 丁")
         // 提要压过的那截不往里插：插进去 AI 看不到
-        #expect(Self.said(Ferry.weave([l("早", mine: true, 50), l("早答", mine: false, 60)], into: old, floor: 2)) == "问1 答1 早 早答 问2 答2")
-        // 已经收过的不再放第二遍
-        let pc = [l("电问", mine: true, 400), l("电答", mine: false, 410)], once = Ferry.weave(pc, into: old)
-        #expect(Ferry.weave(pc, into: once) == once)
-        #expect(Ferry.weave([], into: old) == old && Ferry.weave(pc, into: []) == pc)
+        #expect(Self.said(Ferry.weave([Self.r("早", "早答", 50)], into: old, floor: 2)) == "问1 答1 早 早答 问2 答2")
+        // 已经收过的不再放第二遍；上回只收进来一半的，补在那一半后面
+        let pc = Self.r("电问", "电答", 400, after: old[3]), once = Ferry.weave([pc], into: old)
+        #expect(Ferry.weave([pc, pc], into: once) == once)
+        #expect(Ferry.weave([pc], into: once.dropLast() + [Self.l("问3", mine: true, 500), Self.l("答3", mine: false, 510)]).map(\.text) == ["问1", "答1", "问2", "答2", "电问", "电答", "问3", "答3"])
+        #expect(Ferry.weave([], into: old) == old && Ferry.weave([pc], into: []) == pc.lines)
+    }
+
+    /// 电脑交来的一串，分成几个来回：连着问两句的算一回
+    @Test func splitsIntoRounds() throws {
+        let c = UUID().uuidString, first = UUID().uuidString
+        func f(_ s: String, _ mine: Bool, _ after: String = "") throws -> Ferry.Fresh {
+            try #require(Ferry.Fresh(["chat": c, "id": UUID().uuidString, "after": after, "mine": mine, "text": s, "at": "2026-12-29T10:20:30.500Z"]))
+        }
+        let out = Ferry.rounds([try f("一", true, first), try f("答一", false), try f("二", true), try f("三", true), try f("答三", false)], title: "", phone: "")
+        #expect(out.map { Self.said($0.lines) } == ["一 答一", "二 三 答三"] && out[0].after?.uuidString == first && out[1].after == nil)
     }
 
     @Test func readsWhatTheComputerSends() throws {
@@ -43,18 +60,23 @@ struct FerryTests {
         var secret = Page.Line(id: UUID(), mine: true, text: "我的密码是 1234 别告诉别人"), cue = Page.Line(id: UUID(), mine: true, text: "起头"), call = Page.Line(id: UUID(), mine: false, text: ""), pic = Page.Line(id: UUID(), mine: true, text: "看这个")
         (cue.cue, call.log, pic.pictures) = (true, "通话时长 03:12", ["a.jpg"])
         secret.at = Date(timeIntervalSince1970: 1)
-        let p = Page(id: UUID(), lines: [secret, cue, call, pic]), from = "我的密码是 ".utf8.count
-        let s = Ferry.sheet(p, title: "甲", who: "乙", at: .now, masks: [secret.id.uuidString: [from..<(from + 4)]])
+        let from = "我的密码是 ".utf8.count, masks = [secret.id.uuidString: [from..<(from + 4)]], some = Ferry.pick([secret, cue, call, pic])
+        let s = Ferry.sheet(UUID(), some, first: secret, title: nil, plain: secret.text, who: "乙", at: .now, masks: masks)
         #expect(s.rows.count == 2 && !s.rows[0].text.contains("1234") && s.rows[0].text.contains("别告诉别人") && s.rows[1].text.contains("图片") && s.rows[1].text.hasSuffix("看这个"))
+        #expect(!s.title.contains("1234") && s.title.contains("别告诉别人"), "标题照头一句来的，也得盖住")
+        #expect(Ferry.sheet(UUID(), some, first: secret, title: "周末", plain: "", who: "", at: .now, masks: masks).title == "周末")
         var other = s
         other.at = .distantPast
         #expect(other.hash == s.hash, "只是时间变了，不用重送")
         other.rows[0].text += "。"
         #expect(other.hash != s.hash)
         // 特别长的只带后面的
-        let long = Page(id: UUID(), lines: (0..<900).map { Page.Line(id: UUID(), mine: $0 % 2 == 0, text: "第 \($0) 句") })
-        let t = Ferry.sheet(long, title: "", who: "", at: .now, masks: [:])
-        #expect(t.rows.count == Ferry.lines && t.rows.last?.text == "第 899 句")
+        let long = Ferry.pick((0..<900).map { Page.Line(id: UUID(), mine: $0 % 2 == 0, text: "第 \($0) 句") })
+        #expect(long.count == Ferry.lines && long.last?.text == "第 899 句")
+        // 还在群里时说的不带：那时候别的 AI 在场
+        var all = [Self.l("群里问", mine: true, 1), Self.l("群里答", mine: false, 2), Self.l("单聊问", mine: true, 3), Self.l("单聊答", mine: false, 4)]
+        all[0].ears = ["a", "b"]
+        #expect(Self.said(Ferry.pick(all)) == "单聊问 单聊答")
     }
 
     /// 没开着的那段直接改盘上的；收了两遍也只有一份
@@ -62,10 +84,10 @@ struct FerryTests {
         let dir = URL.temporaryDirectory.appending(path: UUID().uuidString), shelf = Shelf(dir), id = UUID()
         defer { try? FileManager.default.removeItem(at: dir) }
         try shelf.save(Page(id: id, lines: [Self.l("问", mine: true, 1), Self.l("答", mine: false, 2)]), [Entry(id: id, title: "甲", date: .now)])
-        let pc = [Self.l("电问", mine: true, 10), Self.l("电答", mine: false, 11)]
-        #expect(shelf.weave(id, pc)?.text == "电答" && shelf.weave(id, pc)?.text == "电答")
-        #expect(Self.said(shelf.page(id)?.lines ?? []) == "问 答 电问 电答" && shelf.holds(id, Set(pc.map(\.id))) && !shelf.holds(id, [UUID()]))
-        #expect(shelf.weave(UUID(), pc) == nil)
+        let pc = Self.r("电问", "电答", 10), other = UUID()
+        #expect(shelf.weave(id, [pc])?.text == "电答" && shelf.weave(id, [pc])?.text == "电答")
+        #expect(Self.said(shelf.page(id)?.lines ?? []) == "问 答 电问 电答" && shelf.lacks(id, Set(pc.lines.map(\.id))) == [] && shelf.lacks(id, [other]) == [other])
+        #expect(shelf.weave(other, [pc]) == nil && shelf.lacks(other, [other]) == nil && shelf.has(id) && !shelf.has(other))
     }
 
     /// 两头真对一遍：旁边开着一个真的电脑后台（check.yml 里起的）。没开就不跑
@@ -81,14 +103,21 @@ struct FerryTests {
         guard (resp as? HTTPURLResponse)?.statusCode == 200 else { throw Backstage.Trouble.refused(s) }
         return s
     }
+    private func json(_ s: String) throws -> [String: Any] { try JSONSerialization.jsonObject(with: Data(s.utf8)) as? [String: Any] ?? [:] }
+    /// 电脑上那段的编号；没有就是空的
+    private func key(_ chat: UUID) async throws -> String {
+        (try json(try await ask("isle"))["chats"] as? [[String: Any]] ?? []).compactMap { $0["id"] as? String }.first { $0.hasPrefix(chat.uuidString) } ?? ""
+    }
     private func onPC(_ chat: UUID) async throws -> [String] {
-        let d = try JSONSerialization.jsonObject(with: Data(try await ask("isle_chat", ["chat": chat.uuidString]).utf8)) as? [String: Any]
+        let k = try await key(chat)
+        guard !k.isEmpty else { return [] }
+        let d: [String: Any]? = try json(try await ask("isle_chat", ["chat": k]))
         return (d?["lines"] as? [[String: Any]] ?? []).map { ($0["text"] as? String ?? "") + ($0["pending"] as? Bool == true ? "（等）" : "") }
     }
 
     @MainActor @Test(.enabled(if: !host.isEmpty), .timeLimit(.minutes(3))) func bothEnds() async throws {
         let dir = URL.temporaryDirectory.appending(path: UUID().uuidString), wasLink = Backstage.link
-        defer { Backstage.link = wasLink; Ferry.reset(); try? FileManager.default.removeItem(at: dir) }
+        defer { Ferry.close(nil); (Backstage.link, Ferry.debts) = (wasLink, []); try? FileManager.default.removeItem(at: dir) }
         let port = Self.host.split(separator: ":").last.map(String.init) ?? ""
         _ = try await Backstage.pair(try await ask("invite", ["port": port]), extra: Self.host, name: "测试手机")
         let open = UUID(), shut = UUID(), shelf = Shelf(dir), now = Date.now.timeIntervalSince1970
@@ -100,13 +129,13 @@ struct FerryTests {
         #expect(home.bubbles.count == 2)
         // 没开开关：一句都不送
         await home.ferry()
-        await #expect(throws: (any Error).self) { _ = try await onPC(open) }
-        Ferry.on = true
+        #expect(try await onPC(open).isEmpty)
+        Ferry.open()
         await home.ferry()
         let first = [try await onPC(open), try await onPC(shut)]
         #expect(first == [["开着的问", "开着的答"], ["没开的问", "没开的答"]])
         // 电脑上在两段里各说一句，等它答完
-        for c in [open, shut] { try await ask("isle_chat_say", ["chat": c.uuidString, "text": "现在几点", "provider": ""]) }
+        for c in [open, shut] { try await ask("isle_chat_say", ["chat": try await key(c), "text": "现在几点", "provider": "", "key": "k"]) }
         for _ in 0..<80 {
             let a = try await onPC(open).count, b = try await onPC(shut).count
             if a >= 4, b >= 4 { break }
@@ -123,11 +152,17 @@ struct FerryTests {
         // 手机上删了一段：电脑上也没了
         home.drop(shut)
         await home.ferry()
-        await #expect(throws: (any Error).self) { _ = try await onPC(shut) }
+        #expect(try await onPC(shut).isEmpty)
+        #expect(try await onPC(open).count == 4)
         // 关掉开关：电脑上一段不留，手机上的都在
-        Ferry.on = false
+        Ferry.close(Backstage.link)
+        #expect(!Ferry.on && Ferry.debts.count == 1)
         await home.ferry()
-        await #expect(throws: (any Error).self) { _ = try await onPC(open) }
-        #expect(home.bubbles.count == 4 && !Ferry.clearing)
+        #expect(try await onPC(open).isEmpty)
+        #expect(home.bubbles.count == 4 && Ferry.debts.isEmpty)
+        // 又打开：重新送过去
+        Ferry.open()
+        await home.ferry()
+        #expect(try await onPC(open).count == 4)
     }
 }

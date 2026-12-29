@@ -27,16 +27,16 @@ struct BackstagePage: View {
                 } footer: { Text(trouble ?? String(localized: "此电脑保持开启时，即可在后台为你执行任务：定时执行、监测网页、运行 Claude Code 或 Codex。进度、结果和需要你批准的事项会显示在对话中，也可在「作品 → 项目」中查看。")).foot() }
                 if chats || status?["chats"] as? Bool == true {
                     Section {
-                        Toggle("在电脑上显示对话", isOn: $chats).onChange(of: chats) { Ferry.on = chats; home.ferrying(true) }
+                        Toggle("在电脑上显示对话", isOn: $chats).onChange(of: chats) { if chats { Ferry.open() } else { Ferry.close(Backstage.link) }; home.ferrying(true) }
                     } footer: { Text("最近的对话将加密传送到此电脑，可在电脑上继续聊。在电脑上发送消息时，对话内容将发送给电脑上设置的 AI 服务。关闭后，电脑上的对话将被删除。").foot() }
                 }
                 Section {
                     Button("断开此电脑", role: .destructive) { forgetting = true }
                         .confirmationDialog("断开此电脑？", isPresented: $forgetting, titleVisibility: .visible) {
                             Button("断开", role: .destructive) {
-                                if Ferry.on || Ferry.clearing { Task { [l] in _ = try? await Backstage.call("chats_sync", ["on": false, "have": [], "got": []], to: l) } }      // 走之前让它把对话清掉
+                                Ferry.close(l)      // 那台上的对话也撤：连得上就现在清，连不上的以后再清
                                 (Backstage.link, link, status, chats) = (nil, nil, nil, false)
-                                Ferry.reset()
+                                home.ferrying(true)
                             }
                         } message: { Text("此设备将不再连接该电脑；已交给电脑的任务会继续运行。可在电脑的 Yowo 后台页面中移除此设备。") }
                 }

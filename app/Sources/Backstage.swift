@@ -102,8 +102,8 @@ nonisolated enum Backstage {
         }
         let l = Link(id: inv.id, pub: inv.pub, addrs: at == "relay" ? addrs : [at] + addrs.filter { $0 != at }, phone: phone, name: String(localized: "电脑 \(String(inv.id.prefix(4)))"), relay: inv.relay)
         try Task.checkCancellation()      // 等的时候点了取消：不存
+        await Ferry.close(link)      // 换了一台：原来那台上的对话撤掉；要不要在新的上面显示，重新定
         link = l
-        Ferry.reset()      // 换了一台：要不要在上面显示对话，重新定
         return l
     }
 

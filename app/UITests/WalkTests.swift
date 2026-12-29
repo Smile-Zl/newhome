@@ -1720,11 +1720,11 @@ final class WalkTests: XCTestCase {
         var chat = ""
         for _ in 0..<40 where chat.isEmpty {
             let d = try JSONSerialization.jsonObject(with: Data(try await ask("isle").utf8)) as? [String: Any]
-            chat = (d?["chats"] as? [[String: Any]])?.first { $0["title"] as? String == "文档" }?["id"] as? String ?? ""
+            chat = (d?["chats"] as? [[String: Any]])?.first { ["文档", "写一份本周小结"].contains($0["title"] as? String ?? "") }?["id"] as? String ?? ""
             if chat.isEmpty { try await Task.sleep(for: .seconds(1)) }
         }
         XCTAssertFalse(chat.isEmpty, "电脑上没出现手机上的对话")
-        _ = try await ask("isle_chat_say", ["chat": chat, "text": "现在几点", "provider": ""])
+        _ = try await ask("isle_chat_say", ["chat": chat, "text": "现在几点", "provider": "", "key": "k"])
         XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '悉尼是十一点'")).firstMatch.waitForExistence(timeout: 45), "电脑上聊的没回到手机上")
         XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '现在几点'")).firstMatch.exists)
         sleep(1)

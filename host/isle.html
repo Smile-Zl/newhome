@@ -349,7 +349,10 @@ async function talk(id, isChat = false) {
 let drawn = ''
 async function draw(first) {
   const id = open, box = $('#all'); let d
-  try { d = await ask(chatting ? 'isle_chat' : 'isle_task', { task: id, chat: id }) } catch (e) { return trouble(e.message) }
+  try { d = await ask(chatting ? 'isle_chat' : 'isle_task', { task: id, chat: id }) } catch (e) {
+    if (open === id && e.message === t('没有这段对话')) { drafts.delete(id); drawn = ''; more.value = ''; $('#all').replaceChildren(); return fold() }      // 手机上删了、关掉了：这边不留着
+    return trouble(e.message)
+  }
   if (open !== id || view !== 'talk') return
   const mark = JSON.stringify(d); if (!first && (mark === drawn || String(getSelection()) && $('#all').contains(getSelection().anchorNode))) return      // 正选着字：先不重画
   drawn = mark
@@ -375,10 +378,12 @@ function did(r, x) {
 
   return box
 }
+const once2 = { text: '', key: '' }
 $('#more').onsubmit = async e => {
   e.preventDefault(); const text = more.value.trim(), id = open; if (!text) return
   more.value = ''; grow(more); trouble('')
-  try { await (chatting ? call('isle_chat_say', { chat: id, text, provider: who.value || now.pick }) : call('isle_say', { task: id, text })); await look(); if (open === id) await draw(true) } catch (err) { if (open === id && !more.value) { more.value = text; grow(more) } else drafts.set(id, text); trouble(err.message) }
+  if (once2.text !== id + text) { once2.text = id + text; once2.key = newKey() }      // 回话丢了又发一遍：还是这一句
+  try { await (chatting ? call('isle_chat_say', { chat: id, text, provider: who.value || now.pick, key: once2.key }) : call('isle_say', { task: id, text })); once2.text = ''; await look(); if (open === id) await draw(true) } catch (err) { if (open === id && !more.value) { more.value = text; grow(more) } else drafts.set(id, text); trouble(err.message) }
 }
 let sure
 function unsure() { clearTimeout(sure); sure = null; $('#stop').textContent = t('停止') }      // 换了一件就重新问

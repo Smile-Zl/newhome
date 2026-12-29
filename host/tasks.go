@@ -573,14 +573,12 @@ func (h *Host) runTask(ctx context.Context, stop context.CancelFunc, t Task, run
 	if errors.As(err, &over) {
 		state = "waiting" // 今天额度用完：明天再跑，不算失败
 	}
-	left := 0
 	h.st.Do(func(s *State) error {
 		for i := range s.Tasks {
 			if s.Tasks[i].ID != t.ID {
 				continue
 			}
 			tk := &s.Tasks[i]
-			left = len(tk.Notes)
 			if t.Watch != nil {
 				tk.Watch.LastSeen = t.Watch.LastSeen
 			}
@@ -623,7 +621,7 @@ func (h *Host) runTask(ctx context.Context, stop context.CancelFunc, t Task, run
 		s.log(t.ID, runID, state, firstLine(text, 200))
 		return nil
 	})
-	h.chatDone(t, runID, state, text, res.Files, left)
+	h.chatDone(t, runID, state, text, res.Files)
 	if t.Talk == "" && (!quiet || res.Hit || err != nil || expired) { // 接着聊天说的：人就在电脑前，不往手机上推
 		h.notify(t.Phone)
 	}

@@ -270,9 +270,11 @@ func (h *Host) takeNotes(ctx context.Context, task string) string {
 		return ""
 	}
 	var said []string
+	chat := ""
 	err := h.st.Do(func(s *State) error {
 		for i := range s.Tasks {
 			if s.Tasks[i].ID == task {
+				chat = s.Tasks[i].Talk
 				said, s.Tasks[i].Notes = s.Tasks[i].Notes, nil
 			}
 		}
@@ -280,6 +282,9 @@ func (h *Host) takeNotes(ctx context.Context, task string) string {
 	})
 	if err != nil { // 没存上就还算没看：不然下回又给它看一遍
 		return ""
+	}
+	if chat != "" {
+		h.chatTook(chat, task, len(said))
 	}
 	return strings.Join(said, "\n\n")
 }

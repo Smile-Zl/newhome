@@ -20,25 +20,26 @@ import (
 
 // Host：开着 HTTP 给手机连，后面一个调度器到点就干活
 type Host struct {
-	st      *Store
-	seen    seen
-	mu      sync.Mutex
-	running map[string]context.CancelFunc // 正在跑的：运行编号 → 停下它
-	active  int                           // 正在干活（不算等批准的）的个数
-	waits   map[string]map[string]bool    // 运行编号 → 正在等她批准的那几份（有在等的，这次运行就让出位子）
-	port    int                           // 自己在哪个端口（给 Claude Code 的「先问再做」回来找）
-	browser *Browser
-	pw      map[string]*mcpChild // 运行编号 → 这次开的 Playwright（API 密钥方式用）
-	inboxed map[string]bool      // 运行编号 → 这次读过邮箱或日历：之后往外连的每一步都先问
-	wg      sync.WaitGroup
-	wake    chan struct{}
-	tickets map[string]time.Time // 打开设置页的一次性码 → 到什么时候
-	leaving bool                 // 准备退出：不再领新活
-	taking  int                  // 正在收几批丢进来的文件：没收完不算闲着
-	chats   *chatBook            // 手机上的对话，在电脑上接着聊
-	isleBad bool                 // 屏幕顶上的岛试了几次都没开起来
-	isleStop context.CancelFunc  // 让屏幕顶上的岛重新看一眼开关（见 isle.go）
-	quit    context.CancelFunc // 让整个后台停下（设置页的「退出」、换新版本时用）
+	st       *Store
+	seen     seen
+	mu       sync.Mutex
+	running  map[string]context.CancelFunc // 正在跑的：运行编号 → 停下它
+	active   int                           // 正在干活（不算等批准的）的个数
+	waits    map[string]map[string]bool    // 运行编号 → 正在等她批准的那几份（有在等的，这次运行就让出位子）
+	port     int                           // 自己在哪个端口（给 Claude Code 的「先问再做」回来找）
+	browser  *Browser
+	pw       map[string]*mcpChild // 运行编号 → 这次开的 Playwright（API 密钥方式用）
+	inboxed  map[string]bool      // 运行编号 → 这次读过邮箱或日历：之后往外连的每一步都先问
+	wg       sync.WaitGroup
+	wake     chan struct{}
+	tickets  map[string]time.Time // 打开设置页的一次性码 → 到什么时候
+	leaving  bool                 // 准备退出：不再领新活
+	taking   int                  // 正在收几批丢进来的文件：没收完不算闲着
+	chats    *chatBook            // 手机上的对话，在电脑上接着聊
+	wiping   sync.Mutex           // 抹不要了的对话：一次一趟
+	isleBad  bool                 // 屏幕顶上的岛试了几次都没开起来
+	isleStop context.CancelFunc   // 让屏幕顶上的岛重新看一眼开关（见 isle.go）
+	quit     context.CancelFunc   // 让整个后台停下（设置页的「退出」、换新版本时用）
 }
 
 func NewHost(st *Store) *Host {
@@ -53,7 +54,7 @@ func (h *Host) Serve(ctx context.Context, addr string) error {
 	mux.HandleFunc("GET /setup", h.setup)
 	mux.HandleFunc("GET /isle", h.isle)
 	mux.HandleFunc("POST /setup/enter", h.enter)
-	mux.HandleFunc("GET /hello", func(w http.ResponseWriter, r *http.Request) {      // 手机找后台用：只说是谁，别的不说
+	mux.HandleFunc("GET /hello", func(w http.ResponseWriter, r *http.Request) { // 手机找后台用：只说是谁，别的不说
 		out := map[string]string{"app": "newhome-host", "id": h.st.s.HostID, "pub": h.st.PublicKey()}
 		if n := r.URL.Query().Get("n"); n != "" && len(n) <= 64 && localRequest(r) { // 这台电脑上的命令来确认：是不是认得同一个口令
 			out["proof"] = proof(h.st.adminToken(), n)
@@ -68,7 +69,8 @@ func (h *Host) Serve(ctx context.Context, addr string) error {
 		ln.Close()
 		return err
 	}
-	h.chatsRecover()
+	h.chatsSettle()
+	go h.sweepWipes() // 上次没抹完的
 	if _, p, err := net.SplitHostPort(addr); err == nil {
 		h.port, _ = strconv.Atoi(p)
 	}
@@ -334,23 +336,20 @@ func (h *Host) handle(phone string, c Call) (any, error) {
 		json.Unmarshal(c.Params, &p)
 		return h.Say(phone, p.Task, p.Text)
 	case "chats_sync":
-		var p struct {
-			On   bool        `json:"on"`
-			Have [][2]string `json:"have"`
-			Got  []string    `json:"got"`
-		}
+		var p ChatSync
 		if err := json.Unmarshal(c.Params, &p); err != nil {
 			return nil, errors.New("格式不对")
 		}
-		return h.ChatsSync(phone, p.On, p.Have, p.Got)
+		return h.ChatsSync(phone, p)
 	case "chats_put":
 		var p struct {
+			Epoch int64  `json:"epoch"`
 			Chats []Chat `json:"chats"`
 		}
 		if err := json.Unmarshal(c.Params, &p); err != nil {
 			return nil, errors.New("格式不对")
 		}
-		return "ok", h.ChatsPut(phone, p.Chats)
+		return "ok", h.ChatsPut(phone, p.Epoch, p.Chats)
 	case "cancel":
 		var p struct {
 			Task string `json:"task"`
