@@ -16,6 +16,7 @@ jobs:
           - { on: macos-26, what: 测, to: hand-3 }      # 顺便在 Mac 上把后台的测试跑一遍（钥匙串只有那儿有）
     steps:
       - uses: actions/checkout@v4
+        with: { persist-credentials: false }      # 装别人的东西之前，机器上不留推代码的钥匙
       - uses: actions/setup-go@v5
         with: { go-version: '1.27', cache-dependency-path: host/go.sum }
       - name: Mac 上测后台
@@ -33,13 +34,17 @@ jobs:
       - name: 装中文输入法
         if: matrix.what == '输入法'
         continue-on-error: true
-        timeout-minutes: 12
-        run: |
-          mkdir -Force host/try/out | Out-Null; Start-Transcript host/try/out/ime.txt | Out-Null; date
-          try { Install-Language zh-CN -ErrorAction Stop | Out-String } catch { "Install-Language: $_"; Add-WindowsCapability -Online -Name 'Language.Basic~~~zh-CN~0.0.1.0' | Out-String }
-          $l = New-WinUserLanguageList zh-Hans-CN; Set-WinUserLanguageList $l -Force; Get-WinUserLanguageList | Out-String
-          Set-WinDefaultInputMethodOverride -InputTip '0804:{81D4E9C9-1D3B-41BC-9E6C-4B40BF79E35E}{FA550B04-5AD7-411F-A5AC-CA038EC515D7}'
-          Get-WindowsCapability -Online -Name 'Language.*zh-CN*' | Out-String; Get-ChildItem HKLM:\SOFTWARE\Microsoft\CTF\TIP | Out-String; date; Stop-Transcript | Out-Null
+        timeout-minutes: 5
+        shell: powershell
+        run: |      # 微软拼音在这种机器上装不下来（卡满十二分钟），用小狼毫：固定版本，核对指纹
+          mkdir -Force host/try/out | Out-Null; Start-Transcript host/try/out/ime.txt | Out-Null
+          $f = "$env:TEMP\weasel.exe"; curl.exe -sL -o $f https://github.com/rime/weasel/releases/download/0.18.0/weasel-0.18.0.0-installer.exe
+          if ((Get-FileHash $f).Hash -ne 'f2eebdc008df4516a3392fb581885974a1af4a66aef8609bbdc9f7910b9943a8') { throw '指纹不对' }
+          Start-Process $f /S -Wait; $w = (Get-ChildItem 'C:\Program Files*\Rime\weasel-*' | Select-Object -First 1).FullName; $w
+          Start-Process "$w\WeaselDeployer.exe" /deploy; Start-Process "$w\WeaselServer.exe"; Start-Sleep 25; Get-ChildItem "$env:APPDATA\Rime" | Out-String
+          $tip = '0804:{A3F4CDED-B1E9-41EE-9CA6-7B4D0DE6CB0A}{3D02CAB6-2B8E-4781-BA20-1C9267529467}'
+          $l = New-WinUserLanguageList zh-Hans-CN; $l[0].InputMethodTips.Clear(); $l[0].InputMethodTips.Add($tip); Set-WinUserLanguageList $l -Force; Set-WinDefaultInputMethodOverride -InputTip $tip
+          Get-WinUserLanguageList | Out-String; Get-Process Weasel* | Out-String; Stop-Transcript | Out-Null
       - name: 试
         if: matrix.what != '测'
         continue-on-error: true
