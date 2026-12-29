@@ -20,6 +20,14 @@ jobs:
           tries=$(gh api "repos/$GH_REPO/actions/workflows/check.yml/runs?head_sha=$sha&event=workflow_dispatch&per_page=1" --jq .total_count)
           lost=""; if [ "$status" = completed ] && [ "$ci" != "$sha" ] && [ "${tries:-9}" -lt 4 ]; then lost=1; fi
           if [ "$sha" != "$main" ] || { [ "$status" = completed ] && { [ -z "$runner" ] || [ -n "$lost" ]; }; }; then gh workflow run check.yml --ref main >> now.txt 2>&1 && echo 发起了 >> now.txt; fi
+          # x27 分支：用 Xcode 27 编的那趟。最新的还没发起过，或者上次没排到机器，就发起
+          want=$(gh api "repos/$GH_REPO/commits/x27" --jq .sha 2>/dev/null)
+          if [ -n "$want" ] && [ "$(gh api "repos/$GH_REPO/commits/x27-1" --jq .commit.message 2>/dev/null | head -1)" != "$want" ]; then
+            last=$(gh api "repos/$GH_REPO/actions/workflows/x27.yml/runs?per_page=1&event=workflow_dispatch" --jq '.workflow_runs[0] | [.id, .head_sha, .status] | join(" ")')
+            read i2 s2 t2 <<< "$last"
+            r2=$([ -n "$i2" ] && gh api "repos/$GH_REPO/actions/runs/$i2/jobs" --jq '.jobs[0].runner_name // ""')
+            if [ "$s2" != "$want" ] || { [ "$t2" = completed ] && [ -z "$r2" ]; }; then gh workflow run x27.yml --ref x27 > x27.txt 2>&1 && echo 发起了 >> x27.txt; else echo "$last $r2" > x27.txt; fi
+          fi
           date >> now.txt
           git add -A && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "${{ github.sha }}"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" pong
