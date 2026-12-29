@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>Yowo</title>
+<style>
+:root{--w:88px;--h:9px;--r:5px;--blue:#0a84ff;--dim:#98989f;--fill:#1c1c1e;--spring:linear(0,.009,.035 2.1%,.141 4.4%,.723 12.9%,.938 16.7%,1.017 19.4%,1.056 22.4%,1.067 25.4%,1.061 28.5%,1.007 40.7%,.994 48%,1)}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden;background:transparent}
+body{font:14px/1.45 "Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif;color:#fff;user-select:none;-webkit-user-select:none;cursor:default}
+button,input,textarea,select{font:inherit;color:inherit;border:0;background:none;padding:0}
+button{cursor:pointer;text-align:left}button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:2px solid #4aa3ff;outline-offset:1px}textarea:focus-visible{outline:none}
+.ico{stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;width:18px;height:18px;flex:none}
+.pen{fill:none;stroke:#fff;stroke-width:34;stroke-linecap:round;stroke-linejoin:round;overflow:visible;flex:none}
+.dim{color:var(--dim)}.grow{flex:1;min-width:0}.cut{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+#isle{position:absolute;z-index:3;left:50%;top:0;width:var(--w);height:var(--h);margin-left:calc(var(--w) / -2);border-radius:var(--r);background:#000;overflow:hidden;box-shadow:0 6px 22px #0000003d,0 0 0 .5px #ffffff1f;
+ transition:width .5s var(--spring),height .5s var(--spring),margin-left .5s var(--spring),border-radius .5s var(--spring),top .5s var(--spring)}
+#isle.nub{border-radius:0 0 var(--r) var(--r);box-shadow:0 0 0 .5px #ffffff2e}
+.lay{position:absolute;top:0;left:50%;transform:translateX(-50%) scale(.96);opacity:0;filter:blur(6px);visibility:hidden;transition:opacity .12s,filter .12s,transform .3s,visibility 0s .12s}
+.lay.on{opacity:1;filter:none;visibility:visible;transform:translateX(-50%);transition:opacity .24s .11s,filter .24s .11s,transform .45s .05s var(--spring),visibility 0s}
+#l-nub{width:88px;height:9px}
+#l-hover{width:320px;height:92px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:16px;font-weight:600}
+#l-work{width:320px;height:42px;display:flex;align-items:center;gap:12px;padding:0 18px 0 14px}
+#l-work b{font-weight:500}
+#l-tuck{width:240px;height:38px;display:flex;align-items:center;justify-content:center;gap:9px;padding:0 16px;font-weight:500}
+#l-write,#l-permit,#l-done,#l-tell{width:460px;padding:16px}
+#l-permit{width:420px;padding:20px}
+h2{font-size:16px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+pre{font:12.5px/1.5 Consolas,"Microsoft YaHei UI",monospace;color:#d1d1d6;background:var(--fill);border-radius:10px;padding:9px 12px;margin-top:10px;max-height:132px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+.two{display:flex;gap:10px;margin-top:16px}
+.two button{flex:1;height:38px;border-radius:19px;background:#2c2c2e;font-weight:600;text-align:center}.two .yes{background:var(--blue)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.chip{display:flex;align-items:center;gap:6px;max-width:210px;height:28px;border-radius:14px;background:var(--fill);padding:0 5px 0 10px;font-size:13px}
+.chip .ico{width:14px;height:14px;color:var(--dim)}.chip button{padding:3px;display:grid}.chip.more{padding:0 12px;color:var(--dim)}
+.field{background:var(--fill);border-radius:22px;padding:6px 6px 6px 16px;display:flex;align-items:flex-end;gap:8px}
+.field textarea{flex:1;min-width:0;resize:none;outline:none;max-height:120px;padding:5px 0;line-height:20px;height:30px;user-select:text;-webkit-user-select:text}
+.field textarea::placeholder{color:#8e8e93}
+.field select{appearance:none;color:var(--dim);font-size:13px;max-width:120px;height:32px;text-align:right;cursor:pointer;text-overflow:ellipsis}.field option{color:#000}
+.go{width:32px;height:32px;border-radius:50%;background:var(--blue);display:grid;place-items:center;flex:none}.go .ico{width:17px;height:17px;stroke-width:2.2}.go:disabled{background:#3a3a3c;opacity:1;color:#8e8e93}
+.rows{margin-top:10px}.rows h3{font-size:12px;font-weight:400;padding:4px 8px}
+.row{display:flex;align-items:center;gap:12px;width:100%;min-height:38px;padding:6px 8px;border-radius:11px}.row:hover{background:var(--fill)}.row .ico{color:var(--dim)}
+.foot{display:flex;align-items:center;gap:4px;margin-top:6px}.foot button{color:var(--dim);font-size:13px;padding:5px 8px;border-radius:8px}.foot button:hover{color:#fff}
+.err{color:#ff6961;font-size:13px;padding:8px 8px 0;overflow-wrap:anywhere}
+.hold{overflow:auto;overscroll-behavior:contain;user-select:text;-webkit-user-select:text}
+.hold::-webkit-scrollbar{width:6px}.hold::-webkit-scrollbar-thumb{background:#48484c;border-radius:3px}
+.said{white-space:pre-wrap;overflow-wrap:anywhere}
+#l-tell .hold{max-height:220px;margin:8px 0 12px;color:#e5e5ea}
+#l-talk{width:460px;padding:14px 16px 16px}
+#l-talk header{display:flex;align-items:center;gap:6px;margin-bottom:10px;font-weight:600;font-size:15px}
+#l-talk header button{color:var(--dim);font-weight:400;font-size:13px;padding:5px 8px;border-radius:8px}#l-talk header button:hover{color:#fff}
+#l-talk .hold{max-height:min(430px,calc(100vh - 190px));margin:0 -8px 12px;padding:0 8px}
+.me{margin:0 0 14px auto;width:max-content;max-width:82%;background:#2c2c2e;border-radius:17px;padding:8px 14px;white-space:pre-wrap;overflow-wrap:anywhere}.me small{display:block;color:var(--dim)}
+.did{margin-bottom:16px}.did .said{margin-top:8px}
+.step{display:flex;align-items:center;gap:9px;color:var(--dim);font-size:13px;padding:2px 0}.step .ico{width:14px;height:14px}.step.now{color:#fff}
+.file{display:flex;align-items:center;gap:10px;background:var(--fill);border-radius:12px;padding:9px 12px;margin-top:8px;width:100%;cursor:grab}.file:hover{background:#2c2c2e}.file .ico{color:var(--dim)}
+
+/* 做好的那张纸：从岛底下吐出来，拖走就是文件 */
+#slot{position:absolute;z-index:2;left:50%;top:32px;width:216px;margin-left:-108px;height:236px;overflow:hidden;pointer-events:none}
+#paper{position:absolute;left:30px;top:0;width:156px;height:204px;background:#fff;color:#1d1d1f;border-radius:0 0 5px 5px;box-shadow:0 10px 20px #0003;transform:translateY(-250px);padding:22px 14px 0;cursor:grab;overflow:hidden;transition:transform .35s ease-in}
+#paper.out{transform:none;transition:transform 1.3s steps(9);pointer-events:auto}
+#paper.held{opacity:.25}
+#paper h4{font-size:11.5px;line-height:1.35;margin-bottom:6px;overflow-wrap:anywhere;max-height:47px;overflow:hidden}
+#paper p{font-size:7.5px;line-height:1.55;color:#48484a;white-space:pre-wrap;overflow-wrap:anywhere;height:118px;overflow:hidden}
+#paper s{display:block;height:4px;border-radius:2px;background:#d9d9dd;margin:7px 0}
+#paper em{position:absolute;right:10px;bottom:8px;font:600 10px/18px inherit;font-style:normal;background:#1d1d1f;color:#fff;border-radius:9px;padding:0 7px}
+
+.pen path{stroke-dasharray:1;stroke-dashoffset:0}
+.busy .pen path{animation:write 2.6s cubic-bezier(.45,.05,.4,1) infinite}.busy .pen path+path{animation-name:write2}
+@keyframes write{0%{stroke-dashoffset:1}62%,88%{stroke-dashoffset:0;opacity:1}98%,100%{stroke-dashoffset:0;opacity:0}}
+@keyframes write2{0%,58%{stroke-dashoffset:1;opacity:0}59%{opacity:1}76%,88%{stroke-dashoffset:0;opacity:1}98%,100%{stroke-dashoffset:0;opacity:0}}
+@media (prefers-reduced-motion:reduce){*,.lay,.lay.on,#paper.out{transition-duration:.01s!important;transition-delay:0s!important}.busy .pen path{animation:none!important}}
+[hidden]{display:none!important}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+<symbol id="ok" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+<symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="doc" viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H6zM14 3v5h5M9 13h7M9 17h5"/></symbol>
+<symbol id="bub" viewBox="0 0 24 24"><path d="M5 5h14a2 2 0 012 2v8a2 2 0 01-2 2h-7l-5 4v-4H5a2 2 0 01-2-2V7a2 2 0 012-2z"/></symbol>
+<symbol id="iph" viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/></symbol>
+<symbol id="dot" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.5"/></symbol>
+</defs></svg>
+<div id="slot"><div id="paper" role="button" aria-label="打开文件"></div></div>
+<div id="isle" class="nub">
+  <div class="lay on" id="l-nub" role="button" tabindex="0" aria-label="打开 Yowo"></div>
+  <div class="lay" id="l-hover"><span data-t>松开以添加</span></div>
+  <div class="lay" id="l-write">
+    <div class="chips" id="chips" hidden></div>
+    <form class="field" id="new"><textarea rows="1" aria-label="输入要做的事" placeholder="输入要做的事"></textarea><select id="who" aria-label="执行任务的 AI"></select><button class="go" aria-label="发送" disabled><svg class="ico"><use href="#up"/></svg></button></form>
+    <div class="err" id="err" hidden></div>
+    <div class="rows" id="list"></div>
+    <div class="foot"><button id="set" type="button" data-t>设置</button></div>
+  </div>
+  <div class="lay busy" id="l-work" role="button" tabindex="0"><svg class="pen" data-pen width="27" height="22"></svg><b class="grow cut"></b><span class="dim" id="clock"></span></div>
+  <div class="lay" id="l-permit"></div>
+  <div class="lay" id="l-tuck" role="button" tabindex="0"><svg class="ico"><use href="#ok"/></svg><span class="cut"></span></div>
+  <div class="lay" id="l-tell"></div>
+  <div class="lay" id="l-talk"><header><span class="grow cut" id="name"></span><button id="stop" type="button" data-t hidden>停止</button><button id="fold" type="button" data-t>收起</button></header><div class="hold" id="all" tabindex="-1"></div>
+    <form class="field" id="more"><textarea rows="1" aria-label="补充要求" placeholder="补充要求"></textarea><button class="go" aria-label="发送" disabled><svg class="ico"><use href="#up"/></svg></button></form><div class="err" id="err2" hidden></div></div>
+</div>
+<script>
+'use strict'
+const EN = !/^zh/i.test(navigator.language), D = EN ? {
+  '打开 Yowo': 'Open Yowo', '打开文件': 'Open File', '松开以添加': 'Drop to Add', '输入要做的事': 'What needs doing?', '执行任务的 AI': 'AI for this task', '发送': 'Send', '设置': 'Settings', '停止': 'Stop', '确认停止': 'Confirm Stop', '收起': 'Close', '补充要求': 'Add a request',
+  '最近': 'Recent', '请先选择执行任务的 AI': 'Choose an AI for tasks first', '允许': 'Allow', '不允许': 'Don’t Allow', '在电脑上执行此命令？': 'Run this command?', '等待允许': 'Needs permission', '正在准备': 'Preparing', '等待开始': 'Waiting to start', '已完成': 'Done', '未完成': 'Not finished', '已停止': 'Stopped', '已中断': 'Interrupted', '进行中': 'In progress',
+  '今日额度已用完，明天继续': 'Daily limit reached. Continues tomorrow.', '继续': 'Continue', '查看': 'View', '知道了': 'OK', '一段文字': 'Text', '移除': 'Remove', '每天': 'Daily', '每周': 'Weekly', '监测网页': 'Watching a page', '接着做': 'Continue', '后台未运行': 'The service isn’t running', '正在添加文件': 'Adding files',
+} : {}
+const t = s => Object.hasOwn(D, s) ? D[s] : s, $ = (s, e = document) => e.querySelector(s), $$ = (s, e = document) => [...e.querySelectorAll(s)]
+if (EN) { document.documentElement.lang = 'en'; for (const e of $$('[data-t]')) e.textContent = t(e.textContent); for (const e of $$('[aria-label]')) e.ariaLabel = t(e.ariaLabel); for (const e of $$('[placeholder]')) e.placeholder = t(e.placeholder) }
+const PEN = ['M290 548 290 560 289 584 288 608 288 632 287 656 287 668 288 674 291 680 295 684 301 686 307 685 319 681 329 674 337 664 343 654 353 639 363 623 372 608 382 593 392 577 401 562 408 552 408 558 405 573 402 588 399 603 396 617 394 632 391 646 389 660 387 674 385 688 383 702 381 715 379 729 378 742 376 755 375 768 374 781 373 793 372 806 371 818 372 831 371 844 369 856 363 867 356 877 347 885 337 891 325 895 313 897 301 896 290 893 279 887 270 879 262 870 257 859 253 847 252 834 253 822 257 810 263 799 271 790 280 782 291 777 303 774 315 773 327 775 338 779 348 786 357 794 364 804 371 814 379 824 386 835 392 846 398 858 403 870 407 875 419 871 430 864 439 854 446 843 452 831 457 820 462 807 466 794 470 782 471 775 474 789 476 802 478 815 481 828 485 840 489 853 495 863 503 872 509 875 521 874 532 869 542 861 549 850 555 839 560 826 564 814 567 801 570 787 572 778', 'M669 815 667 828 663 840 655 850 646 858 634 863 622 865 610 863 598 858 589 850 581 840 577 828 575 815 577 802 581 790 589 780 598 772 610 767 622 765 634 767 646 772 655 780 663 790 667 802 669 815']
+for (const s of $$('[data-pen]')) { s.setAttribute('viewBox', '232 528 457 389'); s.innerHTML = PEN.map(d => `<path pathLength="1" d="${d}"/>`).join('') }
+function el(tag, o = {}, ...kids) { const e = Object.assign(document.createElement(tag), o); e.append(...kids.filter(k => k != null)); return e }
+function ico(id) { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), u = document.createElementNS('http://www.w3.org/2000/svg', 'use'); s.setAttribute('class', 'ico'); u.setAttribute('href', '#' + id); s.append(u); return s }
+
+/* 跟后台说话：网址 # 后面是一次性码，换成口令只记在这一页里 */
+const once = location.hash.slice(1); let key = ''
+history.replaceState(null, '', location.pathname)
+const post = o => window.chrome?.webview?.postMessage(JSON.stringify(o))
+async function call(op, body) {
+  let r
+  try { r = await fetch('/admin/' + op, { method: 'POST', headers: { 'X-Admin': key, 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }) } catch { throw new Error(t('后台未运行')) }
+  const s = await r.text()
+  if (!r.ok) throw new Error(s.trim())
+  return s
+}
+const ask = async (op, body) => JSON.parse(await call(op, body))
+
+/* 现在是哪一种样子。user：是人点开的（写、看），别的事不打断它 */
+let view = 'nub', user = false, now = { tasks: [], providers: [], pick: '' }, files = [], quote = '', open = '', shown = null, busy = false, away = false
+const folded = new Set(), tucked = new Set(), quick = new Map(), clip = new Map()
+const isle = $('#isle'), paper = $('#paper'), RADIUS = { nub: 5, hover: 34, work: 21, tuck: 19, permit: 32, write: 32, tell: 32, talk: 32 }
+let shrink
+function size() {
+  const l = $('#l-' + view), w = l.offsetWidth, h = l.offsetHeight, top = view === 'nub' ? 0 : 6
+  isle.style.setProperty('--w', w + 'px'); isle.style.setProperty('--h', h + 'px'); isle.style.setProperty('--r', RADIUS[view] + 'px'); isle.style.top = top + 'px'
+  const out = paper.classList.contains('out'), W = view === 'nub' ? w : Math.max(w + 44, out ? 216 : 0), H = view === 'nub' ? h + 3 : Math.max(top + h + 30, out ? 268 : 0)
+  const next = [Math.round(innerWidth / 2 - W / 2), 0, W, Math.min(H, innerHeight)]      // 岛真正占的那一块，旁边点得穿
+  clearTimeout(shrink)
+  const was = size.was || next
+  if (next[2] < was[2] || next[3] < was[3]) { const both = [Math.min(next[0], was[0]), 0, Math.max(next[2], was[2]), Math.max(next[3], was[3])]; tell(both); shrink = setTimeout(() => tell(next), 520) } else tell(next)
+}
+function tell(r) { if (String(size.was) !== String(r)) { size.was = r; post({ region: r }) } }
+function show(v, byUser = false) {
+  const was = view, mine = user
+  view = v; user = byUser
+  isle.classList.toggle('nub', v === 'nub')
+  for (const l of $$('.lay')) l.classList.toggle('on', l.id === 'l-' + v)
+  size()
+  if (mine && !byUser) post({ calm: true })
+  if (was !== v && byUser) { const f = $(`#l-${v} textarea`); if (f) setTimeout(() => f.focus({ preventScroll: true }), 60) }
+}
+new ResizeObserver(size).observe($('#l-write')); for (const v of ['permit', 'tell', 'talk']) new ResizeObserver(() => view === v && size()).observe($('#l-' + v))
+addEventListener('resize', size)
+
+/* 步骤写成一句：连着做的同一种并成一句 */
+function rows(steps) {
+  const out = []
+  for (let i = 0; i < steps.length;) {
+    const [act, arg] = steps[i], same = [arg]; let k = i + 1
+    if (!['note', 'ask', 'tool'].includes(act)) while (k < steps.length && steps[k][0] === act) same.push(steps[k++][1])
+    const s = words(act, same); if (s) out.push(s); i = k
+  }
+  return out
+}
+function words(act, all) {
+  const one = all.at(-1) || '', n = all.length, kinds = new Set(all).size
+  const zh = { read: kinds > 1 ? `读取 ${kinds} 个文件` : `读取 ${one}`, write: kinds > 1 ? `编写 ${kinds} 个文件` : `编写 ${one}`, find: '查找文件', web: kinds > 1 ? `查看 ${kinds} 个网页` : `查看网页 ${one}`, search: n > 1 ? `搜索 ${n} 次` : `搜索「${one}」`, run: n > 1 ? `执行 ${n} 条命令` : `执行命令：${one}`, browse: `操作网页 ${one}`, shot: '截取画面', mail: '查看邮件', calendar: '查看日历', ask: `请求确认：${one}`, tool: `使用工具：${one}` }
+  const en = { read: kinds > 1 ? `Read ${kinds} files` : `Read ${one}`, write: kinds > 1 ? `Wrote ${kinds} files` : `Writing ${one}`, find: 'Searching files', web: kinds > 1 ? `Viewed ${kinds} pages` : `Viewing ${one}`, search: n > 1 ? `Searched ${n} times` : `Searching “${one}”`, run: n > 1 ? `Ran ${n} commands` : `Running: ${one}`, browse: `Using web page ${one}`, shot: 'Taking a screenshot', mail: 'Checking mail', calendar: 'Checking calendar', ask: `Asking: ${one}`, tool: `Using ${one}` }
+  return ((EN ? en : zh)[act] ?? one).trim()
+}
+const live = x => x.run && (x.run.state === 'running' || x.run.state === 'waiting' && x.run.wait !== 'quota')
+const starting = x => x.state === 'active' && !x.watch && !x.kind && (!x.run || x.run.ended && new Date(x.run.ended) < new Date(x.at) && !x.run.wait) && new Date(x.next) - Date.now() < 60e3
+function status(x) {
+  if (x.ask) return t('等待允许')
+  if (live(x)) return t('进行中')
+  if (starting(x)) return t('等待开始')
+  if (x.run?.wait === 'quota') return t('今日额度已用完，明天继续')
+  if (x.state === 'active' && x.watch) return t('监测网页')
+  if (x.state === 'active' && x.kind) return t(x.kind === 'daily' ? '每天' : '每周')
+  return t({ done: '已完成', failed: '未完成', cancelled: '已停止', interrupted: '已中断' }[x.run?.state] || '已停止')
+}
+const FRESH = 12 * 3600e3
+const result = x => x.run && ['done', 'failed', 'interrupted'].includes(x.run.state) && !x.seen && Date.now() - new Date(x.run.ended || x.run.started) < FRESH
+
+/* 该摆什么：要点头的最先，然后正在做的，再是刚做好的 */
+function settle() {
+  if (user || away || view === 'hover' || busy) return
+  const asks = now.tasks.filter(x => x.ask), wait = asks.find(x => !folded.has(x.ask.id)), on = now.tasks.filter(x => live(x) || starting(x))
+  if (wait) return permit(wait)
+  const news = now.tasks.filter(x => result(x) && (!x.from || quick.get(x.run.id) !== 0))
+  if (news[0]) return done(news[0])
+  if (asks[0]) return work(asks[0], t('等待允许'), on.length)
+  if (on[0]) return work(on[0], rows(on[0].run?.steps || []).at(-1) || t(on[0].run ? '正在准备' : '等待开始'), on.length)
+  shown = null; put(null); if (view !== 'nub') show('nub')
+}
+function work(x, text, n) {
+  shown = x; put(null)
+  const b = $('#l-work b'); if (b.textContent !== text) b.textContent = text
+  $('#l-work').ariaLabel = x.title + ' ' + text; $('#l-work').dataset.n = n > 1 ? n : ''
+  tick(); if (view !== 'work') show('work')
+}
+function tick() {
+  if (view !== 'work' || !shown) return
+  const from = shown.run && !shown.run.ended ? new Date(shown.run.started) : null, n = from ? Math.max(0, Math.floor((Date.now() - from) / 1000)) : 0, many = $('#l-work').dataset.n
+  $('#clock').textContent = (many ? '×' + many + '  ' : '') + (from ? (n >= 3600 ? Math.floor(n / 3600) + ':' + String(Math.floor(n / 60) % 60).padStart(2, '0') : Math.floor(n / 60)) + ':' + String(n % 60).padStart(2, '0') : '')
+}
+function permitBox(x) {
+  let [head, ...rest] = x.ask.question.trim().split('\n'); const code = rest.join('\n').trim()
+  if (/^允许在电脑上执行这条命令吗/.test(head)) head = t('在电脑上执行此命令？')
+  const box = el('div', {}, el('h2', { textContent: head }), code ? el('pre', { textContent: code, tabIndex: 0 }) : null)
+  const say = yes => async () => { $$('button', box).forEach(b => b.disabled = true); busy = false
+    try { await call('isle_answer', { approval: x.ask.id, yes: yes ? '1' : '0' }) } catch (e) { trouble(e.message) }
+    folded.add(x.ask.id); x.ask = null; if (!user) { shown = null; settle() } look() }
+  box.append(el('div', { className: 'two' }, el('button', { type: 'button', textContent: t('不允许'), onclick: say(false) }), el('button', { type: 'button', className: 'yes', textContent: t('允许'), onclick: say(true) })))
+  return box
+}
+function permit(x) {
+  if (view === 'permit' && shown?.ask?.id === x.ask.id) return
+  shown = x; put(null)
+  $('#l-permit').replaceChildren(el('p', { className: 'dim cut', textContent: x.title, style: 'font-size:12px;margin-bottom:6px' }), permitBox(x)); show('permit')
+}
+function done(x) {
+  const r = x.run, same = shown?.run?.id === r.id && ['tuck', 'tell'].includes(view)
+  if (x.from && !quick.has(r.id)) { quick.set(r.id, 1); setTimeout(() => { quick.set(r.id, 0); settle() }, 8000) }      // 手机上交代的：露一下就收，结果在手机上看
+  if (same) return
+  shown = x
+  if (r.state === 'done' && (r.files.length || x.from)) {
+    $('#l-tuck span').textContent = x.title + ' ' + t('已完成'); show('tuck'); put(x.from ? null : x)
+    if (!x.from) hush(r.id)
+    return
+  }
+  put(null)
+  const good = r.state === 'done', text = good ? r.summary || t('已完成') : r.error || t('未完成')
+  $('#l-tell').replaceChildren(el('h2', { textContent: good ? x.title : t(r.state === 'interrupted' ? '已中断' : '未完成') }), el('div', { className: 'hold said', textContent: text, tabIndex: 0 }),
+    el('div', { className: 'two', style: 'margin-top:0' }, el('button', { type: 'button', textContent: t('知道了'), onclick: () => seen(x) }), el('button', { type: 'button', textContent: t(good ? '接着做' : '查看'), onclick: () => { seen(x); talk(x.id) } })))
+  show('tell')
+}
+async function seen(x) { x.seen = true; if (!user) { shown = null; settle() } try { await call('isle_seen', { task: x.id, run: x.run.id }) } catch {} }
+
+/* 纸 */
+let retract
+function hush(id) { clearTimeout(retract); retract = setTimeout(() => { if (view === 'tuck' && shown?.run?.id === id && !paper.matches(':hover') && !isle.matches(':hover')) { tucked.add(id); put(null) } else if (view === 'tuck') hush(id) }, 15000) }
+async function put(x) {
+  if (!x || tucked.has(x.run.id)) { if (paper.classList.contains('out')) { paper.classList.remove('out', 'held'); size() } return }
+  const f = x.run.files, id = x.run.id
+  if (paper.dataset.run !== id) {
+    paper.dataset.run = id
+    let text = clip.get(id)
+    if (text === undefined) { try { text = await call('isle_peek', { run: id, names: f[0] }) } catch { text = '' } clip.set(id, text) }
+    if (shown?.run?.id !== id) return
+    paper.replaceChildren(el('h4', { textContent: f[0] }), ...(text ? [el('p', { textContent: text.replace(/^[#>*\-\s]+/gm, '').replace(/[*`|]/g, ' ') })] : [96, 80, 92, 70, 88, 60].map(w => el('s', { style: `width:${w}%` }))), ...(f.length > 1 ? [el('em', { textContent: EN ? f.length + ' files' : f.length + ' 份' })] : []))
+  }
+  paper.classList.remove('held'); paper.classList.add('out'); size()
+}
+let carrying = null
+function carry(node, run, names, tap) {      // 按住拖走就是文件，点一下是打开
+  node.addEventListener('pointerdown', e => {
+    if (e.button) return
+    e.preventDefault()
+    const x = e.screenX, y = e.screenY, end = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up) }
+    const move = e => { if (Math.hypot(e.screenX - x, e.screenY - y) > 5) { end(); carrying = node; node.classList.add('held'); post({ drag: { run: run(), names: names() } }) } }
+    const up = () => { end(); tap() }
+    addEventListener('pointermove', move); addEventListener('pointerup', up)
+  })
+}
+carry(paper, () => paper.dataset.run, () => shown.run.files, () => { const x = shown; post({ open: { run: x.run.id, names: x.run.files.slice(0, 5) } }); seen(x) })
+
+/* 写 */
+const write = $('#new textarea'), more = $('#more textarea'), who = $('#who')
+function grow(a) { a.style.height = '30px'; a.style.height = Math.min(120, a.scrollHeight) + 'px'; ready() }
+function ready() { $('#new .go').disabled = busy || !write.value.trim() || !now.providers.length; $('#more .go').disabled = !more.value.trim() }
+for (const a of [write, more]) { a.addEventListener('input', () => grow(a)); a.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); a.form.requestSubmit() } }) }
+function trouble(s, at = '#err') { for (const e of ['#err', '#err2']) { $(e).textContent = s; $(e).hidden = !s } if (s && !user) compose() }
+function chips() {
+  const names = files.map(p => p.split(/[\\/]/).pop() || p), box = $('#chips'), few = names.slice(0, 5)
+  box.replaceChildren(...few.map((n, i) => el('span', { className: 'chip' }, ico('doc'), el('span', { className: 'cut', textContent: n, title: files[i] }), el('button', { type: 'button', ariaLabel: t('移除'), onclick: () => { files.splice(i, 1); chips() } }, ico('x')))),
+    names.length > 5 ? el('span', { className: 'chip more', textContent: '+' + (names.length - 5) }) : null || '', quote ? el('span', { className: 'chip' }, ico('doc'), el('span', { className: 'cut', textContent: t('一段文字'), title: quote.slice(0, 300) }), el('button', { type: 'button', ariaLabel: t('移除'), onclick: () => { quote = ''; chips() } }, ico('x'))) : '')
+  box.hidden = !files.length && !quote; list()
+}
+function list() {
+  const all = now.tasks.slice(0, files.length || quote ? 0 : 5)
+  $('#list').replaceChildren(...(now.providers.length ? [] : [el('button', { className: 'row', type: 'button', onclick: setup }, ico('dot'), el('span', { className: 'grow', textContent: t('请先选择执行任务的 AI') }))]),
+    ...(all.length ? [el('h3', { className: 'dim', textContent: t('最近') })] : []), ...all.map(x => el('button', { className: 'row', type: 'button', onclick: () => talk(x.id) }, ico(x.from ? 'iph' : 'bub'), el('span', { className: 'grow cut', textContent: x.title }), el('span', { className: 'dim', textContent: status(x), style: 'font-size:13px;white-space:nowrap' }))))
+  who.replaceChildren(...now.providers.map(p => el('option', { value: p.id, textContent: p.name }))); who.value = who.dataset.mine && now.providers.some(p => p.id === who.dataset.mine) ? who.dataset.mine : now.pick; if (who.selectedIndex < 0) who.selectedIndex = 0
+  who.hidden = now.providers.length < 2; ready()
+}
+who.onchange = () => { who.dataset.mine = who.value }
+function compose() { put(null); chips(); if (view !== 'write') { show('write', true); grow(write) } else user = true }
+function fold() { trouble(''); open = ''; user = false; post({ calm: true }); shown = null; view = 'x'; settle(); if (view === 'x') show('nub') }
+const setup = () => { call('isle_setup').catch(e => trouble(e.message)); fold() }
+$('#set').onclick = setup; $('#fold').onclick = fold
+$('#new').onsubmit = async e => {
+  e.preventDefault()
+  if ($('#new .go').disabled) return
+  busy = true; ready(); trouble('')
+  if (files.length) trouble(t('正在添加文件'))
+  try {
+    await call('isle_new', { text: write.value.trim() + (quote ? '\n\n「' + quote + '」' : ''), provider: who.value, files: files.join('\n') })
+    write.value = ''; files = []; quote = ''; grow(write); busy = false; await look(); fold()
+  } catch (e) { busy = false; trouble(e.message) }
+  ready()
+}
+
+/* 看一件：说过的话、做到哪 */
+async function talk(id) {
+  open = id; trouble(''); more.value = ''; grow(more); $('#all').replaceChildren(); $('#stop').hidden = true; $('#name').textContent = now.tasks.find(x => x.id === id)?.title || ''
+  put(null); show('talk', true); await draw(true)
+}
+let drawn = ''
+async function draw(first) {
+  const id = open, box = $('#all'); let d
+  try { d = await ask('isle_task', { task: id }) } catch (e) { return trouble(e.message) }
+  if (open !== id || view !== 'talk') return
+  const mark = JSON.stringify(d); if (!first && mark === drawn) return
+  drawn = mark
+  const end = first || box.scrollHeight - box.scrollTop - box.clientHeight < 40, x = d.task
+  $('#name').textContent = x.title; $('#stop').hidden = !(live(x) || starting(x) || x.state === 'active'); $('#more').hidden = x.watch || x.state !== 'active' && !!x.kind
+  const all = [...d.words.map(w => [w.at, me(w)]), ...d.runs.map(r => [r.started, did(r, x)])].sort((a, b) => new Date(a[0]) - new Date(b[0])).map(a => a[1])
+  if (x.ask) all.push(permitBox(x))
+  box.replaceChildren(...all); if (end) box.scrollTop = box.scrollHeight
+  size()
+  if (x.run && !x.seen && x.run.ended && x.run.state !== 'running') { x.seen = true; const mine = now.tasks.find(y => y.id === id); if (mine) mine.seen = true; call('isle_seen', { task: id, run: x.run.id }).catch(() => {}) }
+}
+const me = w => el('div', { className: 'me' }, ...(w.files?.length ? [el('small', { textContent: w.files.join('、') })] : []), w.text)
+function did(r, x) {
+  const on = r.state === 'running' || r.state === 'waiting', all = rows(r.steps), some = on ? all.slice(-5) : []
+  const box = el('div', { className: 'did' }, ...some.map((s, i) => el('div', { className: 'step' + (i === some.length - 1 && r.state === 'running' ? ' now' : '') }, ico(i === some.length - 1 && r.state === 'running' ? 'dot' : 'ok'), el('span', { className: 'cut', textContent: s }))))
+  if (on && !some.length) box.append(el('div', { className: 'step now', textContent: t('正在准备') }))
+  if (r.wait === 'quota') box.append(el('div', { className: 'step', textContent: t('今日额度已用完，明天继续') }))
+  if (r.summary) box.append(el('div', { className: 'said', textContent: r.summary }))
+  if (!on && r.state !== 'done') box.append(el('div', { className: 'step', textContent: r.state === 'cancelled' ? t('已停止') : (r.state === 'interrupted' ? t('已中断') : r.error || t('未完成')) }))
+  for (const f of r.files) { const b = el('button', { className: 'file', type: 'button' }, ico('doc'), el('span', { className: 'grow cut', textContent: f })); carry(b, () => r.id, () => [f], () => post({ open: { run: r.id, names: [f] } })); b.onkeydown = e => { if (e.key === 'Enter') post({ open: { run: r.id, names: [f] } }) }; box.append(b) }
+  return box
+}
+$('#more').onsubmit = async e => {
+  e.preventDefault(); const text = more.value.trim(); if (!text) return
+  more.value = ''; grow(more); trouble('')
+  try { await call('isle_say', { task: open, text }); await look(); await draw(true) } catch (err) { more.value = text; grow(more); trouble(err.message) }
+}
+{ let sure, b = $('#stop'); b.onclick = async () => { if (!sure) { b.textContent = t('确认停止'); sure = setTimeout(() => { sure = null; b.textContent = t('停止') }, 3000); return }
+  clearTimeout(sure); sure = null; b.textContent = t('停止'); try { await call('isle_stop', { task: open }); await look(); await draw(true) } catch (e) { trouble(e.message) } } }
+
+/* 点、拖进来、点别处 */
+const press = (n, f) => { n.addEventListener('click', f); n.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); f() } }) }
+press($('#l-nub'), compose); $('#l-nub').addEventListener('pointerdown', e => e.preventDefault())
+press($('#l-work'), () => { const x = shown; if (!x) return compose(); if (x.ask) { folded.delete(x.ask.id); return permit(x) } talk(x.id) })
+press($('#l-tuck'), () => { const x = shown; if (!x.from && !paper.classList.contains('out')) { tucked.delete(x.run.id); put(x); hush(x.run.id) } else talk(x.id) })
+addEventListener('keydown', e => { if (e.key === 'Escape') leave() })
+addEventListener('blur', () => { if (!carrying) setTimeout(() => { if (!document.hasFocus()) leave() }, 120) })
+addEventListener('pointerdown', e => { if (!e.target.closest('#isle,#paper')) leave() })
+function leave() { if (view === 'permit') { folded.add(shown.ask.id); shown = null; view = 'x'; settle(); post({ calm: true }) } else if (user && !busy) fold() }
+let depth = 0
+const has = e => [...(e.dataTransfer?.types || [])].some(x => x === 'Files' || x === 'text/plain')
+addEventListener('dragenter', e => { if (!has(e)) return; e.preventDefault(); if (!depth++ && view !== 'write' && !carrying) { put(null); show('hover') } })
+addEventListener('dragover', e => { if (has(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy' } })
+addEventListener('dragleave', e => { if (depth && !--depth && view === 'hover') { view = 'x'; shown = null; settle(); if (view === 'x') show('nub') } })
+addEventListener('drop', e => {
+  e.preventDefault(); depth = 0; if (carrying) return
+  if (e.dataTransfer.files.length) { window.chrome?.webview?.postMessageWithAdditionalObjects?.('files', e.dataTransfer.files); compose(); return }
+  const s = e.dataTransfer.getData('text/plain').trim(); if (s) quote = s.slice(0, 12000)
+  compose()
+})
+
+/* 窗口那边说的 */
+window.yowo = {
+  given(paths) { for (const p of paths) if (!files.includes(p)) files.push(p); compose() },
+  dragged(ok) { const n = carrying; carrying = null; n?.classList.remove('held'); dispatchEvent(new PointerEvent('pointerup')); if (n === paper && ok && shown) seen(shown) },
+  trouble(s) { trouble(s) },
+  away(on) { away = on; if (!on) look() },
+}
+async function look() {
+  try { now = await ask('isle') } catch { return }
+  if (view === 'write') list()
+  if (view === 'talk') draw()
+  settle()
+}
+async function loop() { await look(); setTimeout(loop, away ? 8000 : now.tasks.some(x => live(x) || starting(x)) || user ? 1500 : 5000) }
+setInterval(tick, 500)
+;(async () => {
+  const r = await fetch('/setup/enter', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: once }) })
+  if (r.ok) { key = await r.text(); size(); loop() }
+})()
+</script>
+</body></html>

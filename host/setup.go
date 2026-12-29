@@ -39,7 +39,10 @@ func localRequest(r *http.Request) bool {
 	return name == "127.0.0.1" || name == "localhost"
 }
 
-func (h *Host) setup(w http.ResponseWriter, r *http.Request) {
+func (h *Host) setup(w http.ResponseWriter, r *http.Request) { localPage(w, r, setupPage) }
+
+// 只给这台电脑看的一页：页面本身不含秘密
+func localPage(w http.ResponseWriter, r *http.Request, page []byte) {
 	if !localRequest(r) {
 		http.Error(w, "只能在这台电脑上打开", 403)
 		return
@@ -53,7 +56,7 @@ func (h *Host) setup(w http.ResponseWriter, r *http.Request) {
 	} {
 		w.Header().Set(k, v)
 	}
-	w.Write(setupPage)
+	w.Write(page)
 }
 
 type pagePhone struct {
@@ -77,6 +80,7 @@ type pageInfo struct {
 	Found     map[string]bool `json:"found"` // 这台电脑上装了哪个
 	Autostart bool            `json:"autostart"`
 	Active    int             `json:"active"`
+	Isle      *bool           `json:"isle,omitempty"` // 屏幕顶上的岛开没开；这种电脑没有就不给
 }
 
 func (h *Host) pageInfo() pageInfo {
@@ -85,6 +89,10 @@ func (h *Host) pageInfo() pageInfo {
 	for id, name := range map[string]string{"claude-code": "claude", "codex": "codex"} {
 		_, err := exec.LookPath(name)
 		p.Found[id] = err == nil
+	}
+	if isleCan {
+		on := h.isleOn()
+		p.Isle = &on
 	}
 	h.st.Read(func(s *State) {
 		for _, x := range s.Phones {

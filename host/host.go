@@ -33,6 +33,7 @@ type Host struct {
 	wake    chan struct{}
 	tickets map[string]time.Time // 打开设置页的一次性码 → 到什么时候
 	leaving bool                 // 准备退出：不再领新活
+	isleStop context.CancelFunc  // 让屏幕顶上的岛重新看一眼开关（见 isle.go）
 	quit    context.CancelFunc // 让整个后台停下（设置页的「退出」、换新版本时用）
 }
 
@@ -46,6 +47,7 @@ func (h *Host) Serve(ctx context.Context, addr string) error {
 	mux.HandleFunc("POST /call", h.call)
 	mux.HandleFunc("POST /admin/{op}", h.admin)
 	mux.HandleFunc("GET /setup", h.setup)
+	mux.HandleFunc("GET /isle", h.isle)
 	mux.HandleFunc("POST /setup/enter", h.enter)
 	mux.HandleFunc("GET /hello", func(w http.ResponseWriter, r *http.Request) {      // 手机找后台用：只说是谁，别的不说
 		out := map[string]string{"app": "newhome-host", "id": h.st.s.HostID, "pub": h.st.PublicKey()}
@@ -87,7 +89,7 @@ func (h *Host) admin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body map[string]string
-	json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&body)
+	json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body)
 	out, err := h.Admin(r.PathValue("op"), body)
 	if err != nil {
 		http.Error(w, err.Error(), 400)
@@ -178,6 +180,8 @@ func (h *Host) Admin(op string, body map[string]string) (string, error) {
 		return "ok", nil
 	case "page", "qr", "provider_off", "autostart", "quit", "ticket":
 		return h.adminSetup(op, body)
+	case "isle", "isle_task", "isle_new", "isle_say", "isle_answer", "isle_stop", "isle_seen", "isle_file", "isle_peek", "isle_setup", "isle_on":
+		return h.isleAdmin(op, body)
 	case "browser":
 		return h.adminBrowse(body)
 	case "mail", "calendar", "inbox", "inboxed":
@@ -382,6 +386,7 @@ func (h *Host) List(phone string, since int64) map[string]any {
 					w := *t.Watch
 					t.Watch = &w
 				}
+				t.Words = nil // 手机用不上
 				tasks = append(tasks, t)
 			}
 		}

@@ -310,6 +310,9 @@ func (h *Host) Say(phone, task, text string) (map[string]any, error) {
 				return errors.New("还有好几句没看，等它做完再说")
 			}
 			t.Notes = append(t.Notes, text)
+			if t.Words = append(t.Words, Word{At: time.Now(), Text: text}); len(t.Words) > 80 {
+				t.Words = append([]Word{t.Words[0]}, t.Words[len(t.Words)-79:]...)
+			}
 			if r := latest(s.Runs, task); r != nil {
 				out["last"] = r.ID
 				asking := r.State == "waiting" && r.Wait != "quota"

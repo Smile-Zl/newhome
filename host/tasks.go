@@ -14,6 +14,11 @@ import (
 
 // 手机交来一个任务：检查一遍、算好第一次什么时候跑
 func (h *Host) AddTask(phone string, t Task) (Task, error) {
+	t.ID, t.PC, t.Words, t.Seen = "", false, nil, "" // 这几样是后台自己记的，不听手机的
+	return h.addTask(phone, t)
+}
+
+func (h *Host) addTask(phone string, t Task) (Task, error) {
 	t.Title = strings.TrimSpace(t.Title)
 	if t.Title == "" {
 		return t, errors.New("任务要有个名字")
@@ -92,7 +97,10 @@ func (h *Host) AddTask(phone string, t Task) (Task, error) {
 				}
 			}
 		}
-		t.ID, t.Phone, t.State, t.NextAt, t.Created = randomID(8), phone, "active", next, time.Now()
+		if t.ID == "" {
+			t.ID = randomID(8)
+		}
+		t.Phone, t.State, t.NextAt, t.Created = phone, "active", next, time.Now()
 		s.Tasks = append(s.Tasks, t)
 		s.log(t.ID, "", "note", "收到任务："+t.Title)
 		out = t

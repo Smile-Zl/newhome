@@ -654,6 +654,9 @@ func (h *Host) useTool(ctx context.Context, t Task, run, dir string, c toolCall)
 			return "没有这个文件（只能读任务文件夹里的）"
 		}
 		defer f.Close()
+		if i, err := f.Stat(); err == nil && strings.EqualFold(filepath.Ext(i.Name()), ".docx") { // Word 只给正文
+			return docxText(f, i.Size(), 200<<10)
+		}
 		b, _ := io.ReadAll(io.LimitReader(f, 200<<10))
 		return string(b)
 	case "ask_user":

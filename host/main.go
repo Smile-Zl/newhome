@@ -116,6 +116,7 @@ func main() {
 		defer cancel()
 		h.quit = cancel
 		fmt.Printf("Yowo 后台 %s 在运行，地址 %s，数据在 %s\n", version, listen, *dir)
+		go h.isleLoop(ctx)
 		if err := h.Serve(ctx, listen); err != nil && ctx.Err() == nil {
 			fail(err)
 		}
@@ -143,6 +144,10 @@ func main() {
 				fmt.Scanln()
 			}
 			os.Exit(1)
+		}
+	case "isle": // 屏幕顶上的岛：由开着的后台拉起来
+		if err := runIsle(*dir, *port, st.adminToken()); err != nil {
+			fail(err)
 		}
 	case "pair":
 		manage("invite", map[string]string{"port": strconv.Itoa(*port)})

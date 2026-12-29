@@ -72,7 +72,7 @@ func (h *Host) runCommand(ctx context.Context, t Task, run, dir, command string)
 	defer cancel()
 	var c *exec.Cmd
 	if runtime.GOOS == "windows" {
-		c = exec.CommandContext(cctx, "powershell", "-NoProfile", "-NonInteractive", "-Command", command)
+		c = exec.CommandContext(cctx, "powershell", "-NoProfile", "-NonInteractive", "-Command", "[Console]::OutputEncoding=[Text.Encoding]::UTF8;"+command) // 不写明的话，中文系统回来的是国标码，读出来全是乱码
 	} else {
 		c = exec.CommandContext(cctx, "/bin/sh", "-c", command)
 	}

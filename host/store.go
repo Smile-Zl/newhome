@@ -36,6 +36,8 @@ type State struct {
 	Playwright bool              `json:"playwright,omitempty"` // 电脑上打开了：Claude Code 用 Playwright 操作网页（要装 Node）
 	Mail      *MailConf          `json:"mail,omitempty"`      // 邮箱（只读），在电脑上设
 	Calendars []string           `json:"calendars,omitempty"` // 日历订阅链接（只读）
+	IsleOff   bool               `json:"isle_off,omitempty"`  // 不在屏幕顶部显示（见 isle.go）
+	IslePick  string             `json:"isle_pick,omitempty"` // 上次在岛上选的哪个 AI
 }
 
 type Phone struct {
@@ -101,6 +103,9 @@ type Task struct {
 	Key      string    `json:"key,omitempty"` // 手机给的幂等键：同一个任务提交两次只算一个
 	Mode     string    `json:"mode,omitempty"` // 权限模式：auto 自动（默认）| manual 手动 | edits 接受编辑 | plan 计划 | bypass 绕过权限
 	Notes    []string  `json:"notes,omitempty"` // 手机上补的话，还没给它看的
+	PC       bool      `json:"pc,omitempty"`    // 在这台电脑的岛上交代的
+	Words    []Word    `json:"words,omitempty"` // 说过的话，原样（Notes 是还没给它看的，看完就清）
+	Seen     string    `json:"seen,omitempty"`  // 岛上看过哪一回的结果了
 	ReadMail bool      `json:"read_mail,omitempty"` // 读过邮件或日历：以后每次运行往外连都先问（记在后台这边，任务删不掉）
 }
 
