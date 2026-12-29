@@ -1671,6 +1671,80 @@ final class WalkTests: XCTestCase {
         live.terminate()
     }
 
+    /// 手机上的对话在电脑上接着聊：旁边开着一个真的电脑后台（check.yml 起的），从扫码一直走到电脑上说的话回到手机
+    @MainActor func testZFerry() async throws {
+        continueAfterFailure = true
+        let env = ProcessInfo.processInfo.environment, host = env["YOWO_HOST"] ?? "", admin = env["YOWO_ADMIN"] ?? ""
+        try XCTSkipIf(host.isEmpty, "没开电脑后台")
+        func ask(_ op: String, _ body: [String: String] = [:]) async throws -> String {
+            var r = URLRequest(url: URL(string: "http://\(host)/admin/\(op)")!)
+            (r.httpMethod, r.httpBody) = ("POST", try JSONSerialization.data(withJSONObject: body))
+            r.setValue(admin, forHTTPHeaderField: "X-Admin")
+            return String(decoding: try await URLSession.shared.data(for: r).0, as: UTF8.self)
+        }
+        let zh = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-appearance.mode", "light"], app = XCUIApplication()
+        app.launchArguments = zh + ["-chatFirst", "-docDemo"]
+        start(app)
+        XCTAssert(app.staticTexts["写好了。"].firstMatch.waitForExistence(timeout: 20))
+        let port = host.split(separator: ":").last.map(String.init) ?? "", invite = try await ask("invite", ["port": port]).replacingOccurrences(of: "?a=", with: "?a=\(host.replacingOccurrences(of: ":", with: "%3A"))%2C")
+        app.open(try XCTUnwrap(URL(string: invite)))
+        let link = app.navigationBars["连接电脑"].buttons["连接"]
+        XCTAssert(link.waitForExistence(timeout: 15), "扫码以后没到连接电脑那页")
+        sleep(1)
+        link.tap()
+        XCTAssert(app.navigationBars["连接电脑"].waitForNonExistence(timeout: 20), "没连上")
+        app.terminate()
+        // 打开开关
+        func toPage() {
+            app.launchArguments = zh + ["-tabs", "-startSettings"]
+            start(app)
+            for s in ["外部连接", "Yowo 后台"] {
+                let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", s)).firstMatch
+                for _ in 0..<4 where !(row.waitForExistence(timeout: 4) && row.isHittable) { app.swipeUp() }
+                row.tap()
+            }
+        }
+        toPage()
+        let sw = app.switches["在电脑上显示对话"].firstMatch
+        XCTAssert(sw.waitForExistence(timeout: 15), "连上了却没有「在电脑上显示对话」")
+        shot("接着聊1-关着")
+        XCTAssertEqual(sw.value as? String, "0", "没问过就开着")
+        (sw.switches.firstMatch.exists ? sw.switches.firstMatch : sw).tap()
+        sleep(2)
+        shot("接着聊2-打开")
+        app.terminate()
+        // 开着一段对话，电脑上接着说
+        app.launchArguments = zh + ["-chatFirst", "-docDemo"]
+        start(app)
+        XCTAssert(app.staticTexts["写好了。"].firstMatch.waitForExistence(timeout: 20))
+        var chat = ""
+        for _ in 0..<40 where chat.isEmpty {
+            let d = try JSONSerialization.jsonObject(with: Data(try await ask("isle").utf8)) as? [String: Any]
+            chat = (d?["chats"] as? [[String: Any]])?.first { $0["title"] as? String == "文档" }?["id"] as? String ?? ""
+            if chat.isEmpty { try await Task.sleep(for: .seconds(1)) }
+        }
+        XCTAssertFalse(chat.isEmpty, "电脑上没出现手机上的对话")
+        _ = try await ask("isle_chat_say", ["chat": chat, "text": "现在几点", "provider": ""])
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '悉尼是十一点'")).firstMatch.waitForExistence(timeout: 45), "电脑上聊的没回到手机上")
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '现在几点'")).firstMatch.exists)
+        sleep(1)
+        shot("接着聊3-回到手机")
+        app.terminate()
+        // 断开：电脑上一段不留（也免得后面几段测试带着这台电脑）
+        toPage()
+        let cut = app.buttons["断开此电脑"].firstMatch
+        for _ in 0..<3 where !(cut.waitForExistence(timeout: 5) && cut.isHittable) { app.swipeUp() }
+        cut.tap()
+        let sure = app.buttons["断开"].firstMatch
+        XCTAssert(sure.waitForExistence(timeout: 5))
+        sure.tap()
+        XCTAssert(app.buttons["连接电脑"].firstMatch.waitForExistence(timeout: 8), "没断开")
+        try await Task.sleep(for: .seconds(4))
+        let left = try JSONSerialization.jsonObject(with: Data(try await ask("isle").utf8)) as? [String: Any]
+        XCTAssertEqual((left?["chats"] as? [Any])?.count, 0, "断开了，电脑上还留着对话")
+        app.terminate()
+    }
+
     /// 文档：点开是排好版的，分享只有一个，编辑在里面；列表里能多选
     @MainActor func testZDocs() {
         continueAfterFailure = true

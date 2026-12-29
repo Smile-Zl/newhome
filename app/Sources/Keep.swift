@@ -233,6 +233,26 @@ nonisolated struct Shelf: Sendable {
         return false
     }
 
+    /// 在电脑上接着聊的几句，插进没开着的那段（见 Ferry）。早收起来的那截里已经有的不再放。回：现在最后一句；没写成是 nil
+    func weave(_ id: UUID, _ new: [Page.Line]) -> Page.Line? {
+        guard var p = tail(id) else { return nil }
+        let far = Set((p.parts?.last).flatMap { part(id, $0.name) }?.map(\.id) ?? [])
+        let out = Ferry.weave(new.filter { !far.contains($0.id) }, into: p.lines, floor: p.recap.flatMap { r in p.lines.firstIndex { $0.id == r.upTo } }.map { $0 + 1 } ?? 0)
+        if out.count != p.lines.count {
+            p.lines = out
+            guard (try? JSONEncoder().encode(p).write(to: file(id), options: .atomic)) != nil else { return nil }
+        }
+        return p.lines.last { !$0.blank }
+    }
+
+    /// 这几句是不是真在盘上了
+    func holds(_ id: UUID, _ ids: Set<UUID>) -> Bool {
+        guard let p = tail(id) else { return false }
+        var left = ids.subtracting(p.lines.map(\.id))
+        for one in (p.parts ?? []).reversed() where !left.isEmpty { left.subtract((part(id, one.name) ?? []).map(\.id)) }
+        return left.isEmpty
+    }
+
     /// 这段聊天里那张回执（按提醒的编号找）改一改
     func mark(_ id: UUID, ticket: String, _ change: (inout Act) -> Void) {
         guard let p = tail(id) else { return }

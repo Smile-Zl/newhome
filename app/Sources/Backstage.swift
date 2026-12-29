@@ -103,12 +103,13 @@ nonisolated enum Backstage {
         let l = Link(id: inv.id, pub: inv.pub, addrs: at == "relay" ? addrs : [at] + addrs.filter { $0 != at }, phone: phone, name: String(localized: "电脑 \(String(inv.id.prefix(4)))"), relay: inv.relay)
         try Task.checkCancellation()      // 等的时候点了取消：不存
         link = l
+        Ferry.reset()      // 换了一台：要不要在上面显示对话，重新定
         return l
     }
 
     /// 跟电脑说一件事
-    static func call(_ method: String, _ params: [String: Any] = [:]) async throws -> Any? {
-        guard let l = link else { throw Trouble.refused(String(localized: "尚未连接电脑")) }
+    static func call(_ method: String, _ params: [String: Any] = [:], to: Link? = nil) async throws -> Any? {      // to：刚断开的那台，最后还有句话要说
+        guard let l = to ?? link else { throw Trouble.refused(String(localized: "尚未连接电脑")) }
         let k = try key(hostPub: l.pub, host: l.id, phone: l.phone, mine: myKey())
         let id = b64url(Data((0..<9).map { _ in UInt8.random(in: 0...255) }))
         let env = try seal(["ts": Int(Date.now.timeIntervalSince1970), "id": id, "method": method, "params": params], key: k, phone: l.phone)

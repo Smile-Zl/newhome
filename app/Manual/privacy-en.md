@@ -1,4 +1,4 @@
-Effective date: December 28, 2026
+Effective date: December 29, 2026
 
 Yowo is a productivity app. This policy explains how Yowo (“we”) handles your information.
 
@@ -38,7 +38,7 @@ Information is sent to a service only after you connect or turn on that service,
 - **Apple Maps**: The place names you search for and the surrounding area; coordinates when your current location is converted to a place name. Purpose: finding nearby places and setting reminders for arriving at or leaving a place.
 - **The maps app you choose (Apple Maps, Amap, Baidu Maps)**: Your destination. Purpose: navigation.
 - **MCP services and Home Assistant that you add**: The content of requests the AI makes to the service. Purpose: carrying out your requests.
-- **Yowo Host on your own computer**: Tasks you hand off to your computer, encrypted end to end. Purpose: running tasks on your computer.
+- **Yowo Host on your own computer**: Tasks you hand off to your computer and, if you turn on Show Conversations on Computer, recent conversations. Encrypted end to end. Purpose: running tasks and continuing conversations on your computer. When you send a message there, the conversation is sent to the AI service set up on that computer.
 - **Websites you visit in the built-in browser; when what you type in the address bar isn’t a web address, it is sent to Bing as a search**: The same as in any browser. Purpose: browsing and searching the web.
 
 **Proactive Messages**: When you turn on Proactive Messages for an AI, Yowo contacts that AI service in the background from time to time, and the AI decides whether to send you a message. These requests include recent conversation, related memories, and the next two days of calendar events (if you’ve allowed calendar access). They use your API key and count toward your usage. This feature is off by default.

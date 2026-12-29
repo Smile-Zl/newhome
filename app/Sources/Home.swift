@@ -1291,6 +1291,38 @@ import UserNotifications
         sift(chat, away: true)
     }
 
+    /// 在电脑上接着这段聊的几句，收进来（见 Ferry）：开着的插到眼前，没开着的直接改存着的那份。
+    /// 回：真存进盘里了没有。正写着、正在说话、刚删了还能撤销的先不动，下回再来
+    func bring(_ new: [Page.Line], to chat: UUID) async -> Bool {
+        guard drifts[chat] == nil, strays[chat] == nil, let at = entries.firstIndex(where: { $0.id == chat }) else { return false }
+        guard chat == id else {
+            guard let last = disk.sync(execute: { [shelf] in shelf.weave(chat, new) }) else { return false }
+            var e = entries.remove(at: at)
+            let newer = (last.at ?? .distantPast) > e.date
+            (e.date, e.last) = (max(e.date, last.at ?? e.date), Home.preview([Bubble(last)]) ?? e.last)
+            entries.insert(e, at: e.pinned == true || !newer ? at : Home.top(entries))
+            disk.async { [shelf, entries] in shelf.keep(entries) }
+            lineTurn += 1
+            return true
+        }
+        guard !writing, !holding, !calling, removed?.chat != chat else { return false }
+        let old = bubbles.map(line), have = Set(old.map(\.id))
+        let out = Ferry.weave(new, into: old, floor: recap.flatMap { r in old.firstIndex { $0.id == r.upTo } }.map { $0 + 1 } ?? 0)
+        if out.count != old.count {
+            var all = bubbles
+            for (i, l) in out.enumerated() where !have.contains(l.id) {
+                all.insert(Bubble(l), at: i)
+                if i < top { top += 1 }
+                if let f = foot, i < f { foot = f + 1 }
+            }
+            withAnimation(Motion.pick(Motion.layout)) { bubbles = all }
+            save()
+        }
+        await withCheckedContinuation { c in disk.async { c.resume() } }
+        let ids = Set(new.map(\.id))
+        return disk.sync { [shelf] in shelf.holds(chat, ids) }
+    }
+
     /// 在后面写到要动手的那一步：先停在这儿，回来了再做（动手机、问对方都得是眼前这段）。那一步的内容留着，不重新问
     private func park(_ chat: UUID, _ b: Bubble) async {
         guard away(chat, b), let d = drifts[chat], d.parked == nil else { return }

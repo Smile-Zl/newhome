@@ -178,7 +178,7 @@ func (h *Host) ChatsSync(phone string, on bool, have [][2]string, got []string) 
 		}
 		for _, l := range c.Added {
 			if !l.Pending && !l.Got {
-				lines = append(lines, map[string]any{"chat": c.ID, "id": l.ID, "mine": l.Mine, "text": l.Text, "at": l.At, "by": l.By, "task": l.Task, "run": l.Run, "files": l.Files, "trouble": l.Trouble})
+				lines = append(lines, map[string]any{"chat": c.ID, "id": l.ID, "mine": l.Mine, "text": l.Text, "at": l.At.UTC().Format("2006-01-02T15:04:05.000Z"), "by": l.By, "task": l.Task, "run": l.Run, "files": l.Files, "trouble": l.Trouble})
 			}
 		}
 	}

@@ -305,7 +305,7 @@ func (h *Host) handle(phone string, c Call) (any, error) {
 			for _, p := range s.Providers {
 				ps = append(ps, map[string]string{"id": p.ID, "style": p.Style, "model": p.Model})
 			}
-			out = map[string]any{"host": s.HostID, "version": version, "providers": ps, "today_tokens": s.Spent[today()], "bypass": s.Bypass}
+			out = map[string]any{"host": s.HostID, "version": version, "providers": ps, "today_tokens": s.Spent[today()], "bypass": s.Bypass, "chats": true}
 		})
 		return out, nil
 	case "add_task":

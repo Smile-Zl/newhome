@@ -566,3 +566,6 @@ Sources	文件已移除		File Removed
 Sources	%lld 份文档未能删除，请重试		one:%lld document couldn’t be deleted. Please try again.|other:%lld documents couldn’t be deleted. Please try again.
 Sources	无法分享		Unable to Share
 Sources	文件可能已移除，或存储空间不足。		The file may have been removed, or there isn’t enough storage.
+Sources	在电脑上显示对话		Show Conversations on Computer
+Sources	最近的对话将加密传送到此电脑，可在电脑上继续聊。在电脑上发送消息时，对话内容将发送给电脑上设置的 AI 服务。关闭后，电脑上的对话将被删除。		Recent conversations are sent encrypted to this computer so you can continue them there. When you send a message on the computer, the conversation is sent to the AI service set up on it. Turning this off deletes the conversations from the computer.
+Sources	电脑上的回复未完成		The reply on the computer wasn’t finished

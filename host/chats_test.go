@@ -102,7 +102,11 @@ func TestChatRoundTrip(t *testing.T) {
 	}
 	s := sheet(chatA, "h2", "周末想出去", "想去哪种地方？")
 	for _, x := range l {
-		s.Lines = append(s.Lines, ChatLine{ID: x["id"].(string), Mine: x["mine"].(bool), Text: x["text"].(string), At: x["at"].(time.Time)})
+		at, err := time.Parse(time.RFC3339, x["at"].(string))
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.Lines = append(s.Lines, ChatLine{ID: x["id"].(string), Mine: x["mine"].(bool), Text: x["text"].(string), At: at})
 	}
 	if err := h.ChatsPut("p", []Chat{s}); err != nil {
 		t.Fatal(err)

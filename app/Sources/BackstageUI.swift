@@ -2,7 +2,9 @@ import SwiftUI
 
 /// 设置 → 外部连接 → 新家后台：粘贴或扫电脑给的邀请，配好以后看它能用哪几种方式干活
 struct BackstagePage: View {
+    @Environment(Home.self) private var home
     @State private var link = Backstage.link
+    @State private var chats = Ferry.on
     @State private var adding = false
     @State private var status: [String: Any]?
     @State private var trouble: String?
@@ -23,10 +25,19 @@ struct BackstagePage: View {
                         LabeledContent("执行服务", value: p.isEmpty ? String(localized: "未设置") : p.compactMap { Backstage.styleName($0["style"] as? String) }.joined(separator: String(localized: "、")))
                     }
                 } footer: { Text(trouble ?? String(localized: "此电脑保持开启时，即可在后台为你执行任务：定时执行、监测网页、运行 Claude Code 或 Codex。进度、结果和需要你批准的事项会显示在对话中，也可在「作品 → 项目」中查看。")).foot() }
+                if chats || status?["chats"] as? Bool == true {
+                    Section {
+                        Toggle("在电脑上显示对话", isOn: $chats).onChange(of: chats) { Ferry.on = chats; home.ferrying(true) }
+                    } footer: { Text("最近的对话将加密传送到此电脑，可在电脑上继续聊。在电脑上发送消息时，对话内容将发送给电脑上设置的 AI 服务。关闭后，电脑上的对话将被删除。").foot() }
+                }
                 Section {
                     Button("断开此电脑", role: .destructive) { forgetting = true }
                         .confirmationDialog("断开此电脑？", isPresented: $forgetting, titleVisibility: .visible) {
-                            Button("断开", role: .destructive) { Backstage.link = nil; link = nil; status = nil }
+                            Button("断开", role: .destructive) {
+                                if Ferry.on || Ferry.clearing { Task { [l] in _ = try? await Backstage.call("chats_sync", ["on": false, "have": [], "got": []], to: l) } }      // 走之前让它把对话清掉
+                                (Backstage.link, link, status, chats) = (nil, nil, nil, false)
+                                Ferry.reset()
+                            }
                         } message: { Text("此设备将不再连接该电脑；已交给电脑的任务会继续运行。可在电脑的 Yowo 后台页面中移除此设备。") }
                 }
             } else {

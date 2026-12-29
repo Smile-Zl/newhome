@@ -8737,6 +8737,22 @@
         }
       }
     },
+    "在电脑上显示对话": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Conversations on Computer"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在电脑上显示对话"
+          }
+        }
+      }
+    },
     "在系统设置中开启通知": {
       "localizations": {
         "en": {
@@ -17381,6 +17397,22 @@
         }
       }
     },
+    "最近的对话将加密传送到此电脑，可在电脑上继续聊。在电脑上发送消息时，对话内容将发送给电脑上设置的 AI 服务。关闭后，电脑上的对话将被删除。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recent conversations are sent encrypted to this computer so you can continue them there. When you send a message on the computer, the conversation is sent to the AI service set up on it. Turning this off deletes the conversations from the computer."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近的对话将加密传送到此电脑，可在电脑上继续聊。在电脑上发送消息时，对话内容将发送给电脑上设置的 AI 服务。关闭后，电脑上的对话将被删除。"
+          }
+        }
+      }
+    },
     "最近访问": {
       "localizations": {
         "en": {
@@ -23181,6 +23213,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "电脑上的任务需要你确认后才能继续。"
+          }
+        }
+      }
+    },
+    "电脑上的回复未完成": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The reply on the computer wasn’t finished"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电脑上的回复未完成"
           }
         }
       }
