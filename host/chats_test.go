@@ -146,7 +146,21 @@ func TestChatGoneIsGone(t *testing.T) {
 	if len(r["want"].([]string)) != 1 || h.chats.all[chatB] == nil {
 		t.Error("别的手机动不了这台的")
 	}
+	h.ChatSay(chatB, "一句悄悄话", "m")
+	for range 200 {
+		if h.chats.all[chatB].Added == nil || !h.chats.all[chatB].Added[0].Pending {
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
 	h.ChatsSync("p", false, nil, nil)
+	h.wg.Wait()
+	if raw, _ := os.ReadFile(filepath.Join(h.st.Dir(), "state.json")); strings.Contains(string(raw), "悄悄话") || strings.Contains(string(raw), "在吗") {
+		t.Error("关掉了，存档里还留着说过的话")
+	}
+	if all, _ := os.ReadDir(filepath.Join(h.st.Dir(), "talk")); len(all) != 0 {
+		t.Error("跟 AI 的来回还留着", all)
+	}
 	if all, _ := os.ReadDir(filepath.Join(h.st.Dir(), "chats")); len(all) != 0 {
 		t.Error("关掉了还剩", all)
 	}

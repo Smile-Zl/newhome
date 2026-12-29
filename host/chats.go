@@ -134,17 +134,12 @@ func (h *Host) ChatsSync(phone string, on bool, have [][2]string, got []string) 
 			now[x[0]] = x[1]
 		}
 	}
-	var stops []string
 	for id, c := range b.all {
 		if _, ok := now[id]; c.Phone == phone && !ok { // 手机上删了，或者关掉了开关
-			if c.Task != "" {
-				stops = append(stops, c.Task)
-			}
 			b.drop(id)
+			h.wg.Add(1)
+			go func() { defer h.wg.Done(); h.wipeTalk(phone, id) }()
 		}
-	}
-	for _, t := range stops {
-		go h.Cancel(phone, t)
 	}
 	want, lines := []string{}, []map[string]any{}
 	if !on {
@@ -292,7 +287,16 @@ func (c *Chat) script() string {
 	return strings.Join(all, "\n\n")
 }
 
-func chatPrompt(c *Chat, text string) string {
+// 开跑的时候才把前情拼上：存档里只留对方这句，不然每存一回都要重写几万字
+func (h *Host) chatPrompt(id, text string) string {
+	b := h.chats
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.load()
+	c := b.all[id]
+	if c == nil {
+		return text
+	}
 	old := c.script()
 	if old == "" {
 		return text
@@ -346,7 +350,7 @@ func (h *Host) ChatSay(id, text, provider string) error {
 			}
 		}
 		old = c.Task
-		t, err := h.addTask(c.Phone, Task{Title: orDefault(c.Title, firstLine(text, 24)), Prompt: chatPrompt(c, text), Provider: provider, Schedule: Schedule{Kind: "once"}, PC: true, Talk: id})
+		t, err := h.addTask(c.Phone, Task{Title: orDefault(c.Title, firstLine(text, 24)), Prompt: text, Provider: provider, Schedule: Schedule{Kind: "once"}, PC: true, Talk: id})
 		if err != nil {
 			return err
 		}
@@ -375,29 +379,83 @@ func orEmptyMap(m map[string]string) map[string]string {
 
 // 换了一件新的接着聊：旧的那件没交过文件，就不留着占地方
 func (h *Host) forgetTalk(task string) {
-	h.st.Do(func(s *State) error {
+	free := false
+	h.st.Read(func(s *State) {
+		for _, t := range s.Tasks {
+			free = free || t.ID == task && t.Talk != "" && t.State != "active"
+		}
 		for _, r := range s.Runs {
 			if r.Task == task && (len(r.Files) > 0 || r.State == "running" || r.State == "waiting") {
-				return errors.New("留着")
+				free = false
 			}
 		}
-		for i, t := range s.Tasks {
-			if t.ID == task && t.Talk != "" && t.State != "active" {
-				s.Tasks = append(s.Tasks[:i:i], s.Tasks[i+1:]...)
-				kept := s.Runs[:0:0]
-				for _, r := range s.Runs {
-					if r.Task != task {
-						kept = append(kept, r)
-					}
-				}
-				s.Runs = kept
-				os.Remove(h.talkPath(task))
-				os.RemoveAll(workDir(h.st.Dir(), task))
-				return nil
-			}
-		}
-		return errors.New("没有")
 	})
+	if free && !h.busy(task) {
+		h.wipeTask(task)
+	}
+}
+
+// 那段对话不要了：接着它聊的几件里，说过的话、做过的步骤都抹掉。交过的文件留着（手机上那张卡还点得开）
+func (h *Host) wipeTalk(phone, chat string) {
+	var tasks []string
+	h.st.Read(func(s *State) {
+		for _, t := range s.Tasks {
+			if t.Talk == chat && t.Phone == phone {
+				tasks = append(tasks, t.ID)
+			}
+		}
+	})
+	for _, id := range tasks {
+		h.Cancel(phone, id)
+		for i := 0; i < 60 && h.busy(id); i++ { // 等手上那步收完：不然它又写回来
+			time.Sleep(250 * time.Millisecond)
+		}
+		h.wipeTask(id)
+	}
+}
+
+// 一件接着聊的：话都抹掉。没交过文件的整件拿走
+func (h *Host) wipeTask(id string) {
+	h.st.Do(func(s *State) error {
+		kept, files := s.Runs[:0:0], false
+		for _, r := range s.Runs {
+			if r.Task != id {
+				kept = append(kept, r)
+			} else if len(r.Files) > 0 {
+				r.Summary, r.Error, files = "", "", true
+				kept = append(kept, r)
+			}
+		}
+		s.Runs = kept
+		tasks := s.Tasks[:0:0]
+		for _, t := range s.Tasks {
+			if t.ID == id {
+				if !files {
+					continue
+				}
+				t.Title, t.Prompt, t.Notes, t.Words, t.State = "", "", nil, nil, "ended"
+			}
+			tasks = append(tasks, t)
+		}
+		s.Tasks = tasks
+		events := s.Events[:0:0]
+		for _, e := range s.Events {
+			if e.Task != id {
+				events = append(events, e)
+			}
+		}
+		s.Events = events
+		asks := s.Approvals[:0:0]
+		for _, a := range s.Approvals {
+			if a.Task != id {
+				asks = append(asks, a)
+			}
+		}
+		s.Approvals = asks
+		return nil
+	})
+	os.Remove(h.talkPath(id))
+	os.RemoveAll(workDir(h.st.Dir(), id))
 }
 
 // 答完一回：把回答放进那段。left：刚收工时又补的几句，这回没看到，留给下一回
@@ -453,7 +511,18 @@ func (h *Host) chatsRecover() {
 			}
 		}
 	}
+	gone := map[string]string{} // 那段已经不在了、话还没抹完就关掉的：接着抹
+	h.st.Read(func(s *State) {
+		for _, t := range s.Tasks {
+			if t.Talk != "" && t.Prompt != "" && b.all[t.Talk] == nil {
+				gone[t.Talk] = t.Phone
+			}
+		}
+	})
 	b.mu.Unlock()
+	for chat, phone := range gone {
+		h.wipeTalk(phone, chat)
+	}
 	for _, t := range broken {
 		alive := false
 		h.st.Read(func(s *State) {

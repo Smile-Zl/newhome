@@ -52,6 +52,9 @@ func (h *Host) work(ctx context.Context, t Task, run, said string) (Result, erro
 	if over := h.overBudget(); over != "" {
 		return Result{}, &budgetErr{over}
 	}
+	if t.Talk != "" {
+		t.Prompt = h.chatPrompt(t.Talk, t.Prompt)
+	}
 	t.Prompt += t.Note
 	dir := workDir(h.st.Dir(), t.ID) // 每个任务一个自己的文件夹，下次接着用（写了一半的代码还在）
 	defer h.browser.done(run)        // 用过浏览器的：关掉这次的标签页
