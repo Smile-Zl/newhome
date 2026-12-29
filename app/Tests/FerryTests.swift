@@ -28,6 +28,8 @@ struct FerryTests {
         #expect(Self.said(Ferry.weave([Self.r("甲", "乙", 200), Self.r("丙", "丁", 500)], into: old)) == "问1 答1 甲 乙 问2 答2 丙 丁")
         // 提要压过的那截不往里插：插进去 AI 看不到
         #expect(Self.said(Ferry.weave([Self.r("早", "早答", 50)], into: old, floor: 2)) == "问1 答1 早 早答 问2 答2")
+        // 两回都得放到同一个地方：先说的还在前面
+        #expect(Self.said(Ferry.weave([Self.r("早", "早答", 50), Self.r("晚", "晚答", 60)], into: old, floor: 2)) == "问1 答1 早 早答 晚 晚答 问2 答2")
         // 前面那句早收起来了：放到眼前这截最前面
         let far = UUID()
         #expect(Self.said(Ferry.weave([Ferry.Round(after: far, lines: pcLines)], into: old, early: [far])) == "电问 电答 问1 答1 问2 答2")

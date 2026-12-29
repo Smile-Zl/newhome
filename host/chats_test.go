@@ -439,6 +439,42 @@ func TestChatStop(t *testing.T) {
 	}
 }
 
+// 甲刚答完、还没写进来，乙换了个 AI 排着，这时点停止：甲的回答留着，乙不问出去
+func TestChatStopBetween(t *testing.T) {
+	h, ai := chatHost(t, answers("甲答")...)
+	h.st.Do(func(s *State) error {
+		p := s.Providers[0]
+		p.ID = "n"
+		s.Providers = append(s.Providers, p)
+		return nil
+	})
+	give(t, h, sheet(chatA, "h", "一"))
+	h.ChatSay(keyA, "甲", "m", "")
+	<-ai.got
+	waitLines(t, h, 2)
+	h.chats.mu.Lock()
+	h.chats.change(keyA, func(c *Chat) error { // 退回到甲的回答还没写进来的样子
+		c.Added = c.Added[:1]
+		c.Added[0].Pending = true
+		c.Added = append(c.Added, ChatLine{ID: newUUID(), Mine: true, Text: "乙", Pending: true, With: "n", After: c.Added[0].ID, At: time.Now()})
+		return nil
+	})
+	h.chats.mu.Unlock()
+	c := h.peekChat(chatA)
+	if err := h.chatStop("p", c.Task, c.talk()); err != nil {
+		t.Fatal(err)
+	}
+	if c = h.peekChat(chatA); len(c.Added) != 4 || c.Added[1].Text != "甲答" || c.Added[2].Text != "乙" || c.Added[3].Trouble == "" {
+		t.Fatalf("%+v", c.Added)
+	}
+	h.chatsTick()
+	h.st.Read(func(s *State) {
+		if len(s.Runs) != 1 {
+			t.Error("停了还开了新的一回")
+		}
+	})
+}
+
 // 手机上忘掉了什么：接着问时另开一件，把盖住了的给它看；原来那件记得没盖住的，不能接着用
 func TestChatForgets(t *testing.T) {
 	h, ai := chatHost(t, answers("好")...)
@@ -535,6 +571,30 @@ func TestChatForgetsWhileQueued(t *testing.T) {
 	h.poke()
 	if m := <-ai.got; !strings.Contains(lastSaid(m), "前情") || strings.Contains(lastSaid(m), "1234") || !strings.HasSuffix(lastSaid(m), "第二问") || len(m) > 2 {
 		t.Error("该拿盖住了的从头给一遍", m)
+	}
+}
+
+// 命令行那种的会话文件：抹这件时一起删，以前没删掉的也删；别的会话不碰
+func TestDropSession(t *testing.T) {
+	h, _ := chatHost(t, answers("好")...)
+	home := t.TempDir()
+	t.Setenv("CODEX_HOME", home)
+	dir := filepath.Join(home, "sessions", "2026", "12", "29")
+	os.MkdirAll(dir, 0o700)
+	put := func(id string) string {
+		p := filepath.Join(dir, "rollout-2026-12-29T10-00-00-"+id+".jsonl")
+		os.WriteFile(p, []byte("{}"), 0o600)
+		return p
+	}
+	a, b, other := put(chatA), put(chatB), put("33333333-3333-4333-8333-333333333333")
+	h.saveTalk("t", talk{Style: "codex", Session: chatA, Old: []string{chatB}})
+	if !h.dropSession("t") {
+		t.Error("没删干净")
+	}
+	for p, want := range map[string]bool{a: false, b: false, other: true} {
+		if _, err := os.Stat(p); (err == nil) != want {
+			t.Error("删错了", p)
+		}
 	}
 }
 

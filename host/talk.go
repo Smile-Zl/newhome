@@ -179,6 +179,7 @@ type talk struct {
 	Style   string           `json:"style"`
 	Session string           `json:"session,omitempty"`
 	Msgs    []map[string]any `json:"msgs,omitempty"`
+	Old     []string         `json:"old,omitempty"` // 不再接着用、当时没删掉的会话（见 chatOpen）
 }
 
 const talkMost = 600 << 10 // 存着的来回最多多大：再大先把早先读到的网页、文件缩短，还大就只凭任务文件夹里的东西接着做

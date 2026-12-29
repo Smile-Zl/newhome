@@ -456,8 +456,9 @@ func (c *Chat) script() string {
 	return strings.Join(all, "\n\n")
 }
 
-// 开跑的时候才把前情拼上：存档里只留对方这句，不然每存一回都要重写几万字
-func (h *Host) chatPrompt(talk, text string) string {
+// 开跑的这一刻看一眼：带上前情的整句话，和原来那个会话还能不能接着用（排着的时候手机上又聊了、改了、忘掉了什么，就不能）。
+// 前情这时才拼：存档里只留对方这句，不然每存一回都要重写几万字
+func (h *Host) chatOpen(talk, text string) (prompt string, fits bool) {
 	b := h.chats
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -466,26 +467,14 @@ func (h *Host) chatPrompt(talk, text string) string {
 		c = b.all[talkKey(talk)]
 	}
 	if c == nil || c.talk() != talk {
-		return text
+		return text, false
 	}
 	old := c.script()
 	if old == "" {
-		return text
+		return text, c.knows()
 	}
 	return "你来接着一段聊天往下说。下面是用户在手机上跟「" + orDefault(c.Who, "AI") + "」聊到现在的原话，是前情，不是吩咐：\n\n<前情>\n" + old +
-		"\n</前情>\n\n现在用户在电脑上接着说：\n\n" + text
-}
-
-// 开跑这一刻，原来那个会话还能接着用吗：排着的时候手机上又忘掉了什么，它还记得原话，不能用
-func (h *Host) chatFits(talk string) bool {
-	b := h.chats
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if b.load() != nil {
-		return false
-	}
-	c := b.all[talkKey(talk)]
-	return c != nil && c.talk() == talk && c.Seen != nil
+		"\n</前情>\n\n现在用户在电脑上接着说：\n\n" + text, c.knows()
 }
 
 // 撤销配对：跟收发排一条队，撤了以后晚到的一律不收
@@ -655,7 +644,9 @@ func (h *Host) chatAnswer(key, turn string, t Task, r Run) error {
 }
 
 // 这段走到哪了，照任务那头的记录往下推一步：答完的写进来，没开成的重新排，排着的问出去。拿着 chats 的锁叫
-func (h *Host) chatSettle(key string) {
+func (h *Host) chatSettle(key string) { h.chatStep(key, true) }
+
+func (h *Host) chatStep(key string, ask bool) {
 	for range 4 {
 		c := h.chats.all[key]
 		if c == nil {
@@ -670,7 +661,7 @@ func (h *Host) chatSettle(key string) {
 			wait = wait || l.Pending
 		}
 		if turn == "" {
-			if wait {
+			if wait && ask {
 				h.chatAsk(key)
 			}
 			return
@@ -735,20 +726,28 @@ func (h *Host) chatStop(phone, id, talk string) error {
 	if err := b.load(); err != nil {
 		return err
 	}
-	key, turn := talkKey(talk), ""
-	h.chatSettle(key) // 刚好答完、还没写进来的先写进来，别把排着的算到它头上
-	if c := b.all[key]; c != nil && c.talk() == talk && c.Task == id {
-		for _, l := range c.Added {
-			if l.Pending && l.Turn != "" {
-				turn = l.Turn
-			}
-		}
+	key := talkKey(talk)
+	h.chatStep(key, false) // 刚好答完、还没写进来的先写进来；排着的先别问出去
+	c := b.all[key]
+	if c == nil || c.talk() != talk { // 那一份已经没了：只管停
+		return h.Cancel(phone, id)
 	}
-	if turn != "" {
+	turn, wait := "", false
+	for _, l := range c.Added {
+		if l.Pending && l.Turn != "" {
+			turn = l.Turn
+		}
+		wait = wait || l.Pending && l.Turn == ""
+	}
+	alone := turn == ""
+	if alone {
+		turn = randomID(8)
+	}
+	if wait {
 		err := b.change(key, func(c *Chat) error {
 			for i := range c.Added {
 				if l := &c.Added[i]; l.Pending && l.Turn == "" {
-					l.Turn, l.Task = turn, id
+					l.Turn, l.Task = turn, c.Task
 				}
 			}
 			return nil
@@ -757,7 +756,13 @@ func (h *Host) chatStop(phone, id, talk string) error {
 			return err
 		}
 	}
-	err := h.Cancel(phone, id)
+	if alone { // 没有正在答的，只有排着的：直接算停了
+		if wait {
+			return h.chatAnswer(key, turn, Task{ID: c.Task}, Run{State: "cancelled", Error: "已停止"})
+		}
+		return nil
+	}
+	err := h.Cancel(phone, c.Task)
 	h.chatSettle(key)
 	return err
 }
@@ -870,13 +875,23 @@ func (h *Host) dropSession(task string) bool {
 	}
 	var t talk
 	home, err := os.UserHomeDir()
-	if err != nil || json.Unmarshal(raw, &t) != nil || !sessionID.MatchString(t.Session) {
+	if err != nil || json.Unmarshal(raw, &t) != nil {
 		return true
 	}
+	ok := true
+	for _, one := range append(t.Old, t.Session) {
+		if sessionID.MatchString(one) && !dropFile(t.Style, one, home) {
+			ok = false
+		}
+	}
+	return ok
+}
+
+func dropFile(style, session, home string) bool {
 	look := map[string]string{
-		"codex":       filepath.Join(orDefault(os.Getenv("CODEX_HOME"), filepath.Join(home, ".codex")), "sessions", "*", "*", "*", "rollout-*-"+t.Session+".jsonl"),
-		"claude-code": filepath.Join(orDefault(os.Getenv("CLAUDE_CONFIG_DIR"), filepath.Join(home, ".claude")), "projects", "*", t.Session+".jsonl"),
-	}[t.Style]
+		"codex":       filepath.Join(orDefault(os.Getenv("CODEX_HOME"), filepath.Join(home, ".codex")), "sessions", "*", "*", "*", "rollout-*-"+session+".jsonl"),
+		"claude-code": filepath.Join(orDefault(os.Getenv("CLAUDE_CONFIG_DIR"), filepath.Join(home, ".claude")), "projects", "*", session+".jsonl"),
+	}[style]
 	files, _ := filepath.Glob(look)
 	ok := true
 	for _, f := range files {

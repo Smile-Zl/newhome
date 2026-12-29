@@ -52,8 +52,9 @@ func (h *Host) work(ctx context.Context, t Task, run, said string) (Result, erro
 	if over := h.overBudget(); over != "" {
 		return Result{}, &budgetErr{over}
 	}
+	fits := true
 	if t.Talk != "" {
-		t.Prompt = h.chatPrompt(t.Talk, t.Prompt)
+		t.Prompt, fits = h.chatOpen(t.Talk, t.Prompt)
 	}
 	t.Prompt += t.Note
 	dir := workDir(h.st.Dir(), t.ID) // 每个任务一个自己的文件夹，下次接着用（写了一半的代码还在）
@@ -67,8 +68,13 @@ func (h *Host) work(ctx context.Context, t Task, run, said string) (Result, erro
 		step("note", "电脑上已经关掉了「绕过权限」，这次按自动模式跑，该问的照常问你")
 	}
 	past := h.loadTalk(t.ID, p.Style)
-	if t.Talk != "" && !h.chatFits(t.Talk) {
-		past = talk{Style: p.Style}
+	if t.Talk != "" && !fits { // 不能接着用的那个会话记着没盖住的原话：这就删；一时删不掉（正被占着）的记下，抹这件时再删
+		old := append(past.Old, past.Session)
+		if h.dropSession(t.ID) {
+			old = nil
+		}
+		past = talk{Style: p.Style, Old: old}
+		h.saveTalk(t.ID, past)
 	}
 	if said != "" {
 		step("say", said)

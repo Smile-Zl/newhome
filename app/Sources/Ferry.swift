@@ -101,18 +101,20 @@ nonisolated enum Ferry {
     /// 把电脑上的几个来回插进原来那段。照「当时前面是哪一句」找地方，不靠两边的钟；那句不在眼前了，才照时间。
     /// early：那句在早收起来的几截里，放到眼前这截的最前面。人家一问一答的中间不插；前情提要压过的那截（floor 以前）不插：插进去 AI 就看不到了。已经在的不再放
     static func weave(_ rounds: [Round], into old: [Page.Line], floor: Int = 0, early: Set<UUID> = []) -> [Page.Line] {
-        var out = old, have = Set(old.map(\.id))
+        var out = old, have = Set(old.map(\.id)), done = 0      // done：前一个来回放到了哪儿，后说的不会跑到它前面去
         for r in rounds {
             let was = r.lines.last { have.contains($0.id) }?.id      // 上回只收进来一半的：接在那一半后面
             let new = r.lines.filter { have.insert($0.id).inserted }
+            if let was, let k = out.firstIndex(where: { $0.id == was }) { done = max(done, k + 1) }
             guard let first = new.first else { continue }
             var i = out.count
             if let a = was ?? r.after, let k = out.firstIndex(where: { $0.id == a }) { i = k + 1 }
             else if let a = r.after, early.contains(a) { i = 0 }
             else { let at = first.at ?? .now; while i > 0, let t = out[i - 1].at, t > at { i -= 1 } }
-            i = max(i, floor)
+            i = max(i, floor, done)
             while i < out.count, !out[i].mine { i += 1 }      // 前面那句还没答完：放到它答完以后
             out.insert(contentsOf: new, at: i)
+            done = i + new.count
         }
         return out
     }
