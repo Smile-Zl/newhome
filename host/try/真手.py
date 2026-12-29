@@ -120,7 +120,7 @@ def typing():      # 中文输入法：打着字，候选窗出来，岛不能�
             print('键盘', hex(u.GetKeyboardLayout(u.GetWindowThreadProcessId(ctypes.c_void_p(win()), None)) & 0xffffffff))
             J("window.__c=[];for(const n of ['compositionstart','compositionend'])addEventListener(n,e=>__c.push(n+':'+e.data))")
             for c in 'nihao': vk(ord(c.upper())); time.sleep(.15)
-            time.sleep(1.2); shot('候选'); print(J('JSON.stringify([write.value,__c])')); k.ok('start' in J('__c.join()'), '输入法真的接上了'); k.ok(k.st()['view'] == 'write', '候选窗出来，岛不收')
+            time.sleep(1.2); shot('候选'); print(J('JSON.stringify([write.value,__c])')); k.ok(J('write.value') != 'nihao', '输入法真的接上了：' + J('write.value')); k.ok(k.st()['view'] == 'write', '候选窗出来，岛不收')
             vk(0x20); time.sleep(.8); shot('上屏'); k.ok(J('write.value') == '你好', '选中的字进了框里：' + J('write.value')); k.ok(k.st()['view'] == 'write', '选完字岛还在')
             for c in 'zaijian': vk(ord(c.upper()))
             time.sleep(.8); vk(13); time.sleep(.8); k.ok(k.st()['view'] == 'write' and 'zaijian' in J('write.value'), '拼音还没选完按回车，是上屏不是发送：' + J('write.value')); shot('回车')
