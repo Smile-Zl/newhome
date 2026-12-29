@@ -11,7 +11,7 @@ def seed(k):
 with Kit('接着聊', before=seed) as k:
     p = k.p; J = p.js; k.tap('#l-nub'); k.see('write'); time.sleep(.6); k.snap('h1'); k.ok(J("[...document.querySelectorAll('#list .row')].map(r=>r.textContent).join('|')") == '周末去哪儿手机上正在聊|面试自我介绍昨天', '两段都列着，最近的在前')
     k.tap('#list .row'); k.see('talk'); time.sleep(.5); k.snap('h2'); k.ok(J("document.querySelectorAll('#all .me').length") == 2 and '**' not in J("document.querySelector('#all').textContent"), '前面聊的都在')
-    k.tap('#more textarea'); p.type('那周日几点出门好'); p.key('Enter', 13); time.sleep(.9); k.ok('正在回复' in J("document.querySelector('#all').textContent"), '写着正在回复'); k.snap('h3')
+    k.tap('#more textarea'); p.type('那周日几点出门好'); p.key('Enter', 13); k.wait(lambda: '正在回复' in J("document.querySelector('#all').textContent"), 4, '正在回复'); k.ok(True, '写着正在回复'); k.snap('h3')
     k.wait(lambda: '十一点' in J("document.querySelector('#all').textContent"), 12, '回答'); k.ok(J("document.querySelector('#stop').hidden"), '答完了没有停止'); k.snap('h4'); seen = open(k.room + r'\ai.log', encoding='utf-8').read(); k.ok('DeepSeek：周六下午有小雨' in seen, '前面聊的带给了它')
     k.tap('#fold'); k.see('nub'); k.ok(True, '看过了，收起来不再摆')
     k.tap('#l-nub'); k.see('write'); time.sleep(.5); J("chat(now.chats.find(c => c.id.startsWith('2222')).id)"); k.see('talk'); time.sleep(.4); k.tap('#more textarea'); p.type('现在几点'); p.key('Enter', 13); time.sleep(.3); k.tap('#fold'); k.see('tell', 12); k.ok('接着聊' in J("document.querySelector('#l-tell').textContent"), '收起来等：答完自己亮出来'); k.snap('h5')
