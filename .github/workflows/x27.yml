@@ -1,6 +1,6 @@
 name: x27
-# 用 Xcode 27（iOS 27 SDK）编一遍，看新编译器挑出什么：2027 年 4 月起上传必须用它。推 x27 分支才跑；没过也不算失败，免得给人发邮件
-on: { push: { branches: [x27] } }
+# 用 Xcode 27（iOS 27 SDK）编一遍，看新编译器挑出什么：2027 年 4 月起上传必须用它。推到 x27 分支，由 ping 上的机器人发起（没过不发邮件，排不到机器自动重排）
+on: workflow_dispatch
 concurrency: { group: x27, cancel-in-progress: true }
 permissions: { contents: write }
 jobs:
