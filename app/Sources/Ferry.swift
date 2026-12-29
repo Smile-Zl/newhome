@@ -83,14 +83,14 @@ nonisolated enum Ferry {
         }
     }
 
-    /// 电脑上的一来一回：一起插，不拆开
+    /// 电脑上的一来一回：一起插，不拆开。连着问的两句，中间手机上又说过话的，各归各的位置
     struct Round: Equatable, Sendable { var after: UUID?; var lines: [Page.Line] }
 
     static func rounds(_ fresh: [Fresh], title: String, phone: String) -> [Round] {
         var out: [Round] = []
         for f in fresh {
             let l = f.line(title: title, phone: phone)
-            if out.isEmpty || f.mine && out.last?.lines.last?.mine == false { out.append(Round(after: f.after, lines: [l])) } else { out[out.count - 1].lines.append(l) }
+            if out.isEmpty || f.mine && (out.last?.lines.last?.mine == false || f.after != out.last?.lines.last?.id) { out.append(Round(after: f.after, lines: [l])) } else { out[out.count - 1].lines.append(l) }
         }
         return out
     }

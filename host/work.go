@@ -67,6 +67,9 @@ func (h *Host) work(ctx context.Context, t Task, run, said string) (Result, erro
 		step("note", "电脑上已经关掉了「绕过权限」，这次按自动模式跑，该问的照常问你")
 	}
 	past := h.loadTalk(t.ID, p.Style)
+	if t.Talk != "" && !h.chatFits(t.Talk) {
+		past = talk{Style: p.Style}
+	}
 	if said != "" {
 		step("say", said)
 		if past.Session == "" && len(past.Msgs) == 0 { // 没有上次的来回可接：连原来的要求一起给，上次做的东西在文件夹里
@@ -80,7 +83,17 @@ func (h *Host) work(ctx context.Context, t Task, run, said string) (Result, erro
 	}
 	var had map[string]string // 接着聊的：以前几回就在的文件，这回没动就不再交一遍
 	if t.Talk != "" {
-		had = marks(dir)
+		now := marks(dir)
+		had = map[string]string{}
+		h.st.Read(func(s *State) {
+			for _, r := range s.Runs {
+				for _, f := range r.Files {
+					if r.Task == t.ID {
+						had[f] = now[f]
+					}
+				}
+			}
+		})
 	}
 	var res Result
 	var err error

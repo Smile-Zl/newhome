@@ -268,9 +268,25 @@ func (h *Host) ChatsSync(phone string, q ChatSync) (map[string]any, error) {
 	if err := b.load(); err != nil {
 		return nil, err
 	}
+	number := func() error {
+		if want == now {
+			return nil
+		}
+		return h.st.Do(func(s *State) error {
+			if s.ChatEpoch == nil {
+				s.ChatEpoch = map[string]int64{}
+			}
+			s.ChatEpoch[phone] = want
+			return nil
+		})
+	}
+	if !q.On { // 先记下关了、再删：删到一半断了，晚到的旧请求也建不回来
+		if err := number(); err != nil {
+			return nil, err
+		}
+	}
 	held, lines, dropped := [][2]string{}, []map[string]any{}, false
 	for _, key := range b.of(phone) {
-		h.chatSettle(key)
 		c := b.all[key]
 		has := func(all []string) bool { return c != nil && slices.Contains(all, c.ID) }
 		if !q.On || has(q.Gone) {
@@ -280,7 +296,8 @@ func (h *Host) ChatsSync(phone string, q ChatSync) (map[string]any, error) {
 			dropped = true
 			continue
 		}
-		if c == nil { // 这会儿读不出来
+		h.chatSettle(key)
+		if c = b.all[key]; c == nil { // 这会儿读不出来
 			continue
 		}
 		got := func(l ChatLine) bool { return slices.Contains(q.Got, l.ID) }
@@ -315,15 +332,8 @@ func (h *Host) ChatsSync(phone string, q ChatSync) (map[string]any, error) {
 		}
 		held = append(held, [2]string{c.ID, c.Hash})
 	}
-	if want > now {
-		err := h.st.Do(func(s *State) error {
-			if s.ChatEpoch == nil {
-				s.ChatEpoch = map[string]int64{}
-			}
-			s.ChatEpoch[phone] = want
-			return nil
-		})
-		if err != nil {
+	if q.On { // 上面的都做成了才换号：没做成，下回还当是头一次来
+		if err := number(); err != nil {
 			return nil, err
 		}
 	}
@@ -466,6 +476,29 @@ func (h *Host) chatPrompt(talk, text string) string {
 		"\n</前情>\n\n现在用户在电脑上接着说：\n\n" + text
 }
 
+// 开跑这一刻，原来那个会话还能接着用吗：排着的时候手机上又忘掉了什么，它还记得原话，不能用
+func (h *Host) chatFits(talk string) bool {
+	b := h.chats
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.load() != nil {
+		return false
+	}
+	c := b.all[talkKey(talk)]
+	return c != nil && c.talk() == talk && c.Seen != nil
+}
+
+// 撤销配对：跟收发排一条队，撤了以后晚到的一律不收
+func (h *Host) chatsRevoke(phone string) error {
+	h.chats.mu.Lock()
+	err := h.st.Revoke(phone)
+	h.chats.mu.Unlock()
+	if err == nil {
+		h.chatsSweep() // 它的对话一段不留
+	}
+	return err
+}
+
 // 接着某一段说一句。send：岛上这一次发送的编号。回了 nil 就是记下了，答没答成都会写在这句后面
 func (h *Host) ChatSay(key, text, provider, send string) error {
 	text = strings.TrimSpace(text)
@@ -526,11 +559,14 @@ func (h *Host) ChatSay(key, text, provider, send string) error {
 func (h *Host) chatAsk(key string) error {
 	b := h.chats
 	c := b.all[key]
-	var said []string
+	var said, asked []string
 	with := ""
 	for _, l := range c.Added {
 		if l.Pending && l.Turn == "" {
-			said, with = append(said, l.Text), l.With
+			if with != "" && l.With != with { // 换了 AI 问的：另起一回
+				break
+			}
+			said, asked, with = append(said, l.Text), append(asked, l.ID), l.With
 		}
 	}
 	text, turn, old := strings.Join(said, "\n\n"), randomID(8), ""
@@ -549,7 +585,7 @@ func (h *Host) chatAsk(key string) error {
 		}
 		err := b.change(key, func(c *Chat) error { // 先记下是哪一回问的，再去开这一回：中间断了，chatSettle 看得出没开成
 			for i := range c.Added {
-				if l := &c.Added[i]; l.Pending && (l.Turn == "" || l.Turn == turn) {
+				if l := &c.Added[i]; slices.Contains(asked, l.ID) {
 					l.Turn, l.Task = turn, id
 				}
 			}
@@ -655,7 +691,7 @@ func (h *Host) chatSettle(key string) {
 			}
 		})
 		var err error
-		switch over := r.ID != "" && r.State != "running" && r.State != "waiting"; {
+		switch over := r.ID != "" && r.State != "running" && r.State != "waiting" && !(r.State == "interrupted" && t.State == "active" && t.Turn == turn); { // 最后那种：等明天额度的时候后台重开过，明天还接着答
 		case over:
 			err = h.chatAnswer(key, turn, t, r)
 		case t.ID == "" || t.Turn != turn: // 刚记下就断了，没开成
@@ -663,6 +699,7 @@ func (h *Host) chatSettle(key string) {
 				for i := range c.Added {
 					if l := &c.Added[i]; l.Pending && l.Turn == turn {
 						l.Turn = ""
+						c.Seen = slices.DeleteFunc(c.Seen, func(x string) bool { return strings.HasPrefix(x, l.ID+":") })
 					}
 				}
 				return nil
@@ -699,7 +736,8 @@ func (h *Host) chatStop(phone, id, talk string) error {
 		return err
 	}
 	key, turn := talkKey(talk), ""
-	if c := b.all[key]; c != nil {
+	h.chatSettle(key) // 刚好答完、还没写进来的先写进来，别把排着的算到它头上
+	if c := b.all[key]; c != nil && c.talk() == talk && c.Task == id {
 		for _, l := range c.Added {
 			if l.Pending && l.Turn != "" {
 				turn = l.Turn
@@ -707,7 +745,7 @@ func (h *Host) chatStop(phone, id, talk string) error {
 		}
 	}
 	if turn != "" {
-		b.change(key, func(c *Chat) error {
+		err := b.change(key, func(c *Chat) error {
 			for i := range c.Added {
 				if l := &c.Added[i]; l.Pending && l.Turn == "" {
 					l.Turn, l.Task = turn, id
@@ -715,6 +753,9 @@ func (h *Host) chatStop(phone, id, talk string) error {
 			}
 			return nil
 		})
+		if err != nil { // 没记下就别说停成了：排着的一会儿又会开跑
+			return err
+		}
 	}
 	err := h.Cancel(phone, id)
 	h.chatSettle(key)
@@ -739,21 +780,28 @@ func (h *Host) chatsTick() {
 // 接着哪一份聊的写在任务上（Task.Talk）。那一份没了、或者它已经换了一件新的接着聊，这件就不要了：
 // 停下来，说过的话、做过的步骤都抹掉。不另外记账，抹到一半关了、有文件占着删不掉，下回照样认得出来，接着抹
 func (h *Host) chatsSweep() {
+	b := h.chats
+	b.mu.Lock()
+	if b.load() == nil {
+		for key, c := range b.all {
+			if paired, _ := h.chatGate(c.Phone); !paired { // 手机已经不配对了的：整段不留
+				b.drop(key)
+			}
+		}
+	}
+	b.mu.Unlock()
 	if !h.wiping.TryLock() {
 		return
 	}
 	defer h.wiping.Unlock()
-	b := h.chats
 	b.mu.Lock()
 	if b.load() != nil {
 		b.mu.Unlock()
 		return
 	}
 	now := map[string]string{} // 哪一份 → 正接着它聊的那件
-	for key, c := range b.all {
-		if paired, _ := h.chatGate(c.Phone); paired || b.drop(key) != nil { // 手机已经不配对了的：整段不留
-			now[c.talk()] = c.Task
-		}
+	for _, c := range b.all {
+		now[c.talk()] = c.Task
 	}
 	var old []Task
 	h.st.Read(func(s *State) {

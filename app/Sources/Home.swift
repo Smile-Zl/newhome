@@ -1299,8 +1299,8 @@ import UserNotifications
         guard chat == id else {
             guard let last = disk.sync(execute: { [shelf] in shelf.weave(chat, rounds) }) else { return false }
             var e = entries.remove(at: at)
-            let newer = (last.at ?? .distantPast) > e.date
-            (e.date, e.last) = (max(e.date, last.at ?? e.date), Home.preview([Bubble(last)]) ?? e.last)
+            let at1 = max(last.at ?? .distantPast, rounds.flatMap(\.lines).compactMap(\.at).max() ?? .distantPast), newer = at1 > e.date
+            (e.date, e.last) = (max(e.date, at1), Home.preview([Bubble(last)]) ?? e.last)
             entries.insert(e, at: e.pinned == true || !newer ? at : Home.top(entries))
             disk.async { [shelf, entries] in shelf.keep(entries) }
             lineTurn += 1
@@ -1308,7 +1308,7 @@ import UserNotifications
         }
         guard !writing, !holding, !calling, tidying == nil, removed?.chat != chat, let r = disk.sync(execute: { [shelf] in shelf.ready(chat, rounds) }) else { return false }
         let old = bubbles.map(line), have = Set(old.map(\.id))
-        let floor = max(recap.flatMap { r in old.firstIndex { $0.id == r.upTo } }.map { $0 + 1 } ?? 0, r.head.flatMap { h in old.firstIndex { $0.id == h } } ?? 0)      // 往上翻出来的早的几截也不往里插：跟没开着时放在同一个地方
+        let floor = max(recap.flatMap { r in old.firstIndex { $0.id == r.upTo } }.map { $0 + 1 } ?? 0, old.firstIndex { r.near.contains($0.id) } ?? 0)      // 往上翻出来的早的几截也不往里插：跟没开着时放在同一个地方
         let out = Ferry.weave(r.rounds, into: old, floor: floor, early: r.early)
         if out.count != old.count {
             var all = bubbles

@@ -513,6 +513,53 @@ func TestChatOrder(t *testing.T) {
 	}
 }
 
+// 排着还没开跑的时候，手机上忘掉了什么：开跑时不接着用原来那个会话
+func TestChatForgetsWhileQueued(t *testing.T) {
+	h, ai := chatHost(t, answers("好")...)
+	base := sheet(chatA, "h", "密码是 1234", "记住了")
+	give(t, h, base)
+	h.ChatSay(keyA, "第一问", "m", "")
+	<-ai.got
+	s, ids := merged(t, base, "h2", waitLines(t, h, 2))
+	fresh(t, h, ChatSync{Got: ids})
+	give(t, h, s)
+	h.mu.Lock()
+	h.active += maxRuns // 位子都占着
+	h.mu.Unlock()
+	h.ChatSay(keyA, "第二问", "m", "")
+	s.Lines[0].Text, s.Hid, s.Hash = "密码是 …", "x", "h3"
+	give(t, h, s)
+	h.mu.Lock()
+	h.active -= maxRuns
+	h.mu.Unlock()
+	h.poke()
+	if m := <-ai.got; !strings.Contains(lastSaid(m), "前情") || strings.Contains(lastSaid(m), "1234") || !strings.HasSuffix(lastSaid(m), "第二问") || len(m) > 2 {
+		t.Error("该拿盖住了的从头给一遍", m)
+	}
+}
+
+// 连着问、换了个 AI：各答各的
+func TestChatTwoProviders(t *testing.T) {
+	gate := make(chan bool)
+	h, ai := chatHost(t, func() map[string]any { <-gate; return says("甲答") }, func() map[string]any { return says("答") })
+	h.st.Do(func(s *State) error {
+		p := s.Providers[0]
+		p.ID = "n"
+		s.Providers = append(s.Providers, p)
+		return nil
+	})
+	give(t, h, sheet(chatA, "h", "一"))
+	h.ChatSay(keyA, "甲", "m", "")
+	<-ai.got
+	h.ChatSay(keyA, "乙", "m", "")
+	h.ChatSay(keyA, "丙", "n", "")
+	close(gate)
+	l := waitLines(t, h, 6)
+	if len(l) != 6 || l[2]["text"] != "乙" || l[3]["by"] != "m" || l[4]["text"] != "丙" || l[5]["by"] != "n" {
+		t.Errorf("%+v", l)
+	}
+}
+
 func TestChatScriptKeepsTail(t *testing.T) {
 	c := sheet(chatA, "h", strings.Repeat("早", 20_000), strings.Repeat("中", 20_000), "最后")
 	if s := c.script(); !strings.HasSuffix(s, "用户：最后") || strings.Contains(s, "早早") || !strings.Contains(s, "更早的省略") {

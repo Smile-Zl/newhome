@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -606,6 +607,9 @@ func (h *Host) runTask(ctx context.Context, stop context.CancelFunc, t Task, run
 		}
 		if quiet { // 盯到了、出错了、到截止时间了才留一条
 			s.Runs = append(s.Runs, Run{ID: runID, Task: t.ID, Started: time.Now()})
+		}
+		if !quiet && !slices.ContainsFunc(s.Runs, func(r Run) bool { return r.ID == runID }) { // 开始那一笔没记上（硬盘满过）：补上，不然做完了也没处写
+			s.Runs = append(s.Runs, Run{ID: runID, Task: t.ID, Turn: t.Turn, Started: time.Now()})
 		}
 		for i := range s.Runs {
 			if s.Runs[i].ID == runID {

@@ -110,11 +110,7 @@ func (h *Host) Admin(op string, body map[string]string) (string, error) {
 		port, _ := strconv.Atoi(body["port"])
 		return h.st.NewInvite(port, 5*time.Minute)
 	case "revoke":
-		err := h.st.Revoke(body["id"])
-		if err == nil {
-			h.chatsSweep() // 它的对话一段不留
-		}
-		return "已撤销", err
+		return "已撤销", h.chatsRevoke(body["id"])
 	case "provider":
 		p := Provider{ID: body["name"], Style: body["style"], Base: body["base"], Model: body["model"], Key: body["key"]}
 		if err := h.nameFree(p, body["new"] == "1"); err != nil {

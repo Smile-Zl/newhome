@@ -265,13 +265,13 @@ nonisolated struct Shelf: Sendable {
     }
 
     /// 在电脑上接着聊的几个来回，照盘上的样子备好：早收起来的那几截里已经有的去掉。early：接在哪句后面，那句也在早的几截里。
-    /// head：眼前这截从哪句起，再早的不往里插。有一截读不出来：nil，下回再来
-    func ready(_ id: UUID, _ rounds: [Ferry.Round]) -> (rounds: [Ferry.Round], early: Set<UUID>, head: UUID?)? {
+    /// near：眼前这截是哪些句，再早的不往里插。有一截读不出来：nil，下回再来
+    func ready(_ id: UUID, _ rounds: [Ferry.Round]) -> (rounds: [Ferry.Round], early: Set<UUID>, near: Set<UUID>)? {
         guard let p = tail(id) else { return nil }
         let near = Set(p.lines.map(\.id)), after = Set(rounds.compactMap(\.after)).subtracting(near), ids = Set(rounds.flatMap(\.lines).map(\.id)).subtracting(near)
         guard let left = lacks(id, after.union(ids)) else { return nil }
         let far = ids.subtracting(left)
-        return (rounds.map { Ferry.Round(after: $0.after, lines: $0.lines.filter { !far.contains($0.id) }) }, after.subtracting(left), p.lines.first?.id)
+        return (rounds.map { Ferry.Round(after: $0.after, lines: $0.lines.filter { !far.contains($0.id) }) }, after.subtracting(left), near)
     }
 
     /// 插进没开着的那段（见 Ferry）。回：现在最后一句；没写成是 nil

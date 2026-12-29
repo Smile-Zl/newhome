@@ -44,8 +44,10 @@ struct FerryTests {
         func f(_ s: String, _ mine: Bool, _ after: String = "") throws -> Ferry.Fresh {
             try #require(Ferry.Fresh(["chat": c, "id": UUID().uuidString, "after": after, "mine": mine, "text": s, "at": "2026-12-29T10:20:30.500Z"]))
         }
-        let out = Ferry.rounds([try f("一", true, first), try f("答一", false), try f("二", true), try f("三", true), try f("答三", false)], title: "", phone: "")
+        let two = try f("二", true), out = Ferry.rounds([try f("一", true, first), try f("答一", false), two, try f("三", true, two.id.uuidString), try f("答三", false)], title: "", phone: "")
         #expect(out.map { Self.said($0.lines) } == ["一 答一", "二 三 答三"] && out[0].after?.uuidString == first && out[1].after == nil)
+        // 两句中间手机上又说过话：各归各的位置
+        #expect(Ferry.rounds([two, try f("三", true, first), try f("答三", false)], title: "", phone: "").map { Self.said($0.lines) } == ["二", "三 答三"])
     }
 
     @Test func readsWhatTheComputerSends() throws {
