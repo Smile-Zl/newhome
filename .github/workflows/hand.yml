@@ -1,7 +1,6 @@
 name: hand
 # 借一台 Windows，用真的鼠标、键盘试电脑上的岛（host/try/真手.py）。推 hand 分支才跑；没过也不算失败，免得给人发邮件
 on: { push: { branches: [hand] } }
-concurrency: { group: hand, cancel-in-progress: true }
 permissions: { contents: write }
 jobs:
   hand:

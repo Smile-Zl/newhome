@@ -5,7 +5,7 @@ A, B = '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-22222222
 def seed(k):
     now = datetime.datetime.now(datetime.timezone.utc); z = lambda m: (now - datetime.timedelta(minutes=m)).isoformat(); os.makedirs(k.data + r'\chats', exist_ok=True)
     said = ['周末想出去走走，别太远', '两个小时以内的话，海边那条步道不错，走一趟三公里，路上有两家咖啡馆。', '周六会下雨吗', '周六下午有小雨，上午是阴天。想稳一点就放在周日，**晴，21 度**。']
-    for i, title, m in [(A, '周末去哪儿', 3), (B, '面试自我介绍', 60 * 26)]:
+    for i, title, m in [(A, '周末去哪儿', 3), (B, '面试自我介绍', (lambda d: d.hour * 60 + d.minute + 600)(datetime.datetime.now()))]:      # 昨天下午两点
         key = i + '~' + hashlib.sha256(b'p1').hexdigest()[:8]; json.dump({'id': i, 'phone': 'p1', 'title': title, 'who': 'DeepSeek', 'at': z(m), 'hash': 'h', 'lines': [{'id': f'{i[:4]}{n}', 'mine': n % 2 == 0, 'text': s, 'at': z(m + 9 - n)} for n, s in enumerate(said)]}, open(k.data + rf'\chats\{key}.json', 'w', encoding='utf-8'), ensure_ascii=False)
     f = k.data + r'\state.json'; d = json.load(open(f, encoding='utf-8')); d['phones'] = [{'id': 'p1', 'name': 'iPhone', 'pub': '', 'added': now.isoformat()}]; json.dump(d, open(f, 'w', encoding='utf-8'))
 with Kit('接着聊', before=seed) as k:
