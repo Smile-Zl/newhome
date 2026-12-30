@@ -12,6 +12,30 @@ actor SyncFake: SyncWire {
     var flaky = 0.0, chunk = 400
 
     init(seed: UInt64 = 1) { dice = seed &* 0x9E37_79B9_7F4A_7C15 | 1 }
+
+    // MARK: 模拟点屏幕用的：里面已经有另一台 iPad 说过的一段，看了几眼以后 iPad 那头又说一句
+
+    static let demo: SyncFake = { let f = SyncFake(); Task { await f.play() }; return f }()
+    private var acting = false, looks = 0
+    static let talk = UUID(uuidString: "5E7C0000-0000-4000-8000-0000000000AA")!
+    private func play() {
+        acting = true
+        n = Int(Date.now.timeIntervalSince1970)      // 每次打开都从头放一遍：编号得比上回给出去的大
+        let o = Sync.Op(kind: .talk, chat: SyncFake.talk, id: SyncFake.talk, tag: SyncFake.tick(0), stamp: SyncFake.tick(0), born: SyncFake.tick(0), body: Sync.write(Sync.Talk(who: "deepseek")))
+        ops[o.name] = o
+        note(o.name)
+        for (i, t) in ["周末想去京都，住哪儿方便", "住四条附近，去哪儿都顺路。"].enumerated() { say(i + 1, t) }
+    }
+    private static func tick(_ i: Int) -> String { "0001798600000-0000\(i)-cafecafe" }
+    private static func id(_ i: Int) -> UUID { UUID(uuidString: "5E7C0000-0000-4000-8000-00000000000\(i)")! }
+    private func say(_ i: Int, _ text: String) {
+        var l = Page.Line(id: SyncFake.id(i), mine: i % 2 == 1, text: text)
+        l.at = Date(timeIntervalSince1970: 1_798_600_000 + Double(i))
+        let o = Sync.Op(kind: .line, chat: SyncFake.talk, id: l.id, tag: SyncFake.tick(i), stamp: SyncFake.tick(i), born: SyncFake.tick(i), parent: i > 1 ? SyncFake.id(i - 1) : nil, body: Sync.write(l))
+        guard ops[o.name] == nil else { return }
+        ops[o.name] = o
+        note(o.name)
+    }
     func set(flaky f: Double, chunk c: Int = 400) { (flaky, chunk) = (f, c) }
     func set(down d: Sync.Snag?) { down = d }
     func set(me m: String) { me = m }
@@ -35,6 +59,7 @@ actor SyncFake: SyncWire {
 
     func changes(since token: Data?) async throws -> (ops: [Sync.Op], token: Data?, more: Bool) {
         try trip()
+        if acting { looks += 1; if looks == 3 { say(3, "那就订四条"); say(4, "好，订好了告诉我入住时间。") } }
         let from = token.flatMap { Int(String(decoding: $0, as: UTF8.self)) } ?? 0
         if from > 0, from < floor { throw Sync.Snag.stale }
         var last: [String: Int] = [:]

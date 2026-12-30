@@ -154,13 +154,21 @@ nonisolated struct Shelf: Sendable {
     /// 只拿最后一截（再早的还有没有，看 parts）
     func tail(_ id: UUID) -> Page? { try? JSONDecoder().decode(Page.self, from: Data(contentsOf: file(id))) }
 
+    private func sig(_ u: URL) -> String? {
+        guard let a = try? FileManager.default.attributesOfItem(atPath: u.path(percentEncoded: false)), let d = a[.modificationDate] as? Date else { return nil }
+        return "\(d.timeIntervalSince1970)-\((a[.size] as? NSNumber)?.intValue ?? 0)"
+    }
+
+    /// 这段的文件现在什么样：只看大小和时间，不打开（同步时隔十几秒要把几百段都看一眼）。没有是 nil
+    func trace(_ id: UUID) -> String? {
+        guard let main = sig(file(id)) else { return nil }
+        let dir = folder(id), names = ((try? FileManager.default.contentsOfDirectory(atPath: dir.path(percentEncoded: false))) ?? []).sorted()
+        return ([main] + names.map { $0 + ":" + (sig(dir.appending(path: $0)) ?? "") }).joined(separator: "|")
+    }
+
     /// 这段聊天存成了哪几个文件、各是什么时候写的（最后一截叫空名字）：没变过的不用重读。had：上回看到的
     /// 早的几截以主文件里列的为准：写到一半断了、还没算数的不认
     func units(_ id: UUID, had: [String: String] = [:]) -> [(name: String, sig: String)] {
-        func sig(_ u: URL) -> String? {
-            guard let a = try? FileManager.default.attributesOfItem(atPath: u.path(percentEncoded: false)), let d = a[.modificationDate] as? Date else { return nil }
-            return "\(d.timeIntervalSince1970)-\((a[.size] as? NSNumber)?.intValue ?? 0)"
-        }
         guard let main = sig(file(id)) else { return [] }
         let names = had[""] == main ? had.keys.filter { !$0.isEmpty } : (tail(id)?.parts ?? []).map(\.name)
         return [("", main)] + names.compactMap { n in sig(folder(id).appending(path: n + ".json")).map { (n, $0) } }

@@ -50,6 +50,7 @@ jobs:
           git log -1 --format=%s | sed 's/：.*//' | grep -q 看列表 && ONLY="$ONLY -only-testing:NewhomeUITests/WalkTests/testTabs -only-testing:NewhomeTests"      # 说明里写了看列表：只跑对话列表那一段
           git log -1 --format=%s | sed 's/：.*//' | grep -q 看文档 && ONLY="$ONLY -only-testing:NewhomeUITests/WalkTests/testZDocs -only-testing:NewhomeTests"      # 说明里写了看文档：只跑点开、编辑、分享、多选那一段
           git log -1 --format=%s | sed 's/：.*//' | grep -q 看接着聊 && ONLY="$ONLY -only-testing:NewhomeUITests/WalkTests/testZFerry -only-testing:NewhomeTests"      # 说明里写了看接着聊：只跑手机和电脑两头对的那一段
+          git log -1 --format=%s | sed 's/：.*//' | grep -q 看同步 && ONLY="$ONLY -only-testing:NewhomeUITests/WalkTests/testZSync -only-testing:NewhomeTests"      # 说明里写了看同步：只跑几台设备同步那一段
           git log -1 --format=%s | sed 's/：.*//' | grep -q 看任务卡 && ONLY="$ONLY -only-testing:NewhomeUITests/WalkTests/testZJobs -only-testing:NewhomeTests"      # 说明里写了看任务卡：只跑交给电脑的卡那一段
           SHOP=$(git log -1 --format=%s | sed 's/：.*//' | grep -c 看商店); [ "$SHOP" = 1 ] && { ONLY="-only-testing:NewhomeUITests/WalkTests/testZShop"; }      # 说明里写了看商店：只截商店图（iPhone）；看商店大屏：iPad
           git log -1 --format=%s | sed 's/：.*//' | grep -q 看手表 && ONLY="$ONLY -only-testing:NewhomeTests"      # 说明里写了看手表：只跑单元测试，加上后面手表那几页

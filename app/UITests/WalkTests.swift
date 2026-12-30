@@ -1729,6 +1729,51 @@ final class WalkTests: XCTestCase {
         }
     }
 
+    /// 几台设备同步：设置里打开，别的设备上说的那段自己出来；开着它，那头又说一句，也自己出来。连的是假的 iCloud（SyncFake.demo）
+    @MainActor func testZSync() throws {
+        continueAfterFailure = true
+        let zh = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-appearance.mode", "light", "-syncFake", "-tabs"], app = XCUIApplication()
+        func toPage() {
+            app.launchArguments = zh + ["-startSettings"]
+            start(app)
+            let row = app.buttons["同步设置"].firstMatch
+            for _ in 0..<5 where !(row.waitForExistence(timeout: 4) && row.isHittable) { app.swipeUp() }
+            row.tap()
+        }
+        toPage()
+        let sw = app.switches["在设备间同步对话"].firstMatch
+        XCTAssert(sw.waitForExistence(timeout: 10), "没有「在设备间同步对话」")
+        XCTAssertEqual(sw.value as? String, "0", "没问过就开着")
+        shot("同步1-关着")
+        (sw.switches.firstMatch.exists ? sw.switches.firstMatch : sw).tap()
+        let done = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '上次同步'")).firstMatch
+        XCTAssert(done.waitForExistence(timeout: 40), "打开了，一直没同步成")
+        sleep(1)
+        shot("同步2-打开")
+        app.terminate()
+
+        app.launchArguments = zh + ["-startTab", "1"]
+        start(app)
+        let talk = app.staticTexts["周末想去京都，住哪儿方便"].firstMatch
+        XCTAssert(talk.waitForExistence(timeout: 30), "别的设备上的那段没出来")
+        shot("同步3-列表")
+        talk.tap()
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '去哪儿都顺路'")).firstMatch.waitForExistence(timeout: 10))
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '入住时间'")).firstMatch.waitForExistence(timeout: 90), "开着的时候，那头又说的没出来")
+        sleep(1)
+        shot("同步4-又说了一句")
+        app.terminate()
+
+        // 关掉：后面几段测试不带着它；本机的那段还在
+        toPage()
+        XCTAssert(sw.waitForExistence(timeout: 10))
+        (sw.switches.firstMatch.exists ? sw.switches.firstMatch : sw).tap()
+        sleep(1)
+        XCTAssertEqual(sw.value as? String, "0")
+        XCTAssertFalse(done.exists)
+        app.terminate()
+    }
+
     /// 手机上的对话在电脑上接着聊：旁边开着一个真的电脑后台（check.yml 起的），从扫码一直走到电脑上说的话回到手机
     @MainActor func testZFerry() async throws {
         continueAfterFailure = true

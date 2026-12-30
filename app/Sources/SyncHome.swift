@@ -43,8 +43,7 @@ nonisolated struct SyncDesk: Sendable {
 
     /// 这段现在的样子：文件没动过、没忘掉过什么、置顶没变，就不用再读
     func sig(_ c: Chat, _ forgets: Int) -> String? {
-        let u = shelf.units(c.id)
-        return u.isEmpty ? nil : u.map { $0.name + $0.sig }.joined(separator: "|") + "|\(c.who ?? "")|\(c.pinned)|\(forgets)|\(c.stir)"
+        shelf.trace(c.id).map { $0 + "|\(c.who ?? "")|\(c.pinned)|\(forgets)|\(c.stir)" }
     }
     private func talk(_ p: Page, _ c: Chat) -> Sync.Talk { Sync.Talk(name: p.name, who: p.owner ?? c.who, pinned: c.pinned ? true : nil) }
     /// 群聊、以前拉过别的 AI 进来的：不传
@@ -179,7 +178,7 @@ nonisolated struct SyncDesk: Sendable {
             return name
         }
         let into = moved(c.id)
-        let stood = shelf.units(into).map { $0.name + $0.sig }.joined(), hid = Sync.veiled(known, masks)
+        let stood = shelf.trace(into) ?? "", hid = Sync.veiled(known, masks)
         var page = Page(id: into, lines: [], owner: p.owner ?? c.who, name: p.name)
         if !shelf.gone(into) {
             guard let had = shelf.whole(into) else { return .unreadable }
@@ -205,7 +204,7 @@ nonisolated struct SyncDesk: Sendable {
     }
     /// 救出来的写进文件：写以前再核一遍，原来那段、救到的那段都还是算的时候那样
     func keep(_ page: Page, _ fresh: [Page.Slice], from c: Chat, sig s: String, into: String, forgets: Int, entries: [Entry]) -> Bool {
-        sig(c, forgets) == s && shelf.units(page.id).map { $0.name + $0.sig }.joined() == into && (try? shelf.save(page, entries, fresh: fresh)) != nil
+        sig(c, forgets) == s && (shelf.trace(page.id) ?? "") == into && (try? shelf.save(page, entries, fresh: fresh)) != nil
     }
 
     // MARK: 发
@@ -275,6 +274,12 @@ nonisolated struct SyncDesk: Sendable {
 
     func desk(_ shelf: Shelf) throws -> SyncDesk {
         if let kept { return kept }
+#if DEBUG
+        if wire == nil, CommandLine.arguments.contains("-syncFake") { wire = SyncFake.demo }
+#endif
+#if targetEnvironment(simulator)
+        guard wire != nil else { throw Sync.Snag.signedOut }      // 模拟器里没有 iCloud 的权限，一碰就闪退
+#endif
         let d = SyncDesk(book: try SyncBook(Sync.folder.appending(path: "book.sqlite")), shelf: shelf, wire: wire ?? SyncCloud())
         kept = d
         return d
