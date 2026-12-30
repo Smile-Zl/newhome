@@ -179,7 +179,7 @@ nonisolated enum Sync {
             guard let n = nodes[l.id] else { extra[anchor, default: []].append(l); continue }
             if !n.op.dead { anchor = l.id }
             else if n.applied, face(l, masks[l.id.uuidString] ?? []) != nil {      // 账上早就删了，文件里又冒出来（撤销得晚了）：删掉的编号回不来，换个编号留着，当新说的
-                var g = l
+                var g = masks[l.id.uuidString].flatMap { $0.isEmpty ? nil : face(l, $0) } ?? l      // 盖住的字是按编号记的：换了编号就得真换掉
                 g.id = derive(l.id, n.op.stamp)
                 extra[anchor, default: []].append(g)
             }

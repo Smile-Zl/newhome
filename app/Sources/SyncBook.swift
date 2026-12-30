@@ -95,6 +95,14 @@ actor SyncBook {
                 return found
             }
             try store(now, was: was)
+            let used = Set(files.values.flatMap { $0 })
+            for (id, n) in now where n.op.dead {      // 删了的那几句带的图和录音：没别处用着的，iCloud 上的也拿掉
+                guard let o = was[id], !o.op.dead else { continue }
+                for f in Sync.read(o.op.body).map(Sync.files) ?? [] where !used.contains(f) && !MemeBox.ok(f) {
+                    try db.run("DELETE FROM files WHERE name=?", .text(f))
+                    try db.run("INSERT OR IGNORE INTO trash VALUES(?,'L',?,?)", .text("F" + f), .text(chat.uuidString), .text(id.uuidString))
+                }
+            }
             for r in rows where now[r.id]?.sent == false { for f in files[r.id] ?? [] { try db.run("INSERT OR IGNORE INTO files(name) VALUES(?)", .text(f)) } }      // 新说的带着文件：等着传
             let face = Sync.print(body)
             if var t = had {
@@ -120,19 +128,17 @@ actor SyncBook {
             t = Sync.bury(t, &clock)
             t.op.body = Sync.write(seen)
             try write(t)
-            try clear(chat, after: true)
+            try clear(chat, files: true)
         }
     }
 
-    /// 一段的每一句从账上拿掉。after：iCloud 上的也拿掉，连同它们带的图
-    private func clear(_ chat: UUID, after: Bool) throws {
-        if after {
-            for n in try lines(chat).values {
-                if n.out || n.sent { try db.run("INSERT OR IGNORE INTO trash VALUES(?,'T',?,?)", .text(n.op.name), .text(chat.uuidString), .text(chat.uuidString)) }
-                for f in Sync.read(n.op.body).map(Sync.files) ?? [] where !MemeBox.ok(f) {
-                    try db.run("DELETE FROM files WHERE name=?", .text(f))
-                    try db.run("INSERT OR IGNORE INTO trash VALUES(?,'T',?,?)", .text("F" + f), .text(chat.uuidString), .text(chat.uuidString))
-                }
+    /// 一段的每一句从账上拿掉，iCloud 上的也等着拿掉。files：连同它们带的图（救出来另开一段的还要用，那台不删）
+    private func clear(_ chat: UUID, files: Bool) throws {
+        for n in try lines(chat).values {
+            try db.run("INSERT OR IGNORE INTO trash VALUES(?,'T',?,?)", .text(n.op.name), .text(chat.uuidString), .text(chat.uuidString))
+            for f in files ? Sync.read(n.op.body).map(Sync.files) ?? [] : [] where !MemeBox.ok(f) {
+                try db.run("DELETE FROM files WHERE name=?", .text(f))
+                try db.run("INSERT OR IGNORE INTO trash VALUES(?,'T',?,?)", .text("F" + f), .text(chat.uuidString), .text(chat.uuidString))
             }
         }
         try db.run("UPDATE trash SET kind='T', id=chat WHERE kind='L' AND chat=?", .text(chat.uuidString))      // 本来等某一句传稳了才删的：改成等「删了」那条传稳
@@ -204,7 +210,7 @@ actor SyncBook {
             guard var t = try talkIn(chat), t.op.dead else { return }
             (t.applied, t.placed) = (true, false)
             try write(t)
-            try clear(chat, after: false)
+            try clear(chat, files: false)
         }
     }
 

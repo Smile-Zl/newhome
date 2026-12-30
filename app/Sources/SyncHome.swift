@@ -144,13 +144,14 @@ nonisolated struct SyncDesk: Sendable {
     }
 
     /// 整段在别的设备上删了，可本机在那以后（或者那台还不知道的时候）又说了话：那几句另开一段。编号是算出来的，做到一半重来也还是同一段
-    func rescue(_ chat: UUID) async throws -> Page? {
+    func rescue(_ chat: UUID, _ masks: [String: [Range<Int>]]) async throws -> Page? {
         let left = try await book.castaways(chat)
         guard !left.isEmpty, let p = shelf.whole(chat) else { return nil }
         let some = p.lines.filter { left.contains($0.id) }
         guard some.contains(where: \.mine) else { return nil }
         var out = Page(id: Sync.derive(chat, "rescue"), lines: some, owner: p.owner, name: p.name)
         for i in out.lines.indices {
+            if let m = masks[out.lines[i].id.uuidString], !m.isEmpty, let f = Sync.face(out.lines[i], m) { out.lines[i] = f }      // 盖住的字是按编号记的：换了编号就得真换掉
             if let q = out.lines[i].quoteOf { out.lines[i].quoteOf = left.contains(q) ? Sync.derive(q, "rescue") : nil }
             out.lines[i].kin = out.lines[i].kin?.map { Sync.derive($0, "rescue") }
             out.lines[i].id = Sync.derive(out.lines[i].id, "rescue")
@@ -350,7 +351,7 @@ extension Home {
         if try await desk.book.talk(chat)?.op.dead == true {      // 别的设备上把整段删了
             if was != nil {
                 var keep = Set<String>()
-                if let page = try await desk.rescue(chat) {
+                if let page = try await desk.rescue(chat, masks) {
                     keep = Set(page.lines.flatMap(Sync.files))
                     guard settled(chat) else { return }
                     if !entries.contains(where: { $0.id == page.id }), let e = shelf.entry(page) {

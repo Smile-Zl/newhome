@@ -514,6 +514,7 @@ struct Switches: View {
                 } header: { Text("个性化").head() }
                 Section {
                     NavigationLink { UsagePage() } label: { UsageRow() }
+                    NavigationLink { List { SyncSection().themedRow() }.modifier(Floor()).navigationTitle("同步").navigationBarTitleDisplayMode(.inline) } label: { Label("同步", systemImage: "arrow.triangle.2.circlepath") }.accessibilityIdentifier("同步设置")
                     NavigationLink { List { BackupSection().themedRow() }.modifier(Floor()).navigationTitle("备份").navigationBarTitleDisplayMode(.inline) } label: { Label("备份", systemImage: "externaldrive") }
                 } header: { Text("数据").head() }
                 Section {
