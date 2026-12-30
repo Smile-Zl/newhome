@@ -18,7 +18,7 @@ import UIKit
     /// 没弹出来、对方点了取消，都回 nil
     static func paint(_ prompt: String, photo: Data?) async -> Data? {
         for _ in 0..<12 where now != nil { try? await Task.sleep(for: .milliseconds(250)) }      // 上一张的页面还没收完：等一下
-        guard ok, let top = await Share.settled(), now == nil, !Task.isCancelled else { return nil }
+        guard ok, let top = await Share.settled() ?? Share.top(), now == nil, !Task.isCancelled else { return nil }
         let me = Playground(), page = ImagePlaygroundViewController()
         page.delegate = me
         page.concepts = [prompt.count <= 60 ? .text(prompt) : .extracted(from: prompt, title: nil)]

@@ -36,10 +36,11 @@ final class WalkTests: XCTestCase {
         }
     }
 
-    /// 系统的分享面板出来了没有（里面有「拷贝」「存储到文件」那一排）
-    @MainActor private func sharing(_ app: XCUIApplication) -> Bool {
-        let any = app.descendants(matching: .any)
-        let ok = any.matching(NSPredicate(format: "identifier == 'ActivityListView' OR label IN {'拷贝', 'Copy', 'Save to Files', '存储到“文件”'}")).firstMatch.waitForExistence(timeout: 12)
+    /// 点「分享」，看系统的分享面板真出来没有（里面有「拷贝」「存储到文件」那一排）
+    @MainActor private func shares(_ app: XCUIApplication, _ button: XCUIElement) -> Bool {
+        let row = app.descendants(matching: .any).matching(NSPredicate(format: "label IN {'拷贝', 'Copy', 'Save to Files', '存储到“文件”', '存储到文件'}")).firstMatch
+        button.tap()
+        let ok = row.waitForExistence(timeout: 12)
         sleep(1)
         return ok
     }
@@ -1842,8 +1843,7 @@ final class WalkTests: XCTestCase {
             XCTAssert(again(card, "打开周报", { app.navigationBars["周报"].waitForExistence(timeout: 8) }), "第 \(i) 回关了以后点不开")
         }
         if !app.navigationBars["周报"].exists { card.tap(); _ = app.navigationBars["周报"].waitForExistence(timeout: 8) }
-        app.navigationBars["周报"].buttons["分享"].tap()      // 编辑页还在往下退就点：面板照样要出来
-        let panel = sharing(app)
+        let panel = shares(app, app.navigationBars["周报"].buttons["分享"])      // 编辑页还在往下退就点：面板照样要出来
         shot("文档4-分享")
         XCTAssert(panel, "点了「分享」，面板没出来")
         app.terminate()
@@ -1875,8 +1875,8 @@ final class WalkTests: XCTestCase {
         for n in ["周报.md", "预算.csv"] { app.cells.containing(NSPredicate(format: "label CONTAINS %@", n)).firstMatch.tap() }
         XCTAssert(app.staticTexts["已选择 2 项"].waitForExistence(timeout: 5), "挑了两份，没记上")
         shot("文档6-多选")
-        app.buttons["分享"].firstMatch.tap()
-        let both = sharing(app)
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label IN {'拷贝', 'Copy', 'Save to Files'}")).firstMatch.exists, "还没点「分享」就有「拷贝」：下面那句查不准")
+        let both = shares(app, app.buttons["分享"].firstMatch)
         shot("文档7-一起分享")
         XCTAssert(both, "挑了两份点「分享」，面板没出来")
         app.terminate()

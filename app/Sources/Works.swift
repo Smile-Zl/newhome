@@ -707,7 +707,7 @@ enum Share {
 
     static func alert(_ title: String, _ words: String) {
         Task {
-            guard let top = await settled() else { return }
+            guard let top = await settled() ?? Share.top() else { return }
             let a = UIAlertController(title: title, message: words, preferredStyle: .alert)
             a.addAction(UIAlertAction(title: String(localized: "好"), style: .default))
             top.present(a, animated: true)
@@ -730,7 +730,7 @@ enum Share {
         }
     }
 
-    private static var turn = 0      // 连着点了两下「分享」：只弹后一回的
+    private static var turn = 0      // 连着点两下「分享」：前一回的还没弹就不弹了
     static func present(_ url: URL) { present([url]) }
     static func present(_ urls: [URL]) {
         guard !urls.isEmpty else { return }
@@ -746,7 +746,7 @@ enum Share {
 
     /// 编辑页刚退下去那一下就点「分享」，面板以前不出来（12-30 测试的截图里看见的）：等它退干净再升
     private static func panel(_ urls: [URL], _ mine: Int) async {
-        guard let top = await settled(), mine == turn, !(top is UIActivityViewController) else { return }
+        guard let top = await settled() ?? Share.top(), mine == turn, !(top is UIActivityViewController) else { return }
         let vc = UIActivityViewController(activityItems: urls, applicationActivities: nil)
         if let pop = vc.popoverPresentationController {
             pop.sourceView = top.view
