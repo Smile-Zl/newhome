@@ -19,9 +19,7 @@ extension Home {
         guard UserDefaults.standard.stringArray(forKey: "aiAgreed")?.contains(mark) != true else { return true }
         asking = true
         defer { asking = false }
-        var top = Share.ready()
-        for _ in 0..<12 where top == nil { try? await Task.sleep(for: .milliseconds(250)); top = Share.ready() }      // 有页面正在进出：等它停稳
-        guard let top, !Task.isCancelled else { return false }
+        guard let top = await Share.settled(), !Task.isCancelled else { return false }
         let a = UIAlertController(title: String(localized: "允许将内容发送给「\(p.name)」？"),
                                   message: String(localized: "你发送的消息、照片和文件，以及你允许 AI 读取的内容，将发送至 \(to) 处理，并适用该服务的隐私政策。"), preferredStyle: .alert)
         let yes = await withTaskCancellationHandler {

@@ -652,7 +652,6 @@ struct FileCard: View {
     }
 }
 
-/// 系统的分享面板
 /// 系统分享面板：从最上面那一页弹出（iPad 上是屏幕中间的小窗，iPhone 上从底下升起）
 enum Share {
     /// 现在盖在最上面的那一页
@@ -668,6 +667,15 @@ enum Share {
     static func ready() -> UIViewController? {
         guard let t = top(), !t.isBeingPresented, t.presentedViewController == nil, t.view.window != nil else { return nil }
         return t
+    }
+
+    /// 别的页正在进出就等它停稳，最多三秒。没停稳的时候再升一页，系统不升也不报
+    static func settled() async -> UIViewController? {
+        for _ in 0..<30 {
+            if let t = ready() { return t }
+            guard (try? await Task.sleep(for: .milliseconds(100))) != nil else { return nil }
+        }
+        return ready()
     }
 
     private final class Held { weak var page: UIViewController? }
@@ -698,10 +706,12 @@ enum Share {
     }
 
     static func alert(_ title: String, _ words: String) {
-        guard let top = top() else { return }
-        let a = UIAlertController(title: title, message: words, preferredStyle: .alert)
-        a.addAction(UIAlertAction(title: String(localized: "好"), style: .default))
-        top.present(a, animated: true)
+        Task {
+            guard let top = await settled() else { return }
+            let a = UIAlertController(title: title, message: words, preferredStyle: .alert)
+            a.addAction(UIAlertAction(title: String(localized: "好"), style: .default))
+            top.present(a, animated: true)
+        }
     }
 
     /// 交给别的 App 的是抄出来的一份，放在临时文件夹、不上锁：直接给原件，微信要拿的时候读不到，报「发生异常，无法分享」（12-28 她碰到的）
@@ -720,17 +730,23 @@ enum Share {
         }
     }
 
+    private static var turn = 0      // 连着点了两下「分享」：只弹后一回的
     static func present(_ url: URL) { present([url]) }
     static func present(_ urls: [URL]) {
         guard !urls.isEmpty else { return }
+        turn += 1
+        let mine = turn
         Task {      // 抄在后台：大视频不卡住这一页。抄不成就明说，不拿原件凑数
-            if let ready = await Task.detached(operation: { Share.copies(urls) }).value { panel(ready) }
+            let ready = await Task.detached(operation: { Share.copies(urls) }).value
+            guard mine == turn else { return }
+            if let ready { await panel(ready, mine) }
             else { alert(String(localized: "无法分享"), String(localized: "文件可能已移除，或存储空间不足。")) }
         }
     }
 
-    private static func panel(_ urls: [URL]) {
-        guard let top = top() else { return }
+    /// 编辑页刚退下去那一下就点「分享」，面板以前不出来（12-30 测试的截图里看见的）：等它退干净再升
+    private static func panel(_ urls: [URL], _ mine: Int) async {
+        guard let top = await settled(), mine == turn, !(top is UIActivityViewController) else { return }
         let vc = UIActivityViewController(activityItems: urls, applicationActivities: nil)
         if let pop = vc.popoverPresentationController {
             pop.sourceView = top.view

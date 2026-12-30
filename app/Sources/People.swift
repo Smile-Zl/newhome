@@ -120,9 +120,7 @@ enum People {
     private static var desk: Desk?      // 系统只弱引用它，得有人拿着
 
     private static func put(_ make: (Desk) -> UIViewController) async -> String {
-        var top = Share.ready()
-        for _ in 0..<12 where top == nil { try? await Task.sleep(for: .milliseconds(250)); top = Share.ready() }      // 别的页正在退：等一下
-        guard let top, desk == nil, !Task.isCancelled else { return "这会儿打不开，没发。等对方关掉上面那一页再试" }
+        guard let top = await Share.settled(), desk == nil, !Task.isCancelled else { return "这会儿打不开，没发。等对方关掉上面那一页再试" }
         let d = Desk()
         desk = d
         let page = make(d)

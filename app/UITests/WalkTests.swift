@@ -36,6 +36,14 @@ final class WalkTests: XCTestCase {
         }
     }
 
+    /// 系统的分享面板出来了没有（里面有「拷贝」「存储到文件」那一排）
+    @MainActor private func sharing(_ app: XCUIApplication) -> Bool {
+        let any = app.descendants(matching: .any)
+        let ok = any.matching(NSPredicate(format: "identifier == 'ActivityListView' OR label IN {'拷贝', 'Copy', 'Save to Files', '存储到“文件”'}")).firstMatch.waitForExistence(timeout: 12)
+        sleep(1)
+        return ok
+    }
+
     @MainActor private func fill(_ box: XCUIElement, _ text: String) {
         if !box.waitForExistence(timeout: 6) {      // 全套连着跑时偶尔开起来落在首页：从首页进聊天
             let open = XCUIApplication().buttons["打开对话"].firstMatch
@@ -1834,9 +1842,10 @@ final class WalkTests: XCTestCase {
             XCTAssert(again(card, "打开周报", { app.navigationBars["周报"].waitForExistence(timeout: 8) }), "第 \(i) 回关了以后点不开")
         }
         if !app.navigationBars["周报"].exists { card.tap(); _ = app.navigationBars["周报"].waitForExistence(timeout: 8) }
-        app.navigationBars["周报"].buttons["分享"].tap()
-        sleep(3)
+        app.navigationBars["周报"].buttons["分享"].tap()      // 编辑页还在往下退就点：面板照样要出来
+        let panel = sharing(app)
         shot("文档4-分享")
+        XCTAssert(panel, "点了「分享」，面板没出来")
         app.terminate()
         // 列表：多选
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-docDemo", "-appearance.mode", "light"]
@@ -1867,8 +1876,9 @@ final class WalkTests: XCTestCase {
         XCTAssert(app.staticTexts["已选择 2 项"].waitForExistence(timeout: 5), "挑了两份，没记上")
         shot("文档6-多选")
         app.buttons["分享"].firstMatch.tap()
-        sleep(3)
+        let both = sharing(app)
         shot("文档7-一起分享")
+        XCTAssert(both, "挑了两份点「分享」，面板没出来")
         app.terminate()
     }
 
