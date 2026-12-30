@@ -1581,6 +1581,22 @@
         }
       }
     },
+    "Apple 账户已更改，同步已关闭。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your Apple Account changed, so sync was turned off. "
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple 账户已更改，同步已关闭。"
+          }
+        }
+      }
+    },
     "Emoji": {
       "localizations": {
         "en": {
@@ -1849,6 +1865,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "iCloud 中没有可恢复的备份"
+          }
+        }
+      }
+    },
+    "iCloud 中的对话已被删除，同步已关闭。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The conversations in iCloud were deleted, so sync was turned off. "
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud 中的对话已被删除，同步已关闭。"
+          }
+        }
+      }
+    },
+    "iCloud 储存空间不足": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud Storage Full"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud 储存空间不足"
           }
         }
       }
@@ -2313,6 +2361,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "上下文摘要"
+          }
+        }
+      }
+    },
+    "上次同步：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last Synced: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次同步：%@"
           }
         }
       }
@@ -7705,6 +7769,38 @@
         }
       }
     },
+    "同步": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同步"
+          }
+        }
+      }
+    },
+    "同步出错，将自动重试": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync Error, Retrying"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同步出错，将自动重试"
+          }
+        }
+      }
+    },
     "名字": {
       "localizations": {
         "en": {
@@ -8765,6 +8861,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "在系统设置中开启通知"
+          }
+        }
+      }
+    },
+    "在设备间同步对话": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync Conversations Across Devices"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在设备间同步对话"
           }
         }
       }
@@ -13373,6 +13485,22 @@
         }
       }
     },
+    "恢复备份后，同步已关闭。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync was turned off after you restored a backup. "
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复备份后，同步已关闭。"
+          }
+        }
+      }
+    },
     "恢复此备份？": {
       "localizations": {
         "en": {
@@ -17925,6 +18053,22 @@
         }
       }
     },
+    "未登录 iCloud": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not Signed In to iCloud"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未登录 iCloud"
+          }
+        }
+      }
+    },
     "未知": {
       "localizations": {
         "en": {
@@ -19949,6 +20093,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在加载工具"
+          }
+        }
+      }
+    },
+    "正在同步": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Syncing"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在同步"
           }
         }
       }
@@ -23857,6 +24017,22 @@
         }
       }
     },
+    "等待网络连接": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for Network"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待网络连接"
+          }
+        }
+      }
+    },
     "箭头": {
       "localizations": {
         "en": {
@@ -26733,6 +26909,22 @@
         }
       }
     },
+    "请将 Yowo 更新到最新版本": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update Yowo to Continue"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请将 Yowo 更新到最新版本"
+          }
+        }
+      }
+    },
     "请检查设备存储空间后重试。": {
       "localizations": {
         "en": {
@@ -28657,6 +28849,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "通话样式"
+          }
+        }
+      }
+    },
+    "通过你的 iCloud 同步单聊。首次开启时，各设备的对话会合并。群聊、记忆、应用和密钥不同步。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Syncs one-on-one conversations through your iCloud. Conversations on your devices are merged the first time you turn this on. Group chats, memories, apps, and keys aren’t synced."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通过你的 iCloud 同步单聊。首次开启时，各设备的对话会合并。群聊、记忆、应用和密钥不同步。"
           }
         }
       }
