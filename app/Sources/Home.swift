@@ -53,6 +53,7 @@ import UserNotifications
     var voice = ""                              // 她发的语音条（voices/ 里的文件名）；text 是手机转出来的字
     var seconds = 0.0
     var hearing = false                         // 语音条还在转字
+    @ObservationIgnored var far = false         // 在别的设备上说的，同步过来的
     @ObservationIgnored var kb = ""             // 这一回她提到关键词带上的知识库条目（不存：只跟着这一回）
     var gate = false                            // 群里补话的：第一行先写 SAY 或 PASS，那行不给人看
     /// 给人看的字：补话的那行 SAY / PASS 藏起来
@@ -84,6 +85,7 @@ import UserNotifications
         cue = l.cue ?? false
         log = l.log ?? ""
         (voice, seconds) = (l.voice ?? "", l.seconds ?? 0)
+        far = l.far ?? false
     }
     var empty: Bool { text.isEmpty && acts.isEmpty && pictures.isEmpty && files.isEmpty && meme.isEmpty && voice.isEmpty && gave == nil }
     /// Claude 在官方那边搜到一半停了一下，还一个字没说：没什么可看的，可下一次要原样带回去，它才接得上
@@ -1023,7 +1025,9 @@ import UserNotifications
         if !left.isEmpty { Notify.revoke(left); Scout.remove(left) }
     }
 
-    func drop(_ one: UUID) {
+    /// told：在别的设备上删的，同步过来的；keep：别处还用着的图和录音
+    func drop(_ one: UUID, told: Bool = false, keep: Set<String> = []) {
+        if Sync.on, !told { Sync.dropped.append(one.uuidString) }      // 先记下是对方删的，再删文件
         Task { await Notify.drop(chat: one) }
         Ringer.drop(chat: one)
         Scout.remove(chat: one)      // 这段里要跟进的不再替它查
@@ -1035,8 +1039,8 @@ import UserNotifications
         UserDefaults.standard.set(logs, forKey: "call.logs")
         // 这段聊天里的图一起删（不然留在手机里、还进备份）
         if let page = disk.sync(execute: { shelf.page(one) }) {
-            for n in page.lines.flatMap({ ($0.pictures ?? []) + ($0.acts ?? []).compactMap(\.shot) }) { if let u = pictureURL(n) { try? FileManager.default.removeItem(at: u) } }
-            for n in page.lines.compactMap(\.voice) {      // 语音条也删
+            for n in page.lines.flatMap({ ($0.pictures ?? []) + ($0.acts ?? []).compactMap(\.shot) }) where !keep.contains(n) { if let u = pictureURL(n) { try? FileManager.default.removeItem(at: u) } }
+            for n in page.lines.compactMap(\.voice) where !keep.contains(n) {      // 语音条也删
                 if Player.shared.playing == n { Player.shared.stop() }
                 if let u = voiceURL(n) { try? FileManager.default.removeItem(at: u) }
             }
@@ -1327,6 +1331,42 @@ import UserNotifications
         }
         await withCheckedContinuation { c in disk.async { c.resume() } }
         return disk.sync { [shelf] in shelf.lacks(chat, ids) }?.isEmpty == true
+    }
+
+    // MARK: 几台设备同步（见 SyncHome）
+
+    /// 这段这会儿能不能动：正写着、正说着话、正压着提要、刚删了还能撤销、正改着哪句的，先不动，下一趟再来
+    func settled(_ chat: UUID) -> Bool {
+        guard drifts[chat] == nil, strays[chat] == nil, removed?.chat != chat else { return false }
+        return chat != id || !writing && !holding && !calling && tidying == nil && older.isEmpty && lineEdit == nil && selecting == nil
+    }
+
+    /// 排在写盘的那条队上，一口气做完
+    func onDisk(_ go: () -> Bool) -> Bool { disk.sync(execute: go) }
+
+    /// 别的设备上说的、改的合进来了，盘上已经换好：眼前这段照着换。没变的几句还用原来的气泡，画面不跳
+    func refold(_ page: Page, whole: [Page.Line]) {
+        let had = Dictionary(bubbles.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }), spot = Dictionary(whole.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { a, _ in a })
+        let first = saved.lazy.compactMap { spot[$0.id] }.first ?? max(0, whole.count - 40), all = page.parts ?? []
+        var at = 0, left = 0      // 从眼前头一句所在的那一截拿起
+        while left < all.count, at + all[left].count <= first { at += all[left].count; left += 1 }
+        if page.recap == nil {      // 提要作废了：没压过的原话都要发给 AI，往前拿到够发为止（跟 open 一样）
+            let full = mind?.context ?? Mind.usual
+            var n = whole[at...].reduce(0) { $0 + $1.text.count }
+            while left > 0, n <= full { left -= 1; let from = at - all[left].count; n += whole[from..<at].reduce(0) { $0 + $1.text.count }; at = from }
+        }
+        let lines = Array(whole[at...])
+        let topID = bubbles.indices.contains(top) ? bubbles[top].id : nil, footID = foot.flatMap { bubbles.indices.contains($0) ? bubbles[$0].id : nil }
+        let now = lines.filter { $0.mine || !$0.blank || $0.trouble != nil || !($0.raw ?? "").isEmpty }.map { l in had[l.id].flatMap { line($0) == l ? $0 : nil } ?? Bubble(l) }
+        (parts, skip, saved) = (all, left, lines)
+        (recap, prompt, promptModel) = (page.recap, page.prompt, page.promptModel)
+        savedRecap = (recap, prompt)
+        (groupName, savedName) = (page.name, page.name)
+        withAnimation(Motion.pick(Motion.layout)) {
+            bubbles = now
+            top = topID.flatMap { t in now.firstIndex { $0.id == t } } ?? max(0, now.count - Home.page)
+            foot = footID.flatMap { f in now.firstIndex { $0.id == f } }
+        }
     }
 
     /// 在后面写到要动手的那一步：先停在这儿，回来了再做（动手机、问对方都得是眼前这段）。那一步的内容留着，不重新问
@@ -2140,6 +2180,7 @@ import UserNotifications
         if !b.sources.isEmpty { l.sources = b.sources }
         if !b.ears.isEmpty { l.ears = b.ears }
         if !b.felt.isEmpty { l.felt = b.felt }
+        if b.far { l.far = true }
         return l
     }
 
@@ -2199,6 +2240,7 @@ import UserNotifications
                 }
             }
         }
+        if Sync.on { syncSoon() }
         if !writing { publishGlance(); lineTurn += 1 }      // 回完了：小组件上的最近回复跟着换；分栏左边正搜着的重搜一遍
     }
 
@@ -2821,7 +2863,7 @@ extension Home {
         (n.memo, n.memoAt, n.pictures, n.sight, n.at, n.when, n.quote) = (b.memo, b.memoAt, b.pictures, b.sight, b.at, b.when, b.quote)
         (n.quoteOf, n.memoBy, n.searched, n.ears, n.sources) = (b.quoteOf, b.memoBy, b.searched, b.ears, b.sources)
         (n.who, n.voice, n.seconds, n.files, n.meme) = (b.who, b.voice, b.seconds, b.files, b.meme)
-        (n.marks, n.gave, n.felt) = (b.marks, b.gave, b.felt)
+        (n.marks, n.gave, n.felt, n.far) = (b.marks, b.gave, b.felt, b.far)
         if b.mine { n.memo = "" }      // 按旧的那句翻出来的记忆：不跟着新的走
         if let vault {      // 忘掉的字还留在这句里的，照样盖着：搬到新编号上，发给 AI 之前等它搬完
             let was = b.text, from = b.id.uuidString, to = n.id.uuidString, before = maskMoving

@@ -1,0 +1,332 @@
+import Foundation
+import Testing
+@testable import Newhome
+
+/// 几台设备同步（Sync、SyncBook、SyncHome）：规矩本身，和几台假设备连着一个假 iCloud 随机折腾
+struct SyncTests {
+    private static func tmp() -> URL { .temporaryDirectory.appending(path: "sync-" + UUID().uuidString) }
+    private static func l(_ text: String, mine: Bool = true, _ at: Double = 1) -> Page.Line { var l = Page.Line(id: UUID(), mine: mine, text: text); l.at = Date(timeIntervalSince1970: at); return l }
+
+    @Test func clockOnlyGoesUp() {
+        var a = Sync.Clock(device: "aaaaaaaa"), last = ""
+        for t in [100.0, 100, 50, 0, 101, 101] { let s = a.tick(Date(timeIntervalSince1970: t)); #expect(s > last); last = s }
+        var b = Sync.Clock(device: "bbbbbbbb")
+        b.see(last)
+        #expect(b.tick(Date(timeIntervalSince1970: 3)) > last, "收到更大的，自己的跟着往前走")
+        a.n = 99_999
+        let s = a.tick(Date(timeIntervalSince1970: 0))
+        #expect(s > last && a.tick(Date(timeIntervalSince1970: 0)) > s && Sync.author(s) == "aaaaaaaa")
+        var c = a
+        c.see("乱写"); c.see("1-2")
+        #expect(c == a)
+    }
+
+    /// 两台没联网时都接着同一句往下说：两串各自连着，不穿插；插在中间的留在中间
+    @Test func runsStayTogether() {
+        let chat = UUID(), base = [Self.l("问"), Self.l("答", mine: false)]
+        var a: [UUID: Sync.Node] = [:], b = a, ca = Sync.Clock(device: "aaaaaaaa"), cb = Sync.Clock(device: "bbbbbbbb")
+        func rows(_ x: [Page.Line]) -> [Sync.Row] { Sync.rows(x, [:]) }
+        #expect(Sync.scan(rows(base), &a, chat: chat, &ca) == .changed && Sync.scan(rows(base), &a, chat: chat, &ca) == .same)
+        for n in a.values { Sync.take(n.op, &b, &cb) }
+        let one = [Self.l("甲1"), Self.l("甲2", mine: false)], two = [Self.l("乙1"), Self.l("乙2", mine: false)], wedge = Self.l("插")
+        _ = Sync.scan(rows(base + one), &a, chat: chat, &ca)
+        b = b.mapValues { var n = $0; (n.placed, n.applied, n.face) = (true, true, Sync.print(n.op.body)); return n }
+        _ = Sync.scan(rows([base[0], wedge, base[1]] + two), &b, chat: chat, &cb)
+        let from = b
+        for n in a.values { Sync.take(n.op, &b, &cb) }
+        for n in from.values { Sync.take(n.op, &a, &ca) }
+        let said = Dictionary((base + one + two + [wedge]).map { ($0.id, $0.text) }, uniquingKeysWith: { x, _ in x })
+        #expect(Sync.order(a).compactMap { said[$0] } == Sync.order(b).compactMap { said[$0] })
+        #expect(Sync.order(a).compactMap { said[$0] } == ["问", "插", "答", "甲1", "甲2", "乙1", "乙2"])
+    }
+
+    /// 收了、还没放就被关掉：文件里还是旧样子，不能当成本机又改回去了
+    @Test func oldFileIsNotAnEdit() {
+        let chat = UUID(), was = Self.l("旧")
+        var now = was
+        now.marks = [FaceMark(face: "👍")]
+        var a: [UUID: Sync.Node] = [:], c = Sync.Clock(device: "aaaaaaaa"), far = Sync.Clock(device: "bbbbbbbb")
+        _ = Sync.scan(Sync.rows([was], [:]), &a, chat: chat, &c)
+        far.see(a[was.id]!.op.stamp)
+        var op = a[was.id]!.op
+        (op.stamp, op.body) = (far.tick(), Sync.body(now, [:], here: [])!)
+        Sync.take(op, &a, &c)
+        #expect(a[was.id]?.applied == false && Sync.scan(Sync.rows([was], [:]), &a, chat: chat, &c) == .same && a[was.id]?.op == op)
+        #expect(Sync.lay(a, over: [was]).lines.first?.marks == now.marks)
+    }
+
+    /// 忘掉压过一切：另一台不知道，又给那句贴了表情，时间还更晚，原话也回不来
+    @Test func forgettingWins() throws {
+        let chat = UUID(), x = Self.l("我的密码是 1234 别说"), from = "我的密码是 ".utf8.count, masks = [x.id.uuidString: [from..<(from + 4)]]
+        var a: [UUID: Sync.Node] = [:], ca = Sync.Clock(device: "aaaaaaaa"), b: [UUID: Sync.Node] = [:], cb = Sync.Clock(device: "bbbbbbbb")
+        _ = Sync.scan(Sync.rows([x], [:]), &a, chat: chat, &ca)
+        Sync.take(a[x.id]!.op, &b, &cb)
+        b[x.id]!.placed = true; b[x.id]!.applied = true; b[x.id]!.face = Sync.print(a[x.id]!.op.body)
+        _ = Sync.scan(Sync.rows([x], masks), &a, chat: chat, &ca)
+        #expect(a[x.id]!.op.veil == 1 && !a[x.id]!.op.body.contains("1234"))
+        var y = x
+        y.marks = [FaceMark(face: "👍")]
+        _ = Sync.scan(Sync.rows([y], [:]), &b, chat: chat, &cb, sure: true)
+        #expect(b[x.id]!.op.stamp > a[x.id]!.op.stamp && b[x.id]!.op.body.contains("1234"))
+        let late = b[x.id]!.op
+        Sync.take(a[x.id]!.op, &b, &cb)
+        Sync.take(late, &a, &ca)
+        #expect(!a[x.id]!.op.body.contains("1234") && !b[x.id]!.op.body.contains("1234") && a[x.id]!.was.contains(late.stamp), "原话那条要从 iCloud 上删掉")
+        #expect(!Sync.lay(b, over: [y]).lines[0].text.contains("1234"))
+        // 还没放进文件，又动了一下：不拿原话去盖
+        y.marks = nil
+        _ = Sync.scan(Sync.rows([y], [:]), &b, chat: chat, &cb)
+        #expect(!b[x.id]!.op.body.contains("1234"))
+        // 本机自己那份：原文还留着，盖住的照样盖住
+        #expect(Sync.lay(a, over: [x], masks: masks).lines == [x])
+    }
+
+    /// 传出去的样子：贴过的记忆、原样的思考、本机排的提醒都不带；忘掉过字的那句，别处可能写着它的也不带
+    @Test func faceLeavesPrivateThingsHome() throws {
+        var x = Self.l("明天三点看牙", mine: false)
+        (x.raw, x.memo, x.thought, x.usage, x.ears, x.versions, x.pick, x.sight) = ("原样", "记忆", "想了想", Usage(), ["a"], ["明天三点看牙", "明天看牙"], 0, "看牙")
+        x.acts = [Act(id: "1", name: "remind_at", input: "{\"text\":\"看牙\"}", result: "定好了", ticket: "t", at: 5), Act(id: "2", name: "remember", input: "{\"text\":\"怕牙医\"}", result: "记好了：怕牙医")]
+        let f = try #require(Sync.face(x, []))
+        #expect(f.raw == nil && f.memo == nil && f.thought == nil && f.usage == nil && f.ears == nil && f.versions?.count == 2 && f.acts?[0].ticket == nil && f.acts?[0].input.contains("看牙") == true)
+        #expect(!Sync.write(f).contains("怕牙医"), "记忆工具写了什么不带")
+        let from = "明天三点".utf8.count, hid = try #require(Sync.face(x, [from..<(from + "看牙".utf8.count)]))
+        #expect(!Sync.write(hid).contains("看牙"))
+        // 收回来：本机才有的还在，投影还是那一份（不然会来回传个没完）
+        var b = f
+        b.marks = [FaceMark(face: "❤️")]
+        let w = Sync.wear(b, over: x, [])
+        #expect(w.raw == "原样" && w.memo == "记忆" && w.acts?[0].ticket == "t" && w.marks == b.marks && Sync.face(w, []) == b)
+        let new = Sync.wear(f, over: nil, [])
+        #expect(new.far == true && Sync.face(new, []) == f)
+        // 引用的那句盖住了、找不到了：引用也不带
+        var q = Self.l("就这个")
+        (q.quote, q.quoteOf) = ("看牙", x.id)
+        #expect(Sync.body(q, [:], here: [x.id])?.contains("看牙") == true)
+        #expect(Sync.body(q, [x.id.uuidString: [0..<1]], here: [x.id])?.contains("看牙") == false && Sync.body(q, [UUID().uuidString: [0..<1]], here: [])?.contains("看牙") == false)
+        #expect(Sync.face(Page.Line(id: UUID(), mine: false, text: ""), []) == nil, "没有内容的不传")
+    }
+
+    /// 一下子少了一大半：先不信，再读一遍还是这样才算
+    @Test func suspiciousLossWaits() async throws {
+        let dir = Self.tmp(), book = try SyncBook(dir.appending(path: "b.sqlite")), chat = UUID(), all = (0..<60).map { Self.l("\($0)") }
+        defer { try? FileManager.default.removeItem(at: dir) }
+        #expect(try await book.scan(chat, rows: Sync.rows(all, [:]), files: [:], talk: "{}", sig: "1") == .changed)
+        let few = Sync.rows(Array(all.prefix(5)), [:])
+        #expect(try await book.scan(chat, rows: few, files: [:], talk: "{}", sig: "2") == .doubtful)
+        #expect(try await book.nodes(chat).values.filter { !$0.op.dead }.count == 60 && book.sigs()[chat] == "1")
+        #expect(try await book.scan(chat, rows: few, files: [:], talk: "{}", sig: "2") == .changed)
+        #expect(try await book.nodes(chat).values.filter { !$0.op.dead }.count == 5)
+    }
+
+    // MARK: 几台假设备
+
+    /// 一台设备：真的文件、真的账本，连着假的 iCloud。跟 Home 里那一趟一样走，只是没有界面
+    private final class Rig {
+        let name: String, dir = SyncTests.tmp(), shelf: Shelf, desk: SyncDesk, wire: SyncFake
+        var entries: [Entry] = [], masks: [String: [Range<Int>]] = [:], forgets = 0, dropped: [UUID] = []
+        init(_ name: String, _ wire: SyncFake) throws {
+            (self.name, self.wire) = (name, wire)
+            shelf = Shelf(dir.appending(path: "chats"))
+            desk = SyncDesk(book: try SyncBook(dir.appending(path: "sync/book.sqlite")), shelf: shelf, wire: wire)
+        }
+        deinit { try? FileManager.default.removeItem(at: dir) }
+        func lines(_ c: UUID) -> [Page.Line] { shelf.whole(c)?.lines ?? [] }
+        func said(_ c: UUID) -> [String] { lines(c).map { Vault.cover($0.text, masks[$0.id.uuidString] ?? []) + (($0.marks ?? []).isEmpty ? "" : "*") } }
+        func save(_ c: UUID, _ all: [Page.Line]) throws {
+            var p = shelf.tail(c) ?? Page(id: c, lines: [], owner: "claude")
+            let old = shelf.whole(c)?.lines ?? [], same = zip(old, all).enumerated().first { $0.element.0 != $0.element.1 }?.offset ?? min(old.count, all.count)
+            let cut = Page.cut(all, parts: p.parts ?? [], skip: 0, from: same)
+            (p.lines, p.parts) = (cut.tail, cut.parts.isEmpty ? nil : cut.parts)
+            if !entries.contains(where: { $0.id == c }) { entries.insert(Entry(id: c, title: "", date: .now, who: "claude"), at: 0) }
+            try shelf.save(p, entries, fresh: cut.fresh)
+        }
+        func drop(_ c: UUID, told: Bool = false) throws {
+            if !told { dropped.append(c) }
+            entries.removeAll { $0.id == c }
+            try shelf.drop(c, entries)
+        }
+        /// stop：做到第几步被关掉
+        func pass(stop: Int = .max) async throws {
+            var step = 0
+            func at() throws { step += 1; if step == stop { throw Sync.Snag.broken } }
+            for c in dropped { try await desk.book.kill(c) }
+            dropped = []
+            let had = try await desk.book.sigs()
+            for e in entries { try await desk.scan(SyncDesk.Chat(e), had: had[e.id], forgets: forgets, masks: masks); try at() }
+            try await desk.pull()
+            try at()
+            for chat in try await desk.book.loose() {
+                let was = entries.first { $0.id == chat }
+                if try await desk.book.talk(chat)?.op.dead == true {
+                    if was != nil {
+                        if let p = try await desk.rescue(chat, masks), !entries.contains(where: { $0.id == p.id }), let e = shelf.entry(p) { entries.insert(e, at: 0); try shelf.save(p, entries) }
+                        try at()
+                        try drop(chat, told: true)
+                    }
+                    try await desk.book.buried(chat)
+                    continue
+                }
+                let c = was.map(SyncDesk.Chat.init)
+                guard let plan = try await desk.plan(chat, c, forgets: forgets, masks: masks), let e = plan.entry(was, shelf) else { continue }
+                var all = entries.filter { $0.id != chat }
+                all.insert(e, at: 0)
+                guard desk.commit(plan, c, forgets: forgets, entries: all) else { continue }
+                entries = all
+                try at()
+                try await desk.settle(plan, e, forgets: forgets, masks: masks)
+                try at()
+            }
+            try await desk.push { true }
+            try at()
+            _ = try await desk.fetch()
+        }
+        func settle() async throws { for _ in 0..<80 { do { try await pass(); return } catch let s as Sync.Snag where s == .offline {} }; Issue.record("一直没连上") }
+    }
+
+    /// 随机折腾：说、插、删、改字、贴表情、忘掉、删整段、断网、做到一半被关、记号过期。最后都连上：几台一样，没删的一句不少，删了的、忘掉的不回来
+    @Test(arguments: 0..<24) func shaken(_ seed: Int) async throws {
+        var g = Dice(UInt64(seed) + 7)
+        let wire = SyncFake(seed: UInt64(seed) + 3), rigs = try (0..<(2 + seed % 2)).map { try Rig("甲乙丙".map(String.init)[$0], wire) }
+        var said: [String: UUID] = [:], gone = Set<String>(), hidden = Set<String>(), chats: [UUID] = [], dead = Set<UUID>(), n = 0
+        func word(_ r: Rig, _ c: UUID, mine: Bool) -> Page.Line { n += 1; let w = "〔\(r.name)\(n)〕"; said[w] = c; return Self.l(w, mine: mine, Double(n)) }
+        for _ in 0..<(26 + seed) {
+            let r = rigs[g.below(rigs.count)], mine = r.entries.map(\.id).filter { chats.contains($0) }
+            let c = mine.isEmpty || g.below(12) == 0 ? UUID() : mine[g.below(mine.count)]
+            var all = r.lines(c)
+            if !chats.contains(c) { chats.append(c) }
+            switch all.isEmpty ? 0 : g.below(20) {
+            case 0...6: for _ in 0...g.below(2) { all += [word(r, c, mine: true), word(r, c, mine: false)] }; try r.save(c, all)
+            case 7: let i = g.below(all.count + 1); all.insert(contentsOf: [word(r, c, mine: true), word(r, c, mine: false)], at: i); try r.save(c, all)
+            case 8 where all.count > 4, 9 where all.count > 4: let i = 1 + g.below(all.count - 2); if all[i].text != "…" { gone.insert(all[i].text) }; all.remove(at: i); try r.save(c, all)
+            case 10 where all.count > 1:      // 改字：旧的删掉，新编号插在原处
+                let i = 1 + g.below(all.count - 1), was = all[i]
+                if was.text != "…" { gone.insert(was.text) }
+                all[i] = word(r, c, mine: was.mine)
+                try r.save(c, all)
+            case 11, 12: let i = g.below(all.count); all[i].marks = [FaceMark(face: "👍")]; try r.save(c, all)
+            case 13:      // 忘掉：聊天文件一点没动，只是记忆库里盖住了
+                let x = all[g.below(all.count)]
+                guard x.text != "…" else { continue }
+                r.masks[x.id.uuidString] = [0..<x.text.utf8.count]
+                r.forgets += 1
+                hidden.insert(x.text)
+            case 14 where g.below(3) == 0: try r.drop(c); dead.insert(c)
+            case 15: await wire.set(flaky: [0, 0.1, 0.4][g.below(3)], chunk: [3, 7, 400][g.below(3)])
+            case 16 where g.below(3) == 0: await wire.expire()
+            default: do { try await r.pass(stop: g.below(3) == 0 ? 1 + g.below(6) : .max) } catch is Sync.Snag {}
+            }
+        }
+        await wire.set(flaky: 0.05, chunk: 5)
+        for _ in 0..<5 { for r in rigs { try await r.settle() } }
+        await wire.set(flaky: 0)
+        for _ in 0..<2 { for r in rigs { try await r.settle() } }
+
+        let first = rigs[0], ids = Set(first.entries.map(\.id))
+        for r in rigs.dropFirst() {
+            #expect(Set(r.entries.map(\.id)) == ids, "\(seed)：几台的对话不一样多")
+            for c in ids { #expect(r.said(c) == first.said(c), "\(seed)：同一段两台不一样") }
+        }
+        let left = ids.flatMap { first.lines($0) }, words = Set(left.map(\.text))
+        #expect(words.isDisjoint(with: gone.subtracting(hidden)), "\(seed)：删掉的回来了 \(words.intersection(gone))")
+        #expect(ids.isDisjoint(with: dead), "\(seed)：删掉的整段回来了")
+        let lost = said.filter { w, c in !dead.contains(c) && !gone.contains(w) && !hidden.contains(w) && !words.contains(w) }.map(\.key)
+        #expect(lost.isEmpty, "\(seed)：丢了 \(lost)")
+        #expect(Set(left.map(\.id)).count == left.count, "\(seed)：重复")
+        // iCloud 上：每样只剩最新的一条，忘掉的字一个也没有
+        let ops = await wire.ops
+        #expect(Set(ops.values.map { $0.kind.rawValue + $0.chat.uuidString + $0.id.uuidString }).count == ops.count, "\(seed)：旧的没清干净")
+        for w in hidden { #expect(!ops.values.contains { $0.body.contains(w) }, "\(seed)：忘掉的还在 iCloud 上 \(w)") }
+        // 新来的一台从头收，也一样
+        let late = try Rig("丁", wire)
+        try await late.settle()
+        #expect(Set(late.entries.map(\.id)) == ids && ids.allSatisfy { late.said($0) == first.said($0) }, "\(seed)：新设备不一样")
+    }
+
+    /// 图和语音跟着走；删了那句，别处的也清掉
+    @Test func picturesTravel() async throws {
+        let wire = SyncFake(), a = try Rig("甲", wire), b = try Rig("乙", wire), c = UUID(), pic = UUID().uuidString + ".jpg"
+        var x = Self.l("看这个")
+        x.pictures = [pic]
+        let there = try #require(Sync.spot(pic, a.shelf.home)), here = try #require(Sync.spot(pic, b.shelf.home))
+        try FileManager.default.createDirectory(at: there.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("图".utf8).write(to: there)
+        try a.save(c, [x, Self.l("好看", mine: false)])
+        try await a.pass()
+        try await b.pass()
+        #expect(b.said(c) == ["看这个", "好看"] && (try? Data(contentsOf: here)) == Data("图".utf8))
+        #expect(b.entries.first?.who == "claude" && b.entries.first?.title == "看这个" && b.lines(c).allSatisfy { $0.far == true })
+        try b.drop(c)
+        try await b.pass()
+        try await a.pass()
+        #expect(a.entries.isEmpty && a.shelf.gone(c))
+        #expect(await wire.fileNames.isEmpty && wire.ops.count == 1, "只剩一条「删了」")
+        #expect(Sync.spot("../../a.jpg", a.shelf.home) == nil && Sync.spot("/etc/passwd", a.shelf.home) == nil && Sync.spot("a.txt", a.shelf.home) == nil)
+    }
+
+    /// 删整段的时候，另一台没联网又说了两句（哪怕已经抢先传上去了）：那两句另开一段留着
+    @Test(arguments: [true, false]) func lateWordsSurvive(_ early: Bool) async throws {
+        let wire = SyncFake(), a = try Rig("甲", wire), b = try Rig("乙", wire), c = UUID()
+        try a.save(c, [Self.l("问"), Self.l("答", mine: false)])
+        try await a.pass()
+        try await b.pass()
+        try a.drop(c)
+        try b.save(c, b.lines(c) + [Self.l("后来问"), Self.l("后来答", mine: false)])
+        if early { try await b.pass() }
+        try await a.pass()
+        for _ in 0..<2 { try await b.pass(); try await a.pass() }
+        #expect(a.entries.count == 1 && b.entries.count == 1 && a.entries[0].id != c)
+        #expect(a.said(a.entries[0].id) == ["后来问", "后来答"] && b.said(a.entries[0].id) == ["后来问", "后来答"])
+    }
+
+    /// 长的那段：只重写变了的那一截；名字、置顶跟着走
+    @Test func longTalksKeepTheirParts() async throws {
+        let wire = SyncFake(), a = try Rig("甲", wire), b = try Rig("乙", wire), c = UUID()
+        try a.save(c, (0..<700).map { Self.l("第 \($0) 句", mine: $0 % 2 == 0, Double($0)) })
+        try await a.pass()
+        try await b.pass()
+        #expect(b.said(c) == a.said(c) && b.shelf.tail(c)?.parts?.isEmpty == false)
+        let parts = b.shelf.tail(c)?.parts
+        try a.save(c, a.lines(c) + [Self.l("新的", 9000)])
+        var p = try #require(a.shelf.tail(c))
+        p.name = "周末"
+        a.entries[0].pinned = true
+        try a.shelf.save(p, a.entries)
+        try await a.pass()
+        try await b.pass()
+        #expect(b.shelf.tail(c)?.parts == parts && b.said(c).last == "新的" && b.entries[0].title == "周末" && b.entries[0].pinned == true && b.shelf.tail(c)?.name == "周末")
+    }
+
+    /// 真的走 Home 那一趟：开着的那段，别的设备上说的自己出来；没变的气泡还是原来那个
+    @MainActor @Test func openTalkGrows() async throws {
+        let wire = SyncFake(), a = try Rig("甲", wire), dir = Self.tmp(), home = Home(shelf: Shelf(dir)), deck = SyncDeck.shared
+        defer { deck.close(); deck.wire = nil; try? FileManager.default.removeItem(at: dir) }
+        deck.wire = wire
+        deck.open()
+        let c = UUID()
+        try a.save(c, [Self.l("问", 10), Self.l("答", mine: false, 11)])
+        try await a.pass()
+        for _ in 0..<30 where home.entries.isEmpty { await home.syncOnce() }
+        #expect(home.entries.first?.id == c && deck.why == nil)
+        home.open(c)
+        #expect(home.bubbles.map(\.text) == ["问", "答"] && home.bubbles.allSatisfy(\.far))
+        let was = home.bubbles[0]
+        try a.save(c, a.lines(c) + [Self.l("又问", 20), Self.l("又答", mine: false, 21)])
+        try await a.pass()
+        for _ in 0..<30 where home.bubbles.count < 4 { await home.syncOnce() }
+        #expect(home.bubbles.map(\.text) == ["问", "答", "又问", "又答"] && home.bubbles[0] === was)
+        home.bubbles[1].marks = [FaceMark(face: "👍")]
+        home.save()
+        for _ in 0..<30 where a.lines(c)[1].marks == nil { await home.syncOnce(); try await a.pass() }
+        #expect(a.lines(c)[1].marks?.first?.face == "👍" && a.lines(c).count == 4)
+        // 换了 Apple 账户：自己停下来，本机的一句不动
+        await wire.set(me: "别人")
+        await home.syncOnce()
+        #expect(!Sync.on && deck.why == .account && home.bubbles.count == 4 && home.entries.count == 1)
+    }
+
+    private struct Dice {
+        var s: UInt64
+        init(_ seed: UInt64) { s = seed &* 0x9E37_79B9_7F4A_7C15 | 1 }
+        mutating func below(_ n: Int) -> Int { s ^= s << 13; s ^= s >> 7; s ^= s << 17; return Int(s % UInt64(max(n, 1))) }
+    }
+}

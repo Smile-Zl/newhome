@@ -162,7 +162,7 @@ extension Home {
         } else { raw = await Task.detached { shelf.tail(chat).map { shelf.since(chat, after, $0.lines, $0.parts ?? []) } ?? [] }.value }
         var last: Date?
         var all: [Sift.Line] = []
-        for l in raw where l.cue != true && l.trouble == nil {
+        for l in raw where l.cue != true && l.trouble == nil && l.far != true {
             let at = l.at ?? last      // 以前它的回复没记时间：算在它回的那句的时候
             last = at
             if let at { all.append(Sift.Line(id: l.id, mine: l.mine, text: l.text, at: at, who: l.who, ears: l.ears, call: l.call == true)) }

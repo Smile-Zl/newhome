@@ -169,8 +169,8 @@ import UserNotifications
             .task { home.takeControl() }      // App 是被控制中心叫起来的：一醒就照着走
             .onChange(of: phase) {
                 if phase == .background { Clip.leave() }      // 只拉一下控制中心不算离开
-                if phase == .background { home.flush(); home.keepOwed(); home.siftAway(); home.helperUnload(); home.cloudAuto(); home.publishGlance(force: true); home.ferrying(false) }
-                if phase == .active { home.ferrying(true); home.see(back: true); home.takeOwed(); home.watchFilms(); Task { await home.takeShared() }; Task { await home.requeue() }; home.wakeVault(); home.freshenModels(); home.siftMissed(); _ = Ringer.live; Task(priority: .utility) { try? await Task.sleep(for: .seconds(6)); await home.freshenEchoes() }; Task(priority: .utility) { try? await Task.sleep(for: .seconds(20)); home.cloudLate() }; Task { await home.missedCalls() } }
+                if phase == .background { home.flush(); home.keepOwed(); home.siftAway(); home.helperUnload(); home.cloudAuto(); home.publishGlance(force: true); home.ferrying(false); home.syncing(false) }
+                if phase == .active { home.ferrying(true); home.syncing(true); home.see(back: true); home.takeOwed(); home.watchFilms(); Task { await home.takeShared() }; Task { await home.requeue() }; home.wakeVault(); home.freshenModels(); home.siftMissed(); _ = Ringer.live; Task(priority: .utility) { try? await Task.sleep(for: .seconds(6)); await home.freshenEchoes() }; Task(priority: .utility) { try? await Task.sleep(for: .seconds(20)); home.cloudLate() }; Task { await home.missedCalls() } }
                 home.keepScouting(phase == .active)      // 开着的时候每分钟看一眼快到点的跟进
             }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in home.helperUnload() }

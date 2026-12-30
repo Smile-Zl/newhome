@@ -72,6 +72,7 @@ nonisolated struct Page: Codable, Identifiable, Equatable, Sendable {
         var marks: [FaceMark]?    // 对方给这句（AI 说的）贴的表情
         var gave: FaceNote?       // AI 这段回复给对方哪句贴了什么
         var felt: [FaceNote]?     // 跟着这句告诉 AI 的：这之前给它哪句贴了什么
+        var far: Bool?            // 在别的设备上说的，同步过来的：这台不拿它整理记忆（那台会整理；在那边忘掉了，这边也不会还记着）
         /// 没有内容的（通话记录、还没写出来的）：跟 Bubble.empty 一个意思
         var blank: Bool { text.isEmpty && (acts ?? []).isEmpty && (pictures ?? []).isEmpty && (files ?? []).isEmpty && (meme ?? "").isEmpty && (voice ?? "").isEmpty && gave == nil }
     }
@@ -334,7 +335,7 @@ nonisolated struct Shelf: Sendable {
     }
 
     /// 从聊天本身看出它在目录里该怎么写。一句对方的话都没有的不算
-    private func entry(_ p: Page) -> Entry? {
+    func entry(_ p: Page) -> Entry? {
         func line(_ s: String, _ n: Int) -> String { String(s.prefix(n)).replacing("\n", with: " ") }
         guard let first = p.lines.first(where: \.mine) else { return nil }
         return Entry(id: p.id, title: p.name ?? line(first.text, 40), date: p.lines.compactMap(\.at).max() ?? .now, who: p.owner, group: p.members, last: p.lines.last { !$0.text.isEmpty }.map { line($0.text, 80) })
