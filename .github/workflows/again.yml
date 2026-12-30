@@ -1,0 +1,26 @@
+name: again
+# 苹果机器 15 分钟没排到，那趟会被取消。以前靠这台电脑隔几分钟看一眼再发起，电脑一关就断了（12-30 白等了九个小时）；这里自己接着排
+on: { workflow_run: { workflows: [check, x27], types: [completed] } }
+permissions: { actions: write }
+jobs:
+  again:
+    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.event == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      ID: ${{ github.event.workflow_run.id }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+      BRANCH: ${{ github.event.workflow_run.head_branch }}
+      FLOW: ${{ github.event.workflow_run.name }}
+    steps:
+      - run: |
+          set +e
+          runner=$(gh api "repos/$GH_REPO/actions/runs/$ID/jobs" --jq '.jobs[0].runner_name // ""') || exit 0
+          [ -z "$runner" ] || { echo "上过机器了，不重来"; exit 0; }
+          [ "$(gh api "repos/$GH_REPO/commits/$BRANCH" --jq .sha)" = "$SHA" ] || { echo "有更新的提交了"; exit 0; }
+          runs=$(gh api "repos/$GH_REPO/actions/workflows/$FLOW.yml/runs?head_sha=$SHA&event=workflow_dispatch&per_page=30")
+          [ "$(jq '[.workflow_runs[] | select(.status != "completed")] | length' <<< "$runs")" = 0 ] || { echo "已经又在排了"; exit 0; }
+          [ "$(jq .total_count <<< "$runs")" -lt 24 ] || { echo "排了二十四回还没排到，不排了"; exit 0; }
+          gh workflow run "$FLOW.yml" --ref "$BRANCH" && echo "又排上了"
