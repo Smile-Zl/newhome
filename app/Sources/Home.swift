@@ -1027,7 +1027,7 @@ import UserNotifications
 
     /// told：在别的设备上删的，同步过来的
     func drop(_ one: UUID, told: Bool = false) {
-        if Sync.on, !told { Sync.dropped.append(one.uuidString) }      // 先记下是对方删的，再删文件
+        if !told { Sync.note(dropped: one) }      // 先记下是对方删的，再删文件
         Task { await Notify.drop(chat: one) }
         Ringer.drop(chat: one)
         Scout.remove(chat: one)      // 这段里要跟进的不再替它查
@@ -1342,8 +1342,8 @@ import UserNotifications
     }
 
     /// 排在写盘的那条队上，一口气做完。offDisk：在后面做，不占着界面
-    func onDisk(_ go: () -> Bool) -> Bool { disk.sync(execute: go) }
-    func offDisk(_ go: @escaping @Sendable () -> Bool) async -> Bool { await withCheckedContinuation { c in disk.async { c.resume(returning: go()) } } }
+    func onDisk<T>(_ go: () -> T) -> T { disk.sync(execute: go) }
+    func offDisk<T: Sendable>(_ go: @escaping @Sendable () -> T) async -> T { await withCheckedContinuation { c in disk.async { c.resume(returning: go()) } } }
     /// 列表换成这样。keep：盘上的目录也跟着写一遍
     func catalog(_ all: [Entry], keep: Bool = false) {
         entries = all

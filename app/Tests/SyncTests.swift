@@ -126,7 +126,7 @@ struct SyncTests {
     /// 一台设备：真的文件、真的账本，连着假的 iCloud。跟 Home 里那一趟一样走，只是没有界面
     private final class Rig {
         let name: String, dir = SyncTests.tmp(), shelf: Shelf, desk: SyncDesk, wire: SyncFake
-        var entries: [Entry] = [], masks: [String: [Range<Int>]] = [:], forgets = 0, dropped: [UUID] = []
+        var entries: [Entry] = [], masks: [String: [Range<Int>]] = [:], forgets = 0, dropped: [(UUID, Int64)] = []
         init(_ name: String, _ wire: SyncFake) throws {
             (self.name, self.wire) = (name, wire)
             shelf = Shelf(dir.appending(path: "chats"))
@@ -144,7 +144,7 @@ struct SyncTests {
             try shelf.save(p, entries, fresh: cut.fresh)
         }
         func drop(_ c: UUID, told: Bool = false) throws {
-            if !told { dropped.append(c) }
+            if !told { dropped.append((c, Int64(Date.now.timeIntervalSince1970 * 1000))) }
             entries.removeAll { $0.id == c }
             try shelf.drop(c, entries)
         }
@@ -152,7 +152,7 @@ struct SyncTests {
         func pass(stop: Int = .max) async throws {
             var step = 0
             func at() throws { step += 1; if step == stop { throw Sync.Snag.broken } }
-            for c in dropped { try await desk.book.kill(c) }
+            for (c, t) in dropped { try await desk.book.kill(c, at: t) }
             dropped = []
             let had = try await desk.book.sigs()
             var clear = Set<UUID>()
@@ -173,7 +173,12 @@ struct SyncTests {
                         switch try await desk.rescue(SyncDesk.Chat(was), forgets: forgets, masks: masks) {
                         case .unreadable: continue
                         case .none: break
-                        case .page(let p, let fresh, whole: let whole, sig: _): if let e = shelf.entry(whole) { entries.removeAll { $0.id == p.id }; entries.insert(e, at: 0); try shelf.save(p, entries, fresh: fresh) }
+                        case .page(let p, let fresh, whole: let whole, sig: let s, into: let into):
+                            guard let e = shelf.entry(whole) else { continue }
+                            var all = entries.filter { $0.id != p.id }
+                            all.insert(e, at: 0)
+                            guard desk.keep(p, fresh, from: SyncDesk.Chat(was), sig: s, into: into, forgets: forgets, entries: all) else { continue }
+                            entries = all
                         }
                         try at()
                         try drop(chat, told: true)
@@ -181,14 +186,14 @@ struct SyncTests {
                     try await desk.book.buried(chat)
                     continue
                 }
-                let c = was.map(SyncDesk.Chat.init)
+                let c = was.map { SyncDesk.Chat($0) }
                 guard let plan = try await desk.plan(chat, c, forgets: forgets, masks: masks), let e = plan.entry(was, shelf) else { continue }
                 var all = entries.filter { $0.id != chat }
                 all.insert(e, at: 0)
-                guard desk.commit(plan, c, forgets: forgets, entries: all) else { continue }
+                guard let sig = desk.commit(plan, c, after: SyncDesk.Chat(e), forgets: forgets, entries: all) else { continue }
                 entries = all
                 try at()
-                try await desk.settle(plan, SyncDesk.Chat(e), forgets: forgets, masks: masks)
+                try await desk.settle(plan, SyncDesk.Chat(e), sig: sig, masks: masks)
                 try at()
             }
             try await desk.book.hold(Set(entries.map(\.id)).subtracting(clear))
@@ -260,7 +265,7 @@ struct SyncTests {
 
     /// 两台各忘掉了同一句里不一样的字：哪台的都不能露着另一半
     @Test func twoVeilsHideBoth() {
-        #expect(Sync.tucks("甲…丙", "甲乙丙") && Sync.tucks("甲…丙…", "甲…丙丁") && !Sync.tucks("甲…丙丁", "甲乙丙…") && Sync.tucks("…", "什么都行"))
+        #expect(Sync.tucks("甲…丙", "甲乙丙") && Sync.tucks("甲…丙…", "甲…丙丁") && !Sync.tucks("…甲", "甲…") && !Sync.tucks("甲乙", "甲") && Sync.tucks("甲", "甲") && !Sync.tucks("甲…丙丁", "甲乙丙…") && Sync.tucks("…", "什么都行"))
         let chat = UUID(), x = Self.l("甲乙丙丁戊"), w = "甲".utf8.count, key = x.id.uuidString
         var a: [UUID: Sync.Node] = [:], b = a, ca = Sync.Clock(device: "aaaaaaaa"), cb = Sync.Clock(device: "bbbbbbbb")
         _ = Sync.scan(Sync.rows([x], [:]), &a, chat: chat, &ca)
@@ -303,11 +308,27 @@ struct SyncTests {
         #expect(a.said(c) == ["问", "答"])
         try a.drop(c)
         try await a.pass()
-        try b.save(c, all)      // 从同一份备份来的，还没扫过
-        b.entries = []
+        // 从同一份备份来的另一台，头一次开同步：那段在这儿也没了；甲没见过这台登记的，另开一段留着，不丢
+        try b.save(c, all)
+        for _ in 0..<2 { try await b.pass() }
+        #expect(b.shelf.gone(c) && b.entries.count == 1 && b.entries[0].id != c && b.said(b.entries[0].id) == ["问", "答"])
+    }
+
+    /// 引用了一句，那句在别处忘掉了：这台待发的、存着的都不能再带着
+    @Test func quotesForgetToo() async throws {
+        let wire = SyncFake(), a = try Rig("甲", wire), b = try Rig("乙", wire), c = UUID(), x = Self.l("〔秘密〕")
+        try a.save(c, [x, Self.l("好", mine: false)])
+        try await a.pass()
         try await b.pass()
-        b.entries = [Entry(id: c, title: "", date: .now, who: "claude")]
-        #expect(try await b.desk.book.talk(c)?.op.dead == true)
+        a.masks[x.id.uuidString] = [0..<x.text.utf8.count]
+        a.forgets += 1
+        try await a.pass()
+        var q = Self.l("这个")
+        (q.quote, q.quoteOf) = ("〔秘密〕", x.id)
+        try b.save(c, b.lines(c) + [q, Self.l("嗯", mine: false)])      // 乙还没听说
+        for _ in 0..<2 { try await b.pass(); try await a.pass() }
+        let ops = await wire.ops
+        #expect(!ops.values.contains { $0.body.contains("秘密") } && b.lines(c).allSatisfy { $0.quote == nil } && a.said(c) == b.said(c) && b.said(c).count == 4)
     }
 
     /// 图和语音跟着走；删了那句，别处的也清掉

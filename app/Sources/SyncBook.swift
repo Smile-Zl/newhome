@@ -10,6 +10,10 @@ actor SyncBook {
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         let db = try Db(path: file.path(percentEncoded: false), protect: false)
         try db.exec("PRAGMA journal_mode=WAL; PRAGMA secure_delete=ON;")      // 盖住、删掉的字不留在空页里
+        if try db.one("PRAGMA user_version")?["user_version"].i != 1 {      // 账本换了样子：扔掉重来（本机的对话不动，从 iCloud 再对一遍）
+            for t in ["nodes", "trash", "chats", "files", "held", "meta"] { try db.exec("DROP TABLE IF EXISTS " + t) }
+            try db.exec("PRAGMA user_version=1")
+        }
         try db.exec("""
         CREATE TABLE IF NOT EXISTS nodes(kind TEXT NOT NULL, chat TEXT NOT NULL, id TEXT NOT NULL, tag TEXT NOT NULL, stamp TEXT NOT NULL, born TEXT NOT NULL, dead INT NOT NULL, veil INT NOT NULL, parent TEXT, mid INT NOT NULL,
           body TEXT NOT NULL, face TEXT NOT NULL, mask TEXT NOT NULL, hush INT NOT NULL, sent INT NOT NULL, out INT NOT NULL, applied INT NOT NULL, placed INT NOT NULL, PRIMARY KEY(kind, chat, id)) WITHOUT ROWID;
@@ -17,7 +21,7 @@ actor SyncBook {
         CREATE INDEX IF NOT EXISTS unplaced ON nodes(chat) WHERE applied=0;
         CREATE TABLE IF NOT EXISTS trash(name TEXT PRIMARY KEY, kind TEXT, chat TEXT, id TEXT) WITHOUT ROWID;
         CREATE TABLE IF NOT EXISTS chats(id TEXT PRIMARY KEY, sig TEXT, doubt TEXT) WITHOUT ROWID;
-        CREATE TABLE IF NOT EXISTS files(name TEXT PRIMARY KEY, up INT NOT NULL DEFAULT 0, want INT NOT NULL DEFAULT 0, tries INT NOT NULL DEFAULT 0) WITHOUT ROWID;
+        CREATE TABLE IF NOT EXISTS files(name TEXT PRIMARY KEY, chat TEXT NOT NULL DEFAULT '', up INT NOT NULL DEFAULT 0, want INT NOT NULL DEFAULT 0, tries INT NOT NULL DEFAULT 0) WITHOUT ROWID;
         CREATE TABLE IF NOT EXISTS held(id TEXT PRIMARY KEY) WITHOUT ROWID;
         CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT) WITHOUT ROWID;
         """)
@@ -105,7 +109,7 @@ actor SyncBook {
                     try db.run("INSERT OR IGNORE INTO trash VALUES(?,'L',?,?)", .text("F" + f), .text(chat.uuidString), .text(id.uuidString))
                 }
             }
-            for r in rows where now[r.id]?.sent == false { for f in files[r.id] ?? [] { try db.run("INSERT OR IGNORE INTO files(name) VALUES(?)", .text(f)) } }      // 新说的带着文件：等着传
+            for r in rows where now[r.id]?.sent == false { for f in files[r.id] ?? [] { try db.run("INSERT OR IGNORE INTO files(name, chat) VALUES(?,?)", .text(f), .text(chat.uuidString)) } }      // 新说的带着文件：等着传
             let face = Sync.print(body)
             if var t = had {
                 if t.face != face {
@@ -123,11 +127,12 @@ actor SyncBook {
     }
 
     /// 对方点了删除整段：账上只留一条「删了」，里面每句的记录等着从 iCloud 上拿掉
-    func kill(_ chat: UUID) throws {
+    /// at：点删除那一刻（毫秒）
+    func kill(_ chat: UUID, at when: Int64) throws {
         try tx {
             let had = try talkIn(chat), at = clock.tick()
             guard had?.op.dead != true else { return }
-            let seen = had == nil ? ["*": at] : Sync.seen(try lines(chat).values)      // 还没来得及登记就删了：也留一条，不然别的设备上有的话又回来了
+            let seen = had == nil ? ["*": Sync.Clock.floor(when)] : Sync.seen(try lines(chat).values)      // 还没来得及登记就删了：也留一条，不然别的设备上有的话又回来了
             var t = had ?? Sync.Node(op: Sync.Op(kind: .talk, chat: chat, id: chat, tag: at, stamp: at, born: at))
             t = Sync.bury(t, &clock)
             t.op.body = Sync.write(seen)
@@ -183,13 +188,14 @@ actor SyncBook {
     /// 有收来的、还没放进文件的是哪几段
     func loose() throws -> [UUID] { try db.rows("SELECT DISTINCT chat FROM nodes WHERE applied=0").compactMap { $0["chat"].s.flatMap(UUID.init(uuidString:)) } }
 
-    /// 放好了，写稳了。done：哪几句已经在文件里（或者该没的没了）；faces：它们现在的投影。算的那会儿账又变过的不算
-    func laid(_ chat: UUID, _ nodes: [UUID: Sync.Node], done: Set<UUID>, faces: [UUID: String], talk: Sync.Node?, talkFace: String, sig: String?, want: [String]) throws {
+    /// 放好了，写稳了。done：哪几句已经在文件里（或者该没的没了）；rows：它们现在的投影。算的那会儿账又变过的不算
+    func laid(_ chat: UUID, _ nodes: [UUID: Sync.Node], done: Set<UUID>, rows: [Sync.Row], talk: Sync.Node?, talkFace: String, sig: String?, want: [String]) throws {
         try tx {
-            let now = try lines(chat)
+            let now = try lines(chat), rows = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
             for id in done {
                 guard var n = now[id], n.op.tag == nodes[id]?.op.tag else { continue }
-                (n.applied, n.placed, n.hush, n.face) = (true, !n.op.dead, n.op.veil, n.op.dead ? "" : faces[id].map(Sync.print) ?? n.face)
+                (n.applied, n.placed) = (true, !n.op.dead)
+                if n.op.dead { n.face = "" } else if let r = rows[id] { Sync.square(&n, r, &clock) }
                 if n != now[id] { try write(n) }
             }
             if var t = try talkIn(chat), let talk, t.op.tag == talk.op.tag, !t.op.dead {
@@ -259,7 +265,7 @@ actor SyncBook {
     func swept(_ names: [String]) throws { try tx { for n in names { try db.run("DELETE FROM trash WHERE name=?", .text(n)) } } }
 
     /// 等着传的文件、等着取的文件（取不到的越往后隔得越久，不挡着别的）
-    func rising(_ most: Int) throws -> [String] { try db.rows("SELECT name FROM files WHERE up=0 LIMIT ?", [Val(most)]).compactMap { $0["name"].s } }
+    func rising(_ most: Int) throws -> [String] { try db.rows("SELECT name FROM files WHERE up=0 AND chat NOT IN (SELECT id FROM held) LIMIT ?", [Val(most)]).compactMap { $0["name"].s } }
     func risen(_ name: String) throws { try db.run("UPDATE files SET up=1 WHERE name=?", .text(name)) }
     func wanted(_ most: Int) throws -> [String] { try db.rows("SELECT name FROM files WHERE want=1 AND tries<30 ORDER BY tries LIMIT ?", [Val(most)]).compactMap { $0["name"].s } }
     func fetched(_ name: String, ok: Bool) throws { try db.run(ok ? "UPDATE files SET want=0 WHERE name=?" : "UPDATE files SET tries=tries+1 WHERE name=?", .text(name)) }

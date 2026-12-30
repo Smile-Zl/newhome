@@ -5,8 +5,10 @@ extension Sync {
     /// 对方打开了没有。默认关；不进备份（换了手机、换回备份都要自己再开）
     static var on: Bool { kept.bool(forKey: "sync.on") }
     static func turn(_ v: Bool) { kept.set(v ? true : nil, forKey: "sync.on") }
-    /// 点了删除、还没记进账的那几段。先记下再删文件：中间被关掉，也知道是对方删的，不是文件丢了
+    /// 点了删除、还没记进账的那几段，写成「编号|什么时候点的」。先记下再删文件：中间被关掉，也知道是对方删的，不是文件丢了
     static var dropped: [String] { get { kept.stringArray(forKey: "sync.dropped") ?? [] } set { kept.set(newValue.isEmpty ? nil : newValue, forKey: "sync.dropped") } }
+    static func note(dropped chat: UUID) { if on { dropped.append(chat.uuidString + "|\(Int64(Date.now.timeIntervalSince1970 * 1000))") } }
+    static func dropping(_ chat: UUID) -> Bool { dropped.contains { $0.hasPrefix(chat.uuidString) } }
     static var why: Snag? { get { kept.string(forKey: "sync.why").flatMap(Snag.init) } set { kept.set(newValue?.rawValue, forKey: "sync.why") } }
 
     /// 每段里改过几次字：改字时盖住的字要搬到新编号上，搬完以前抄下来的样子都不算
@@ -141,25 +143,25 @@ nonisolated struct SyncDesk: Sendable {
     }
 
     /// 写进文件。跟别的存盘排在同一条队上、一口气做完：样子跟算的时候不一样了就不写，下一趟再来
-    func commit(_ p: Plan, _ c: Chat?, forgets: Int, entries: [Entry]) -> Bool {
-        if let s = p.sig { guard let c, sig(c, forgets) == s else { return false } } else { guard shelf.gone(p.chat) else { return false } }
-        if p.same { shelf.keep(entries); return true }
-        guard (try? shelf.save(p.page, entries, fresh: p.fresh)) != nil else { return false }
+    /// after：写完以后列表上那段是什么样。回：写完那一刻的样子（拿它记账：之后又说了话，样子就对不上，下一趟自然会扫）
+    func commit(_ p: Plan, _ c: Chat?, after: Chat, forgets: Int, entries: [Entry]) -> String? {
+        if let s = p.sig { guard let c, sig(c, forgets) == s else { return nil } } else { guard shelf.gone(p.chat) else { return nil } }
+        if p.same { shelf.keep(entries); return sig(after, forgets) }
+        guard (try? shelf.save(p.page, entries, fresh: p.fresh)) != nil else { return nil }
         for f in p.toss { if let u = Sync.spot(f, shelf.home) { try? FileManager.default.removeItem(at: u) } }
-        return true
+        return sig(after, forgets)
     }
 
     /// 写稳了，记一笔
-    @concurrent func settle(_ p: Plan, _ c: Chat, forgets: Int, masks: [String: [Range<Int>]]) async throws {
+    @concurrent func settle(_ p: Plan, _ c: Chat, sig: String, masks: [String: [Range<Int>]]) async throws {
         var whole = p.page
         (whole.lines, whole.parts) = (p.whole, nil)
-        let faces = Dictionary(Sync.rows(p.whole, masks, veiled: Sync.veiled(p.nodes, masks)).map { ($0.id, $0.body) }, uniquingKeysWith: { a, _ in a })
-        try await book.laid(p.chat, p.nodes, done: p.done, faces: faces, talk: p.talk, talkFace: Sync.write(talk(whole, c)), sig: p.back ? nil : sig(c, forgets), want: p.want)
+        try await book.laid(p.chat, p.nodes, done: p.done, rows: Sync.rows(p.whole, masks, veiled: Sync.veiled(p.nodes, masks)), talk: p.talk, talkFace: Sync.write(talk(whole, c)), sig: p.back ? nil : sig, want: p.want)
     }
 
     /// 整段在别的设备上删了，可本机在那以后（或者那台还不知道的时候）又说了话：那几句另开一段。
     /// 编号、图的名字都是算出来的，做到一半重来也还是同一段；上回救到一半的，缺哪句补哪句
-    enum Saved: Sendable { case none(sig: String?), page(Page, [Page.Slice], whole: Page, sig: String), unreadable }
+    enum Saved: Sendable { case none(sig: String?), page(Page, [Page.Slice], whole: Page, sig: String, into: String), unreadable }
     @concurrent func rescue(_ c: Chat, forgets: Int, masks: [String: [Range<Int>]]) async throws -> Saved {
         if shelf.gone(c.id) { return .none(sig: nil) }
         guard let s = sig(c, forgets), let p = shelf.whole(c.id), sig(c, forgets) == s else { return .unreadable }
@@ -167,13 +169,17 @@ nonisolated struct SyncDesk: Sendable {
         let some = p.lines.filter { left.contains($0.id) || known[$0.id] == nil && Sync.face($0, []) != nil }      // 账上还没有的（刚说的）也算
         guard some.contains(where: \.mine) else { return .none(sig: s) }
         func moved(_ id: UUID) -> UUID { Sync.derive(id, "rescue") }
+        var torn = false
         func moved(_ f: String) -> String {      // 图和录音抄一份、换个名字：原来那份跟着原来那段一起删
-            guard !MemeBox.ok(f), let from = Sync.spot(f, shelf.home) else { return f }
+            guard !MemeBox.ok(f), let from = Sync.spot(f, shelf.home), Backup.exists(from) else { return f }
             let name = Sync.derive(c.id, "rescue" + f).uuidString + "." + from.pathExtension
-            if let to = Sync.spot(name, shelf.home), !Backup.exists(to) { try? FileManager.default.copyItem(at: from, to: to) }
+            if let to = Sync.spot(name, shelf.home), !Backup.exists(to) {
+                do { try FileManager.default.copyItem(at: from, to: to) } catch { torn = true }      // 没抄成（多半是手机满了）：这回不救也不删，下一趟再来
+            }
             return name
         }
         let into = moved(c.id)
+        let stood = shelf.units(into).map { $0.name + $0.sig }.joined(), hid = Sync.veiled(known, masks)
         var page = Page(id: into, lines: [], owner: p.owner ?? c.who, name: p.name)
         if !shelf.gone(into) {
             guard let had = shelf.whole(into) else { return .unreadable }
@@ -181,8 +187,10 @@ nonisolated struct SyncDesk: Sendable {
         }
         let have = Set(page.lines.map(\.id)), here = Set(some.map(\.id))
         for var l in some where !have.contains(moved(l.id)) {
-            if let m = masks[l.id.uuidString], !m.isEmpty, let f = Sync.face(l, m) { l = f }      // 盖住的字是按编号记的：换了编号就得真换掉
-            if let q = l.quoteOf { l.quoteOf = here.contains(q) ? moved(q) : nil; if l.quoteOf == nil { l.quote = nil } }
+            let m = masks[l.id.uuidString] ?? []
+            if let n = known[l.id], n.op.veil > 0, let b = Sync.read(n.op.body) { l = Sync.wear(b, over: l, m) }      // 别处忘掉的、还没放进来的
+            if !m.isEmpty, let f = Sync.face(l, m) { l = f }      // 盖住的字是按编号记的：换了编号就得真换掉
+            if let q = l.quoteOf { l.quoteOf = here.contains(q) && !hid.contains(q) && (masks[q.uuidString] ?? []).isEmpty ? moved(q) : nil; if l.quoteOf == nil { l.quote = nil } }
             l.kin = l.kin?.map { moved($0) }
             l.id = moved(l.id)
             l.pictures = l.pictures?.map { moved($0) }
@@ -190,9 +198,14 @@ nonisolated struct SyncDesk: Sendable {
             l.acts = l.acts?.map { a in var a = a; a.shot = a.shot.map { moved($0) }; return a }
             page.lines.append(l)
         }
+        guard !torn else { return .unreadable }
         let whole = page, cut = Page.cut(page.lines, parts: [], skip: 0, from: 0)
         (page.lines, page.parts) = (cut.tail, cut.parts.isEmpty ? nil : cut.parts)
-        return .page(page, cut.fresh, whole: whole, sig: s)
+        return .page(page, cut.fresh, whole: whole, sig: s, into: stood)
+    }
+    /// 救出来的写进文件：写以前再核一遍，原来那段、救到的那段都还是算的时候那样
+    func keep(_ page: Page, _ fresh: [Page.Slice], from c: Chat, sig s: String, into: String, forgets: Int, entries: [Entry]) -> Bool {
+        sig(c, forgets) == s && shelf.units(page.id).map { $0.name + $0.sig }.joined() == into && (try? shelf.save(page, entries, fresh: fresh)) != nil
     }
 
     // MARK: 发
@@ -342,7 +355,8 @@ extension Home {
 
             if deck.fresh { try await book.retry(); deck.fresh = false }
             for one in Sync.dropped {
-                if let c = UUID(uuidString: one) { try await book.kill(c) }
+                let p = one.split(separator: "|")
+                if let c = p.first.flatMap({ UUID(uuidString: String($0)) }) { try await book.kill(c, at: p.last.flatMap { Int64($0) } ?? 0) }
                 Sync.dropped.removeAll { $0 == one }
             }
 
@@ -367,7 +381,7 @@ extension Home {
                 case .shot(let s):      // 抄的这会儿又删了、撤销了、说了新的：下一趟再来
                     guard live(), settled(e.id), let now = entries.first(where: { $0.id == e.id }).map(slip), onDisk({ desk.sig(now, forgot) == s.sig }) else { continue }
                     if try await book.scan(s) != .doubtful { clear.insert(e.id) }
-                case .no: if had[e.id] != nil, !Sync.dropped.contains(e.id.uuidString), shelf.gone(e.id) { try await book.lose(e.id) }      // 文件没了，又不是对方删的
+                case .no: if had[e.id] != nil, !Sync.dropping(e.id), shelf.gone(e.id) { try await book.lose(e.id) }      // 文件没了，又不是对方删的
                 }
             }
             guard live() else { return }
@@ -380,10 +394,11 @@ extension Home {
             }
 
             guard live() else { return }
-            try await book.hold(Set(entries.map(\.id)).subtracting(clear))
+            let drops = Sync.dropped      // 这一趟里又删了的：账上还是活的，先不传
+            try await book.hold(Set(entries.map(\.id)).subtracting(clear).union(drops.compactMap { UUID(uuidString: String($0.prefix(36))) }))
             try await desk.push { [weak self] in
                 guard let self else { return false }
-                return await MainActor.run { turn == deck.turn && !Task.isCancelled && self.forgets == forgot && self.maskMoving == moving }
+                return await MainActor.run { turn == deck.turn && !Task.isCancelled && self.forgets == forgot && self.maskMoving == moving && Sync.dropped == drops }
             }
             guard !off() else { return }
             if try await desk.fetch() > 0 { filesVersion += 1 }
@@ -403,17 +418,18 @@ extension Home {
         let was = entries.first { $0.id == chat }
         guard was.map({ ($0.group ?? []).count < 2 }) ?? true else { return }      // 已经在这台上拉了别的 AI 进来：不动
         if try await desk.book.talk(chat)?.op.dead == true {      // 别的设备上把整段删了
+            guard was != nil || shelf.gone(chat) else { return }      // 目录里没有、文件却在：正在存、正在删，等它定下来
             if let was {
                 guard !drafting(chat) else { return }      // 正写着没发的：等发出去（那句会另开一段留着），或者自己清掉
                 let c = slip(was), sig: String?
                 switch try await desk.rescue(c, forgets: forgot, masks: masks) {
                 case .unreadable: return
                 case .none(sig: let s): sig = s
-                case .page(let page, let fresh, whole: let whole, sig: let s):
+                case .page(let page, let fresh, whole: let whole, sig: let s, into: let into):
                     guard live(), settled(chat), let e = shelf.entry(whole) else { return }
                     var all = entries.filter { $0.id != page.id }
                     all.insert(e, at: Home.top(all))
-                    guard onDisk({ [shelf] in (try? shelf.save(page, all, fresh: fresh)) != nil }) else { return }
+                    guard onDisk({ desk.keep(page, fresh, from: c, sig: s, into: into, forgets: forgot, entries: all) }) else { return }
                     catalog(all)
                     sig = s
                 }
@@ -436,18 +452,21 @@ extension Home {
             all.insert(e, at: stays ? at! : e.pinned == true ? (was?.pinned == true ? at ?? 0 : 0) : Home.top(all))
             return all
         }
-        let all = listed()
+        let all = listed(), then = slip(e)
+        let sig: String
         if c == nil {      // 列表上还没有的，这会儿没人开着它：在后面写，不占着界面
-            guard await offDisk({ desk.commit(plan, c, forgets: forgot, entries: all) }) else { return }
-            catalog(listed(), keep: true)
+            guard let s = await offDisk({ desk.commit(plan, c, after: then, forgets: forgot, entries: all) }) else { return }
+            sig = s
+            catalog(listed(), keep: true)      // 写进去了就得列出来，哪怕这会儿关了同步：不然文件在、列表上却没有
         } else {
-            guard onDisk({ desk.commit(plan, c, forgets: forgot, entries: all) }) else { return }
+            guard let s = onDisk({ desk.commit(plan, c, after: then, forgets: forgot, entries: all) }) else { return }
+            sig = s
             catalog(all)
             if chat == id, !plan.same { refold(plan.page, whole: plan.whole) }
         }
         if plan.lost { typedQuotes[chat] = nil; memoEdits += 1 }      // 挂着的引用可能就是那句
         lineTurn += 1
-        try await desk.settle(plan, slip(e), forgets: forgot, masks: masks)
+        try await desk.settle(plan, then, sig: sig, masks: masks)
     }
 }
 

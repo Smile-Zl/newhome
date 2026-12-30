@@ -25,6 +25,8 @@ nonisolated enum Sync {
             guard p.count == 3, let m = Int64(p[0]), let c = Int(p[1]), m > ms || m == ms && c > n else { return }
             (ms, n) = (m, c)
         }
+        /// 那一刻以前写的，都比它小
+        static func floor(_ ms: Int64) -> String { pad(ms, 13) }
         private static func pad(_ v: Int64, _ w: Int) -> String { let s = String(v); return String(repeating: "0", count: max(0, w - s.count)) + s }
     }
 
@@ -133,6 +135,15 @@ nonisolated enum Sync {
         (n.op.tag, n.op.stamp, n.op.body, n.sent) = (t, t, body, false)
     }
 
+    /// 放好以后，本机这份的投影跟账上那条不一样（本机还盖着别的字、引用的那句在别处忘掉了）：账上也换成现在的，不让旧的那条传出去
+    static func square(_ n: inout Node, _ r: Row, _ clock: inout Clock) {
+        if r.body != n.op.body {
+            if r.mask != n.mask, !r.mask.isEmpty { n.op.veil += 1 }
+            touch(&n, r.body, &clock)
+        }
+        (n.face, n.mask, n.hush) = (print(r.body), r.mask, n.op.veil)
+    }
+
     /// 记成删了：只剩编号和位置
     static func bury(_ n: Node, _ clock: inout Clock) -> Node {
         var n = n
@@ -174,16 +185,31 @@ nonisolated enum Sync {
         nodes[r.id] = m
     }
 
-    /// a 露出来的，b 里都露着：换成 a 不会漏出 b 盖住的字
+    /// a 露出来的，b 里都露着：换成 a 不会漏出 b 盖住的字。开头、结尾要对得上位置；说不准的算不行
     static func tucks(_ a: String, _ b: String) -> Bool {
-        var from = b.startIndex
-        for piece in a.split(separator: "…") {
-            guard let r = b.range(of: piece, range: from..<b.endIndex) else { return false }
+        let all = a.components(separatedBy: "…")
+        guard all.count > 1 else { return a == b }
+        guard let head = all.first, let tail = all.last, b.hasPrefix(head), b.hasSuffix(tail), b.count >= head.count + tail.count else { return false }
+        var from = b.index(b.startIndex, offsetBy: head.count)
+        let to = b.index(b.endIndex, offsetBy: -tail.count)
+        for piece in all.dropFirst().dropLast() where !piece.isEmpty {
+            guard let r = b.range(of: piece, range: from..<to) else { return false }
             from = r.upperBound
         }
         return true
     }
-    private static func wiped(_ l: Page.Line) -> String { var l = l; l.text = "…"; return write(l) }
+    /// 整句盖住，别处可能写着它的也去掉
+    private static func wiped(_ l: Page.Line) -> String {
+        var l = bare(l)
+        l.text = "…"
+        return write(l)
+    }
+    private static func bare(_ l: Page.Line) -> Page.Line {
+        var f = l
+        (f.versions, f.pick, f.faces, f.kin, f.sight, f.quote, f.sources, f.voice, f.seconds) = (nil, nil, nil, nil, nil, nil, nil, nil, nil)
+        f.acts = f.acts.map { $0.map(hushed) }
+        return f
+    }
 
     // MARK: 合成一段
 
@@ -233,9 +259,8 @@ nonisolated enum Sync {
             return memory.contains(a.name) ? hushed(a) : a
         } }
         if !mask.isEmpty {      // 盖住过字的：别处也可能写着它，都不带
+            f = bare(f)
             f.text = Vault.cover(l.text, mask)
-            (f.versions, f.pick, f.faces, f.kin, f.sight, f.quote, f.sources, f.voice, f.seconds) = (nil, nil, nil, nil, nil, nil, nil, nil, nil)
-            f.acts = f.acts.map { $0.map(hushed) }
         }
         return f
     }
