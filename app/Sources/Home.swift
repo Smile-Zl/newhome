@@ -1025,8 +1025,8 @@ import UserNotifications
         if !left.isEmpty { Notify.revoke(left); Scout.remove(left) }
     }
 
-    /// told：在别的设备上删的，同步过来的；keep：别处还用着的图和录音
-    func drop(_ one: UUID, told: Bool = false, keep: Set<String> = []) {
+    /// told：在别的设备上删的，同步过来的
+    func drop(_ one: UUID, told: Bool = false) {
         if Sync.on, !told { Sync.dropped.append(one.uuidString) }      // 先记下是对方删的，再删文件
         Task { await Notify.drop(chat: one) }
         Ringer.drop(chat: one)
@@ -1039,8 +1039,8 @@ import UserNotifications
         UserDefaults.standard.set(logs, forKey: "call.logs")
         // 这段聊天里的图一起删（不然留在手机里、还进备份）
         if let page = disk.sync(execute: { shelf.page(one) }) {
-            for n in page.lines.flatMap({ ($0.pictures ?? []) + ($0.acts ?? []).compactMap(\.shot) }) where !keep.contains(n) { if let u = pictureURL(n) { try? FileManager.default.removeItem(at: u) } }
-            for n in page.lines.compactMap(\.voice) where !keep.contains(n) {      // 语音条也删
+            for n in page.lines.flatMap({ ($0.pictures ?? []) + ($0.acts ?? []).compactMap(\.shot) }) { if let u = pictureURL(n) { try? FileManager.default.removeItem(at: u) } }
+            for n in page.lines.compactMap(\.voice) {      // 语音条也删
                 if Player.shared.playing == n { Player.shared.stop() }
                 if let u = voiceURL(n) { try? FileManager.default.removeItem(at: u) }
             }
@@ -1341,8 +1341,18 @@ import UserNotifications
         return chat != id || !writing && !holding && !calling && tidying == nil && older.isEmpty && lineEdit == nil && selecting == nil
     }
 
-    /// 排在写盘的那条队上，一口气做完
+    /// 排在写盘的那条队上，一口气做完。offDisk：在后面做，不占着界面
     func onDisk(_ go: () -> Bool) -> Bool { disk.sync(execute: go) }
+    func offDisk(_ go: @escaping @Sendable () -> Bool) async -> Bool { await withCheckedContinuation { c in disk.async { c.resume(returning: go()) } } }
+    /// 列表换成这样。keep：盘上的目录也跟着写一遍
+    func catalog(_ all: [Entry], keep: Bool = false) {
+        entries = all
+        if keep { disk.async { [shelf] in shelf.keep(all) } }
+    }
+    /// 这段里有打了没发的：字、图、文件、挂着的引用。正看着的那段也算：手里打的字还没存下来，也不在人眼前把它收走
+    func drafting(_ chat: UUID) -> Bool {
+        chat == id && looking || !Home.draft(chat).isEmpty || typedPictures[chat]?.isEmpty == false || typedFiles[chat]?.isEmpty == false || typedQuotes[chat] != nil || chat == id && quoting != nil
+    }
 
     /// 别的设备上说的、改的合进来了，盘上已经换好：眼前这段照着换。没变的几句还用原来的气泡，画面不跳
     func refold(_ page: Page, whole: [Page.Line]) {
@@ -1356,6 +1366,7 @@ import UserNotifications
             while left > 0, n <= full { left -= 1; let from = at - all[left].count; n += whole[from..<at].reduce(0) { $0 + $1.text.count }; at = from }
         }
         let lines = Array(whole[at...])
+        if let q = quoting, spot[q.of].map({ whole[$0].text != had[q.of]?.text }) ?? true { quoting = nil }      // 正要引用的那句在别处改了、忘掉了：不带着旧字发出去
         let topID = bubbles.indices.contains(top) ? bubbles[top].id : nil, footID = foot.flatMap { bubbles.indices.contains($0) ? bubbles[$0].id : nil }
         let now = lines.filter { $0.mine || !$0.blank || $0.trouble != nil || !($0.raw ?? "").isEmpty }.map { l in had[l.id].flatMap { line($0) == l ? $0 : nil } ?? Bubble(l) }
         (parts, skip, saved) = (all, left, lines)
@@ -2820,6 +2831,7 @@ extension Home {
                 var from: [(id: String, at: Int)] = [], at = 0
                 for x in mates + [b] { from.append((x.id.uuidString, at)); at += x.text.utf8.count + 2 }      // 2：中间空的那一行
                 let to = b.id.uuidString, before = maskMoving, moves = from
+                Sync.stir(id)
                 maskMoving = Task { await before?.value; for f in moves.reversed() { try? await vault.shiftMasks(from: f.id, to: to, by: f.at) } }      // 它自己那段先挪，不把刚搬来的又挪一遍
             }
             if b.gave == nil { b.gave = mates.last { $0.gave != nil }?.gave }      // 前面那几段贴的表情也是这一版的
@@ -2867,6 +2879,7 @@ extension Home {
         if b.mine { n.memo = "" }      // 按旧的那句翻出来的记忆：不跟着新的走
         if let vault {      // 忘掉的字还留在这句里的，照样盖着：搬到新编号上，发给 AI 之前等它搬完
             let was = b.text, from = b.id.uuidString, to = n.id.uuidString, before = maskMoving
+            Sync.stir(id)
             maskMoving = Task { await before?.value; try? await vault.carryMasks(from: from, to: to, was: was, now: t) }
         }
         if olderAfter == b.id { olderAfter = n.id }

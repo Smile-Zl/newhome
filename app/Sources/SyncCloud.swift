@@ -34,7 +34,7 @@ extension Sync {
 /// 对方自己的 iCloud 私有库，单独一个区。什么时候收、什么时候发由我们定，不用苹果的自动那套：进度要跟内容一起提交
 nonisolated struct SyncCloud: SyncWire {
     static let zone = CKRecordZone.ID(zoneName: "Chats", ownerName: CKCurrentUserDefaultName)
-    private static let fields = ["v", "k", "i", "c", "t", "n", "d", "p", "m", "h", "b", "a"]      // 不写 f：收的时候不把图和录音一起拖下来，要哪个再取
+    private static let fields = ["v", "k", "i", "c", "g", "t", "n", "d", "p", "m", "h", "b", "a"]      // 不写 f：收的时候不把图和录音一起拖下来，要哪个再取
     static let heavy = 400_000      // 一条记录最多一兆，字太多的另放一个文件
 
     private let box: CKContainer
@@ -131,6 +131,7 @@ nonisolated struct SyncCloud: SyncWire {
         let r = CKRecord(recordType: "Op", recordID: CKRecord.ID(recordName: o.name, zoneID: zone))
         r["v"] = Sync.version
         (r["k"], r["i"], r["c"]) = (o.kind.rawValue, o.id.uuidString, o.chat.uuidString)
+        r["g"] = o.tag
         (r["t"], r["n"], r["d"], r["m"]) = (o.stamp, o.born, o.dead ? 1 : 0, o.mid ? 1 : 0)
         (r["p"], r["h"]) = (o.parent?.uuidString, o.veil)
         if o.body.utf8.count > heavy {
@@ -145,8 +146,8 @@ nonisolated struct SyncCloud: SyncWire {
     private static func read(_ r: CKRecord) throws -> Sync.Op {
         guard let v = r["v"] as? Int, v <= Sync.version else { throw Sync.Snag.update }
         guard let k = (r["k"] as? String).flatMap(Sync.Kind.init), let i = (r["i"] as? String).flatMap(UUID.init(uuidString:)), let c = (r["c"] as? String).flatMap(UUID.init(uuidString:)),
-              let t = r["t"] as? String, let n = r["n"] as? String else { throw Sync.Snag.broken }
-        var o = Sync.Op(kind: k, chat: c, id: i, stamp: t, born: n, dead: r["d"] as? Int == 1, veil: r["h"] as? Int ?? 0, parent: (r["p"] as? String).flatMap(UUID.init(uuidString:)), mid: r["m"] as? Int == 1)
+              let g = r["g"] as? String, let t = r["t"] as? String, let n = r["n"] as? String else { throw Sync.Snag.broken }
+        var o = Sync.Op(kind: k, chat: c, id: i, tag: g, stamp: t, born: n, dead: r["d"] as? Int == 1, veil: r["h"] as? Int ?? 0, parent: (r["p"] as? String).flatMap(UUID.init(uuidString:)), mid: r["m"] as? Int == 1)
         if let b = r.encryptedValues["b"] as? String { o.body = b }
         else if let u = (r["a"] as? CKAsset)?.fileURL { o.body = String(decoding: try Data(contentsOf: u), as: UTF8.self) }
         guard o.dead || !o.body.isEmpty else { throw Sync.Snag.broken }      // 该有内容却没有：不当成空的收下

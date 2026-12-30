@@ -11,13 +11,14 @@ actor SyncBook {
         let db = try Db(path: file.path(percentEncoded: false), protect: false)
         try db.exec("PRAGMA journal_mode=WAL; PRAGMA secure_delete=ON;")      // 盖住、删掉的字不留在空页里
         try db.exec("""
-        CREATE TABLE IF NOT EXISTS nodes(kind TEXT NOT NULL, chat TEXT NOT NULL, id TEXT NOT NULL, stamp TEXT NOT NULL, born TEXT NOT NULL, dead INT NOT NULL, veil INT NOT NULL, parent TEXT, mid INT NOT NULL,
+        CREATE TABLE IF NOT EXISTS nodes(kind TEXT NOT NULL, chat TEXT NOT NULL, id TEXT NOT NULL, tag TEXT NOT NULL, stamp TEXT NOT NULL, born TEXT NOT NULL, dead INT NOT NULL, veil INT NOT NULL, parent TEXT, mid INT NOT NULL,
           body TEXT NOT NULL, face TEXT NOT NULL, mask TEXT NOT NULL, hush INT NOT NULL, sent INT NOT NULL, out INT NOT NULL, applied INT NOT NULL, placed INT NOT NULL, PRIMARY KEY(kind, chat, id)) WITHOUT ROWID;
-        CREATE INDEX IF NOT EXISTS unsent ON nodes(stamp) WHERE sent=0;
+        CREATE INDEX IF NOT EXISTS unsent ON nodes(tag) WHERE sent=0;
         CREATE INDEX IF NOT EXISTS unplaced ON nodes(chat) WHERE applied=0;
         CREATE TABLE IF NOT EXISTS trash(name TEXT PRIMARY KEY, kind TEXT, chat TEXT, id TEXT) WITHOUT ROWID;
         CREATE TABLE IF NOT EXISTS chats(id TEXT PRIMARY KEY, sig TEXT, doubt TEXT) WITHOUT ROWID;
         CREATE TABLE IF NOT EXISTS files(name TEXT PRIMARY KEY, up INT NOT NULL DEFAULT 0, want INT NOT NULL DEFAULT 0, tries INT NOT NULL DEFAULT 0) WITHOUT ROWID;
+        CREATE TABLE IF NOT EXISTS held(id TEXT PRIMARY KEY) WITHOUT ROWID;
         CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT) WITHOUT ROWID;
         """)
         func kept(_ k: String) throws -> String? { try db.one("SELECT v FROM meta WHERE k=?", .text(k))?["v"].s }
@@ -52,14 +53,14 @@ actor SyncBook {
 
     private static func read(_ r: DbRow) -> Sync.Node? {
         guard let k = r["kind"].s.flatMap(Sync.Kind.init), let c = r["chat"].s.flatMap(UUID.init(uuidString:)), let i = r["id"].s.flatMap(UUID.init(uuidString:)) else { return nil }
-        let op = Sync.Op(kind: k, chat: c, id: i, stamp: r["stamp"].s ?? "", born: r["born"].s ?? "", dead: r["dead"].on, veil: r["veil"].i ?? 0, parent: r["parent"].s.flatMap(UUID.init(uuidString:)), mid: r["mid"].on, body: r["body"].s ?? "")
+        let op = Sync.Op(kind: k, chat: c, id: i, tag: r["tag"].s ?? "", stamp: r["stamp"].s ?? "", born: r["born"].s ?? "", dead: r["dead"].on, veil: r["veil"].i ?? 0, parent: r["parent"].s.flatMap(UUID.init(uuidString:)), mid: r["mid"].on, body: r["body"].s ?? "")
         return Sync.Node(op: op, face: r["face"].s ?? "", mask: r["mask"].s ?? "", hush: r["hush"].i ?? 0, sent: r["sent"].on, out: r["out"].on, applied: r["applied"].on, placed: r["placed"].on)
     }
     private func write(_ n: Sync.Node) throws {
         let o = n.op
-        try db.rows("INSERT INTO nodes VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(kind,chat,id) DO UPDATE SET stamp=excluded.stamp, born=excluded.born, dead=excluded.dead, veil=excluded.veil, parent=excluded.parent, mid=excluded.mid, body=excluded.body, face=excluded.face, mask=excluded.mask, hush=excluded.hush, sent=excluded.sent, out=excluded.out, applied=excluded.applied, placed=excluded.placed",
-                    [.text(o.kind.rawValue), .text(o.chat.uuidString), .text(o.id.uuidString), .text(o.stamp), .text(o.born), Val(o.dead), Val(o.veil), Val(o.parent?.uuidString), Val(o.mid), .text(o.body), .text(n.face), .text(n.mask), Val(n.hush), Val(n.sent), Val(n.out), Val(n.applied), Val(n.placed)])
-        for s in n.was where s != o.stamp { try db.run("INSERT OR IGNORE INTO trash VALUES(?,?,?,?)", .text(Sync.Op.name(o.kind, o.id, s)), .text(o.kind.rawValue), .text(o.chat.uuidString), .text(o.id.uuidString)) }
+        try db.rows("INSERT INTO nodes VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(kind,chat,id) DO UPDATE SET tag=excluded.tag, stamp=excluded.stamp, born=excluded.born, dead=excluded.dead, veil=excluded.veil, parent=excluded.parent, mid=excluded.mid, body=excluded.body, face=excluded.face, mask=excluded.mask, hush=excluded.hush, sent=excluded.sent, out=excluded.out, applied=excluded.applied, placed=excluded.placed",
+                    [.text(o.kind.rawValue), .text(o.chat.uuidString), .text(o.id.uuidString), .text(o.tag), .text(o.stamp), .text(o.born), Val(o.dead), Val(o.veil), Val(o.parent?.uuidString), Val(o.mid), .text(o.body), .text(n.face), .text(n.mask), Val(n.hush), Val(n.sent), Val(n.out), Val(n.applied), Val(n.placed)])
+        for s in n.was where s != o.tag { try db.run("INSERT OR IGNORE INTO trash VALUES(?,?,?,?)", .text(Sync.Op.name(o.kind, o.id, s)), .text(o.kind.rawValue), .text(o.chat.uuidString), .text(o.id.uuidString)) }
     }
     private func lines(_ chat: UUID) throws -> [UUID: Sync.Node] {
         Dictionary(try db.rows("SELECT * FROM nodes WHERE kind='L' AND chat=?", [.text(chat.uuidString)]).compactMap(SyncBook.read).map { ($0.op.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -82,8 +83,9 @@ actor SyncBook {
     func reread(_ chat: UUID) throws { try db.run("UPDATE chats SET sig=NULL WHERE id=?", .text(chat.uuidString)) }
 
     /// 把一段现在的样子记进账。一次少了太多句的先不信：隔一趟再读，还是同一个样子才算
-    @discardableResult func scan(_ chat: UUID, rows: [Sync.Row], files: [UUID: [String]], talk body: String, sig: String) throws -> Sync.Found {
-        try tx {
+    @discardableResult func scan(_ s: SyncDesk.Shot) throws -> Sync.Found {
+        let (chat, rows, files, body, sig) = (s.chat, s.rows, s.files, s.talk, s.sig)
+        return         try tx {
             let had = try talkIn(chat)
             guard had?.op.dead != true else { return .same }      // 整段已经删了：等会儿放的时候处理
             let was = try lines(chat)
@@ -113,7 +115,7 @@ actor SyncBook {
                 }
             } else {
                 let s = clock.tick()
-                try write(Sync.Node(op: Sync.Op(kind: .talk, chat: chat, id: chat, stamp: s, born: s, body: body), face: face, placed: true))
+                try write(Sync.Node(op: Sync.Op(kind: .talk, chat: chat, id: chat, tag: s, stamp: s, born: s, body: body), face: face, placed: true))
             }
             try db.run("INSERT INTO chats(id, sig) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET sig=excluded.sig, doubt=NULL", .text(chat.uuidString), .text(sig))
             return found
@@ -123,8 +125,10 @@ actor SyncBook {
     /// 对方点了删除整段：账上只留一条「删了」，里面每句的记录等着从 iCloud 上拿掉
     func kill(_ chat: UUID) throws {
         try tx {
-            guard var t = try talkIn(chat), !t.op.dead else { return }      // 没传过的，删了就删了
-            let seen = Sync.seen(try lines(chat).values)
+            let had = try talkIn(chat), at = clock.tick()
+            guard had?.op.dead != true else { return }
+            let seen = had == nil ? ["*": at] : Sync.seen(try lines(chat).values)      // 还没来得及登记就删了：也留一条，不然别的设备上有的话又回来了
+            var t = had ?? Sync.Node(op: Sync.Op(kind: .talk, chat: chat, id: chat, tag: at, stamp: at, born: at))
             t = Sync.bury(t, &clock)
             t.op.body = Sync.write(seen)
             try write(t)
@@ -180,20 +184,28 @@ actor SyncBook {
     func loose() throws -> [UUID] { try db.rows("SELECT DISTINCT chat FROM nodes WHERE applied=0").compactMap { $0["chat"].s.flatMap(UUID.init(uuidString:)) } }
 
     /// 放好了，写稳了。done：哪几句已经在文件里（或者该没的没了）；faces：它们现在的投影。算的那会儿账又变过的不算
-    func laid(_ chat: UUID, _ nodes: [UUID: Sync.Node], done: Set<UUID>, faces: [UUID: String], talk: Sync.Node?, talkFace: String, sig: String, want: [String]) throws {
+    func laid(_ chat: UUID, _ nodes: [UUID: Sync.Node], done: Set<UUID>, faces: [UUID: String], talk: Sync.Node?, talkFace: String, sig: String?, want: [String]) throws {
         try tx {
             let now = try lines(chat)
             for id in done {
-                guard var n = now[id], n.op.stamp == nodes[id]?.op.stamp else { continue }
+                guard var n = now[id], n.op.tag == nodes[id]?.op.tag else { continue }
                 (n.applied, n.placed, n.hush, n.face) = (true, !n.op.dead, n.op.veil, n.op.dead ? "" : faces[id].map(Sync.print) ?? n.face)
                 if n != now[id] { try write(n) }
             }
-            if var t = try talkIn(chat), let talk, t.op.stamp == talk.op.stamp, !t.op.dead {
+            if var t = try talkIn(chat), let talk, t.op.tag == talk.op.tag, !t.op.dead {
                 (t.applied, t.placed, t.face) = (true, true, Sync.print(talkFace))
                 try write(t)
             }
             for f in want { try db.run("INSERT INTO files(name, up, want) VALUES(?,1,1) ON CONFLICT(name) DO UPDATE SET want=1", .text(f)) }
-            try db.run("INSERT INTO chats(id, sig) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET sig=excluded.sig, doubt=NULL", .text(chat.uuidString), .text(sig))
+            try db.run("INSERT INTO chats(id, sig) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET sig=excluded.sig, doubt=NULL", .text(chat.uuidString), Val(sig))
+        }
+    }
+
+    /// 文件没了，对方又没点过删除：照账上的再放一遍
+    func lose(_ chat: UUID) throws {
+        try tx {
+            try db.run("UPDATE nodes SET applied=0, placed=0, face='' WHERE chat=? AND dead=0", .text(chat.uuidString))
+            try db.run("DELETE FROM chats WHERE id=?", .text(chat.uuidString))
         }
     }
 
@@ -201,7 +213,8 @@ actor SyncBook {
     func castaways(_ chat: UUID) throws -> Set<UUID> {
         guard let t = try talkIn(chat), t.op.dead else { return [] }
         let seen = Sync.seen(t.op.body)
-        return Set(try lines(chat).values.filter { !$0.op.dead && Sync.author($0.op.born) == clock.device && $0.op.born > seen[clock.device] ?? "" }.map(\.op.id))
+        let last = max(seen[clock.device] ?? "", seen["*"] ?? "")
+        return Set(try lines(chat).values.filter { !$0.op.dead && Sync.author($0.op.born) == clock.device && $0.op.born > last }.map(\.op.id))
     }
 
     /// 别的设备删掉的那一段，本机也收好了
@@ -216,10 +229,18 @@ actor SyncBook {
 
     // MARK: 发
 
+    /// 这一趟没核对成的那几段（正在回、刚又忘掉了什么）：手上记着的可能是旧样子，先不传
+    func hold(_ chats: Set<UUID>) throws {
+        try tx {
+            try db.run("DELETE FROM held")
+            for c in chats { try db.run("INSERT INTO held VALUES(?)", .text(c.uuidString)) }
+        }
+    }
+
     /// 等着传的，先登记的在前
     func outbox(_ most: Int, bytes: Int) throws -> [Sync.Op] {
         var out: [Sync.Op] = [], size = 0
-        for r in try db.rows("SELECT * FROM nodes WHERE sent=0 ORDER BY stamp LIMIT ?", [Val(most)]) {
+        for r in try db.rows("SELECT * FROM nodes WHERE sent=0 AND chat NOT IN (SELECT id FROM held) ORDER BY tag LIMIT ?", [Val(most)]) {
             guard let n = SyncBook.read(r) else { continue }
             size += n.op.body.utf8.count + 300
             if !out.isEmpty, size > bytes { break }
@@ -229,7 +250,7 @@ actor SyncBook {
     }
     /// 传稳了的。传的这会儿又变了的，编号对不上，下一趟再传
     func sent(_ ops: [Sync.Op]) throws {
-        try tx { for o in ops { try db.rows("UPDATE nodes SET sent=1, out=1 WHERE kind=? AND chat=? AND id=? AND stamp=?", [.text(o.kind.rawValue), .text(o.chat.uuidString), .text(o.id.uuidString), .text(o.stamp)]) } }
+        try tx { for o in ops { try db.rows("UPDATE nodes SET sent=1, out=1 WHERE kind=? AND chat=? AND id=? AND tag=?", [.text(o.kind.rawValue), .text(o.chat.uuidString), .text(o.id.uuidString), .text(o.tag)]) } }
     }
     /// 可以从 iCloud 上删的旧记录：顶替它的那条已经传稳了
     func stale(_ most: Int) throws -> [String] {

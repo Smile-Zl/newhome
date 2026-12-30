@@ -49,7 +49,8 @@ struct SyncTests {
         _ = Sync.scan(Sync.rows([was], [:]), &a, chat: chat, &c)
         far.see(a[was.id]!.op.stamp)
         var op = a[was.id]!.op
-        (op.stamp, op.body) = (far.tick(), Sync.body(now, [:], here: [])!)
+        let t = far.tick()
+        (op.tag, op.stamp, op.body) = (t, t, Sync.row(now, [:], here: [])!.body)
         Sync.take(op, &a, &c)
         #expect(a[was.id]?.applied == false && Sync.scan(Sync.rows([was], [:]), &a, chat: chat, &c) == .same && a[was.id]?.op == op)
         #expect(Sync.lay(a, over: [was]).lines.first?.marks == now.marks)
@@ -71,7 +72,7 @@ struct SyncTests {
         let late = b[x.id]!.op
         Sync.take(a[x.id]!.op, &b, &cb)
         Sync.take(late, &a, &ca)
-        #expect(!a[x.id]!.op.body.contains("1234") && !b[x.id]!.op.body.contains("1234") && a[x.id]!.was.contains(late.stamp), "原话那条要从 iCloud 上删掉")
+        #expect(!a[x.id]!.op.body.contains("1234") && !b[x.id]!.op.body.contains("1234") && a[x.id]!.was.contains(late.tag), "原话那条要从 iCloud 上删掉")
         #expect(!Sync.lay(b, over: [y]).lines[0].text.contains("1234"))
         // 还没放进文件，又动了一下：不拿原话去盖
         y.marks = nil
@@ -101,8 +102,9 @@ struct SyncTests {
         // 引用的那句盖住了、找不到了：引用也不带
         var q = Self.l("就这个")
         (q.quote, q.quoteOf) = ("看牙", x.id)
-        #expect(Sync.body(q, [:], here: [x.id])?.contains("看牙") == true)
-        #expect(Sync.body(q, [x.id.uuidString: [0..<1]], here: [x.id])?.contains("看牙") == false && Sync.body(q, [UUID().uuidString: [0..<1]], here: [])?.contains("看牙") == false)
+        #expect(Sync.row(q, [:], here: [x.id])?.body.contains("看牙") == true)
+        #expect(Sync.row(q, [x.id.uuidString: [0..<1]], here: [x.id])?.body.contains("看牙") == false && Sync.row(q, [UUID().uuidString: [0..<1]], here: [])?.body.contains("看牙") == false)
+        #expect(Sync.row(q, [:], here: [x.id], veiled: [x.id])?.body.contains("看牙") == false && Sync.row(q, [:], here: [x.id], veiled: [x.id])?.mask == "q", "别的设备上忘掉的，这台上引用它的也不带")
         #expect(Sync.face(Page.Line(id: UUID(), mine: false, text: ""), []) == nil, "没有内容的不传")
     }
 
@@ -110,11 +112,12 @@ struct SyncTests {
     @Test func suspiciousLossWaits() async throws {
         let dir = Self.tmp(), book = try SyncBook(dir.appending(path: "b.sqlite")), chat = UUID(), all = (0..<60).map { Self.l("\($0)") }
         defer { try? FileManager.default.removeItem(at: dir) }
-        #expect(try await book.scan(chat, rows: Sync.rows(all, [:]), files: [:], talk: "{}", sig: "1") == .changed)
-        let few = Sync.rows(Array(all.prefix(5)), [:])
-        #expect(try await book.scan(chat, rows: few, files: [:], talk: "{}", sig: "2") == .doubtful)
-        #expect(try await book.nodes(chat).values.filter { !$0.op.dead }.count == 60 && book.sigs()[chat] == "1")
-        #expect(try await book.scan(chat, rows: few, files: [:], talk: "{}", sig: "2") == .changed)
+        func shot(_ n: Int, _ sig: String) -> SyncDesk.Shot { SyncDesk.Shot(chat: chat, rows: Sync.rows(Array(all.prefix(n)), [:]), files: [:], talk: "{}", sig: sig) }
+        #expect(try await book.scan(shot(60, "1")) == .changed)
+        #expect(try await book.scan(shot(5, "2")) == .doubtful)
+        #expect(try await book.nodes(chat).values.filter { !$0.op.dead }.count == 60)
+        #expect(try await book.sigs()[chat] == "1")
+        #expect(try await book.scan(shot(5, "2")) == .changed)
         #expect(try await book.nodes(chat).values.filter { !$0.op.dead }.count == 5)
     }
 
@@ -152,14 +155,26 @@ struct SyncTests {
             for c in dropped { try await desk.book.kill(c) }
             dropped = []
             let had = try await desk.book.sigs()
-            for e in entries { try await desk.scan(SyncDesk.Chat(e), had: had[e.id], forgets: forgets, masks: masks); try at() }
+            var clear = Set<UUID>()
+            for e in entries {
+                switch try await desk.look(SyncDesk.Chat(e), had: had[e.id], forgets: forgets, masks: masks) {
+                case .same: clear.insert(e.id)
+                case .shot(let s): if try await desk.book.scan(s) != .doubtful { clear.insert(e.id) }
+                case .no: if had[e.id] != nil, shelf.gone(e.id) { try await desk.book.lose(e.id) }
+                }
+                try at()
+            }
             try await desk.pull()
             try at()
             for chat in try await desk.book.loose() {
                 let was = entries.first { $0.id == chat }
                 if try await desk.book.talk(chat)?.op.dead == true {
-                    if was != nil {
-                        if let p = try await desk.rescue(chat, masks), !entries.contains(where: { $0.id == p.id }), let e = shelf.entry(p) { entries.insert(e, at: 0); try shelf.save(p, entries) }
+                    if let was {
+                        switch try await desk.rescue(SyncDesk.Chat(was), forgets: forgets, masks: masks) {
+                        case .unreadable: continue
+                        case .none: break
+                        case .page(let p, let fresh, whole: let whole, sig: _): if let e = shelf.entry(whole) { entries.removeAll { $0.id == p.id }; entries.insert(e, at: 0); try shelf.save(p, entries, fresh: fresh) }
+                        }
                         try at()
                         try drop(chat, told: true)
                     }
@@ -173,9 +188,10 @@ struct SyncTests {
                 guard desk.commit(plan, c, forgets: forgets, entries: all) else { continue }
                 entries = all
                 try at()
-                try await desk.settle(plan, e, forgets: forgets, masks: masks)
+                try await desk.settle(plan, SyncDesk.Chat(e), forgets: forgets, masks: masks)
                 try at()
             }
+            try await desk.book.hold(Set(entries.map(\.id)).subtracting(clear))
             try await desk.push { true }
             try at()
             _ = try await desk.fetch()
@@ -242,6 +258,58 @@ struct SyncTests {
         #expect(Set(late.entries.map(\.id)) == ids && ids.allSatisfy { late.said($0) == first.said($0) }, "\(seed)：新设备不一样")
     }
 
+    /// 两台各忘掉了同一句里不一样的字：哪台的都不能露着另一半
+    @Test func twoVeilsHideBoth() {
+        #expect(Sync.tucks("甲…丙", "甲乙丙") && Sync.tucks("甲…丙…", "甲…丙丁") && !Sync.tucks("甲…丙丁", "甲乙丙…") && Sync.tucks("…", "什么都行"))
+        let chat = UUID(), x = Self.l("甲乙丙丁戊"), w = "甲".utf8.count, key = x.id.uuidString
+        var a: [UUID: Sync.Node] = [:], b = a, ca = Sync.Clock(device: "aaaaaaaa"), cb = Sync.Clock(device: "bbbbbbbb")
+        _ = Sync.scan(Sync.rows([x], [:]), &a, chat: chat, &ca)
+        _ = Sync.scan(Sync.rows([x], [:]), &b, chat: chat, &cb)
+        _ = Sync.scan(Sync.rows([x], [key: [w..<(2 * w)]]), &a, chat: chat, &ca)
+        _ = Sync.scan(Sync.rows([x], [key: [w..<(2 * w), (2 * w)..<(3 * w)]]), &a, chat: chat, &ca)      // 甲忘掉了两回
+        _ = Sync.scan(Sync.rows([x], [key: [(3 * w)..<(4 * w)]]), &b, chat: chat, &cb)
+        let one = a[x.id]!.op, two = b[x.id]!.op
+        Sync.take(two, &a, &ca)
+        Sync.take(one, &b, &cb)
+        for n in [a[x.id]!, b[x.id]!] { for c in ["乙", "丙", "丁"] { #expect(!n.op.body.contains(c)) } }
+        // 收到了还没放，本机又忘掉别的
+        var c: [UUID: Sync.Node] = [:], cc = Sync.Clock(device: "cccccccc")
+        _ = Sync.scan(Sync.rows([x], [:]), &c, chat: chat, &cc)
+        Sync.take(one, &c, &cc)
+        _ = Sync.scan(Sync.rows([x], [key: [(3 * w)..<(4 * w)]]), &c, chat: chat, &cc)
+        for w in ["乙", "丙", "丁"] { #expect(!c[x.id]!.op.body.contains(w)) }
+    }
+
+    /// 只是位置合到一起，不把旧内容抬成最新的
+    @Test func placeDoesNotMakeItNewer() {
+        let chat = UUID(), x = Self.l("一句")
+        func op(_ text: String, _ stamp: String, _ born: String, _ d: String) -> Sync.Op { var l = x; l.text = text; return Sync.Op(kind: .line, chat: chat, id: x.id, tag: stamp + d, stamp: stamp + d, born: born + d, body: Sync.write(l)) }
+        let b = op("乙", "0000000000020-00000-", "0000000000015-00000-", "bbbbbbbb"), a = op("甲", "0000000000010-00000-", "0000000000010-00000-", "aaaaaaaa"), c = op("丙", "0000000000030-00000-", "0000000000016-00000-", "cccccccc")
+        for all in [[a, b, c], [c, b, a], [b, a, c], [b, c, a]] {
+            var n: [UUID: Sync.Node] = [:], k = Sync.Clock(device: "dddddddd")
+            for o in all { Sync.take(o, &n, &k) }
+            #expect(n[x.id]!.op.body == c.body && n[x.id]!.op.born == a.born)
+        }
+    }
+
+    /// 文件没了、又没点过删除：照账上的写回来。别的设备删了一段，这台的账上还没有：也得删
+    @Test func ledgerMendsAndBuries() async throws {
+        let wire = SyncFake(), a = try Rig("甲", wire), b = try Rig("乙", wire), c = UUID(), all = [Self.l("问"), Self.l("答", mine: false)]
+        try a.save(c, all)
+        try await a.pass()
+        try FileManager.default.removeItem(at: a.shelf.home.appending(path: c.uuidString + ".json"))
+        #expect(a.lines(c).isEmpty)
+        try await a.pass()
+        #expect(a.said(c) == ["问", "答"])
+        try a.drop(c)
+        try await a.pass()
+        try b.save(c, all)      // 从同一份备份来的，还没扫过
+        b.entries = []
+        try await b.pass()
+        b.entries = [Entry(id: c, title: "", date: .now, who: "claude")]
+        #expect(try await b.desk.book.talk(c)?.op.dead == true)
+    }
+
     /// 图和语音跟着走；删了那句，别处的也清掉
     @Test func picturesTravel() async throws {
         let wire = SyncFake(), a = try Rig("甲", wire), b = try Rig("乙", wire), c = UUID(), pic = UUID().uuidString + ".jpg"
@@ -259,7 +327,8 @@ struct SyncTests {
         try await b.pass()
         try await a.pass()
         #expect(a.entries.isEmpty && a.shelf.gone(c))
-        #expect(await wire.fileNames.isEmpty && wire.ops.count == 1, "只剩一条「删了」")
+        let files = await wire.fileNames, ops = await wire.ops
+        #expect(files.isEmpty && ops.count == 1, "只剩一条「删了」")
         #expect(Sync.spot("../../a.jpg", a.shelf.home) == nil && Sync.spot("/etc/passwd", a.shelf.home) == nil && Sync.spot("a.txt", a.shelf.home) == nil)
     }
 
@@ -270,12 +339,19 @@ struct SyncTests {
         try await a.pass()
         try await b.pass()
         try a.drop(c)
-        try b.save(c, b.lines(c) + [Self.l("后来问"), Self.l("后来答", mine: false)])
+        var late = Self.l("后来问")
+        late.pictures = [UUID().uuidString + ".jpg"]
+        let pic = try #require(Sync.spot(late.pictures![0], b.shelf.home))
+        try FileManager.default.createDirectory(at: pic.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("图".utf8).write(to: pic)
+        try b.save(c, b.lines(c) + [late, Self.l("后来答", mine: false)])
         if early { try await b.pass() }
         try await a.pass()
         for _ in 0..<2 { try await b.pass(); try await a.pass() }
         #expect(a.entries.count == 1 && b.entries.count == 1 && a.entries[0].id != c)
-        #expect(a.said(a.entries[0].id) == ["后来问", "后来答"] && b.said(a.entries[0].id) == ["后来问", "后来答"])
+        let kept = try #require(a.entries.first?.id)
+        #expect(a.said(kept) == ["后来问", "后来答"] && b.said(kept) == ["后来问", "后来答"])
+        for r in [a, b] { let n = try #require(r.lines(kept).first?.pictures?.first); #expect(n != late.pictures![0] && (try? Data(contentsOf: Sync.spot(n, r.shelf.home)!)) == Data("图".utf8), "图跟着走") }
     }
 
     /// 长的那段：只重写变了的那一截；名字、置顶跟着走

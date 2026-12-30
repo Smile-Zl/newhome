@@ -322,7 +322,7 @@ struct Talk: View {
     /// 刚发出一句：把它顶到屏幕最上面，回复在它下面长，页面不用跟着滚。翻以前的聊天、通话记录、别人发来的不算
     private func pin() {
         if let a = tail.anchor, !home.bubbles.contains(where: { $0.id == a }) { tail.anchor = nil; tail.pending = nil }      // 垫着的那句被删了：空白收掉
-        guard !home.editingChat, home.hopping == nil, let b = home.bubbles.last(where: { $0.mine && $0.log.isEmpty }), tail.anchor != b.id,
+        guard !home.editingChat, home.hopping == nil, let b = home.bubbles.last(where: { $0.mine && $0.log.isEmpty }), !b.far, tail.anchor != b.id,
               let at = b.at, Date.now.timeIntervalSince(at) < 5 else { tail.mark("p0"); return }
         tail.mark("pin")
         tail.move()

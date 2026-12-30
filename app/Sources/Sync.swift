@@ -35,6 +35,7 @@ nonisolated enum Sync {
     /// 传出去的一条：某样东西现在是什么样。写好就不再改，变了就另写一条、把旧的那条删掉——两台永远不会抢着改同一条
     struct Op: Sendable, Equatable {
         var kind: Kind, chat: UUID, id: UUID
+        var tag: String             // 这一条记录自己的编号（也是一个时间戳）：合并位置时会另写一条，编号变、内容的时间不变，不把旧内容抬成最新的
         var stamp: String           // 内容是哪一刻的
         var born: String            // 位置是哪一刻登记的
         var dead = false
@@ -42,8 +43,8 @@ nonisolated enum Sync {
         var parent: UUID? = nil     // 登记时前面是哪句
         var mid = false             // 登记时是插在中间的，不是接在最后的
         var body = ""               // 投影（JSON）；删了是空的
-        var name: String { Op.name(kind, id, stamp) }
-        static func name(_ k: Kind, _ id: UUID, _ stamp: String) -> String { k.rawValue + id.uuidString + "." + stamp }
+        var name: String { Op.name(kind, id, tag) }
+        static func name(_ k: Kind, _ id: UUID, _ tag: String) -> String { k.rawValue + id.uuidString + "." + tag }
     }
 
     struct Node: Sendable, Equatable {
@@ -101,7 +102,7 @@ nonisolated enum Sync {
         for (i, r) in rows.enumerated() {
             guard var n = nodes[r.id] else {
                 let t = clock.tick()
-                nodes[r.id] = Node(op: Op(kind: .line, chat: chat, id: r.id, stamp: t, born: t, veil: r.mask.isEmpty ? 0 : 1, parent: i > 0 ? rows[i - 1].id : nil, mid: after[i + 1], body: r.body), face: print(r.body), mask: r.mask, hush: r.mask.isEmpty ? 0 : 1, placed: true)
+                nodes[r.id] = Node(op: Op(kind: .line, chat: chat, id: r.id, tag: t, stamp: t, born: t, veil: r.mask.isEmpty ? 0 : 1, parent: i > 0 ? rows[i - 1].id : nil, mid: after[i + 1], body: r.body), face: print(r.body), mask: r.mask, hush: r.mask.isEmpty ? 0 : 1, placed: true)
                 changed = true
                 continue
             }
@@ -111,9 +112,11 @@ nonisolated enum Sync {
             guard !n.placed || n.face != now || hid else { continue }
             // 本机改的。两样不算：从没放过、文件里却有的（两台从同一份备份来），不知道谁新，照账上的；别处忘掉了、还没放进来的，本机这份还是原话，不能拿它去盖
             if r.body != n.op.body, hid || n.face != now && (!n.face.isEmpty || n.applied) && (n.applied || n.op.veil <= n.hush) {
+                var body = r.body
+                if hid, !n.applied, n.op.veil > n.hush, let a = read(r.body), let b = read(n.op.body), !tucks(a.text, b.text) { body = wiped(a) }      // 别处刚忘掉的还没放进来，本机又忘掉了别的字：两边都得盖住
                 if hid { n.op.veil += 1 }
                 if n.applied { n.hush = n.op.veil }
-                touch(&n, r.body, &clock)
+                touch(&n, body, &clock)
             }
             n.mask = r.mask
             (n.face, n.placed) = (now, true)
@@ -125,8 +128,9 @@ nonisolated enum Sync {
 
     /// 换成新样子
     static func touch(_ n: inout Node, _ body: String, _ clock: inout Clock) {
-        n.was.append(n.op.stamp)
-        (n.op.stamp, n.op.body, n.sent) = (clock.tick(), body, false)
+        n.was.append(n.op.tag)
+        let t = clock.tick()
+        (n.op.tag, n.op.stamp, n.op.body, n.sent) = (t, t, body, false)
     }
 
     /// 记成删了：只剩编号和位置
@@ -140,47 +144,61 @@ nonisolated enum Sync {
 
     // MARK: 收到一条
 
-    /// 删掉的永远赢；都没删，时间戳大的赢。位置照登记得早的那份（从同一份备份搬过来的两台，同一句会各登记一回）
+    /// 删掉的永远赢；都没删，忘掉得多的赢，再看时间。位置照登记得早的那份（从同一份备份搬过来的两台，同一句会各登记一回）
     static func take(_ r: Op, _ nodes: inout [UUID: Node], _ clock: inout Clock) {
+        clock.see(r.tag)
         clock.see(r.stamp)
         guard let o = nodes[r.id] else {
-            nodes[r.id] = Node(op: r, sent: true, out: true, applied: r.dead)
+            nodes[r.id] = Node(op: r, sent: true, out: true, applied: r.dead && r.kind == .line)      // 整段删了的，账上没有也得看看本机有没有这一段
             return
         }
         var m = o
         m.out = true
-        guard o.op.stamp != r.stamp else { m.sent = true; nodes[r.id] = m; return }
+        guard o.op.tag != r.tag else { m.sent = true; nodes[r.id] = m; return }
         let win = r.dead != o.op.dead ? r.dead : r.veil != o.op.veil ? r.veil > o.op.veil : r.stamp > o.op.stamp
-        m.was.append(win ? o.op.stamp : r.stamp)
-        if win { (m.op.stamp, m.op.dead, m.op.veil, m.op.body, m.sent) = (r.stamp, r.dead, r.veil, r.body, true) }
+        if win { (m.op.stamp, m.op.dead, m.op.veil, m.op.body) = (r.stamp, r.dead, r.veil, r.body) }
         if r.born < o.op.born { (m.op.born, m.op.parent, m.op.mid) = (r.born, r.parent, r.mid) }
-        var redo = m.op.born != (win ? r.born : o.op.born)      // 内容取一边、位置取另一边：哪边那条都不全，重新写一条
-        if !m.op.dead, r.veil > 0, r.veil == o.op.veil, let a = read(r.body), var b = read(o.op.body), a.text != b.text {      // 两台各忘掉了这句里不一样的字：哪份都还露着另一半，整句盖住
-            b.text = "…"
-            (m.op.body, m.op.veil, redo) = (write(b), r.veil + 1, true)
+        if !m.op.dead, r.veil > 0, o.op.veil > 0, let a = read(m.op.body), let b = read(win ? o.op.body : r.body), a.text != b.text, !tucks(a.text, b.text) {      // 两台各忘掉了这句里不一样的字：赢的那份还露着另一台忘掉的，整句盖住
+            (m.op.body, m.op.veil) = (wiped(a), max(r.veil, o.op.veil) + 1)
         }
-        if redo {
-            m.was.append(m.op.stamp)
-            (m.op.stamp, m.sent) = (clock.tick(), false)
+        func fits(_ x: Op) -> Bool { x.stamp == m.op.stamp && x.dead == m.op.dead && x.veil == m.op.veil && x.born == m.op.born && x.body == m.op.body }
+        if fits(r), !fits(o.op) || r.tag > o.op.tag {      // 就是收来的那条
+            m.was.append(o.op.tag)
+            (m.op.tag, m.sent) = (r.tag, true)
+        } else if fits(o.op) { m.was.append(r.tag) } else {      // 内容取一边、位置取另一边：哪边那条都不全，另写一条
+            m.was += [o.op.tag, r.tag]
+            (m.op.tag, m.sent) = (clock.tick(), false)
         }
         if m.op.dead != o.op.dead || m.op.body != o.op.body || m.op.born != o.op.born { m.applied = false }
-        if m.op.dead, !m.placed { m.applied = true }
+        if m.op.dead, !m.placed, m.op.kind == .line { m.applied = true }
         nodes[r.id] = m
     }
+
+    /// a 露出来的，b 里都露着：换成 a 不会漏出 b 盖住的字
+    static func tucks(_ a: String, _ b: String) -> Bool {
+        var from = b.startIndex
+        for piece in a.split(separator: "…") {
+            guard let r = b.range(of: piece, range: from..<b.endIndex) else { return false }
+            from = r.upperBound
+        }
+        return true
+    }
+    private static func wiped(_ l: Page.Line) -> String { var l = l; l.text = "…"; return write(l) }
 
     // MARK: 合成一段
 
     /// 照账把一段重新摆好。old 是文件里现在的样子（扫过的）。没有内容、不传的那几句跟着它前面那句走
-    /// 回：摆好的；账上哪几句已经在里面了（读不懂的不算，下回再来）
-    static func lay(_ nodes: [UUID: Node], over old: [Page.Line], masks: [String: [Range<Int>]] = [:]) -> (lines: [Page.Line], done: Set<UUID>) {
+    /// 回：摆好的；账上哪几句已经在里面了（读不懂的不算，下回再来）；back：有换了编号留下的，账上还没有，得再扫一遍
+    static func lay(_ nodes: [UUID: Node], over old: [Page.Line], masks: [String: [Range<Int>]] = [:]) -> (lines: [Page.Line], done: Set<UUID>, back: Bool) {
         let mine = Dictionary(old.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        var extra: [UUID?: [Page.Line]] = [:], anchor: UUID?
+        var extra: [UUID?: [Page.Line]] = [:], anchor: UUID?, back = false
         for l in old {
             guard let n = nodes[l.id] else { extra[anchor, default: []].append(l); continue }
             if !n.op.dead { anchor = l.id }
             else if n.applied, face(l, masks[l.id.uuidString] ?? []) != nil {      // 账上早就删了，文件里又冒出来（撤销得晚了）：删掉的编号回不来，换个编号留着，当新说的
                 var g = masks[l.id.uuidString].flatMap { $0.isEmpty ? nil : face(l, $0) } ?? l      // 盖住的字是按编号记的：换了编号就得真换掉
-                g.id = derive(l.id, n.op.stamp)
+                g.id = derive(l.id, n.op.tag)
+                back = true
                 extra[anchor, default: []].append(g)
             }
         }
@@ -193,8 +211,12 @@ nonisolated enum Sync {
             done.insert(id)
             out += extra[id] ?? []
         }
-        return (out, done)
+        let hid = veiled(nodes, masks)      // 在别的设备上忘掉的：这台上引用它的也去掉
+        for i in out.indices { if let q = out[i].quoteOf, out[i].quote != nil, hid.contains(q) { out[i].quote = nil } }
+        return (out, done, back)
     }
+    /// 在别的设备上盖住过字的那几句（本机盖的不算：本机另有办法）
+    static func veiled(_ nodes: [UUID: Node], _ masks: [String: [Range<Int>]]) -> Set<UUID> { Set(nodes.values.filter { $0.op.veil > 0 && !$0.op.dead && (masks[$0.op.id.uuidString] ?? []).isEmpty }.map(\.op.id)) }
 
     // MARK: 一句话传成什么样
 
@@ -225,15 +247,20 @@ nonisolated enum Sync {
     private static func coder() -> JSONEncoder { let e = JSONEncoder(); e.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]; return e }
     static func write<T: Encodable>(_ x: T) -> String { (try? coder().encode(x)).map { String(decoding: $0, as: UTF8.self) } ?? "" }
     static func read(_ s: String) -> Page.Line? { try? JSONDecoder().decode(Page.Line.self, from: Data(s.utf8)) }
-    /// 引用的那句盖住了字、或者找不到了（改过字会换编号，盖住的字跟着新编号走）：引用也不带。here：这段里现在有哪几句
-    static func body(_ l: Page.Line, _ masks: [String: [Range<Int>]], here: Set<UUID>) -> String? {
-        guard var f = face(l, masks[l.id.uuidString] ?? []) else { return nil }
-        if f.quote != nil, !masks.isEmpty, f.quoteOf.map({ !here.contains($0) || masks[$0.uuidString]?.isEmpty == false }) ?? true { f.quote = nil }
-        return write(f)
+    /// 引用的那句盖住了字、或者找不到了（改过字会换编号，盖住的字跟着新编号走）：引用也不带。here：这段里现在有哪几句；veiled：别处盖过字的
+    static func row(_ l: Page.Line, _ masks: [String: [Range<Int>]], here: Set<UUID>, veiled: Set<UUID> = []) -> Row? {
+        let mine = masks[l.id.uuidString] ?? []
+        guard var f = face(l, mine) else { return nil }
+        var hid = mine.map { "\($0.lowerBound)-\($0.upperBound)" }.sorted()
+        if f.quote != nil, !masks.isEmpty || !veiled.isEmpty, f.quoteOf.map({ !here.contains($0) || veiled.contains($0) || masks[$0.uuidString]?.isEmpty == false }) ?? true {
+            f.quote = nil
+            hid.append("q")      // 也算忘掉：要压过别处还带着引用的那条
+        }
+        return Row(id: l.id, body: write(f), mask: hid.joined(separator: ","))
     }
-    static func rows(_ lines: [Page.Line], _ masks: [String: [Range<Int>]]) -> [Row] {
+    static func rows(_ lines: [Page.Line], _ masks: [String: [Range<Int>]], veiled: Set<UUID> = []) -> [Row] {
         let here = Set(lines.map(\.id))
-        return lines.compactMap { l in body(l, masks, here: here).map { Row(id: l.id, body: $0, mask: (masks[l.id.uuidString] ?? []).map { "\($0.lowerBound)-\($0.upperBound)" }.sorted().joined(separator: ",")) } }
+        return lines.compactMap { row($0, masks, here: here, veiled: veiled) }
     }
 
     /// 收来的样子盖到本机那句上：本机才有的（贴过的记忆、原样的思考、排着的提醒）留着；正文盖住以后跟收来的一样，就留本机的原文
