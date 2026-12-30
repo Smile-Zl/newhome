@@ -1746,7 +1746,7 @@ final class WalkTests: XCTestCase {
         XCTAssertEqual(sw.value as? String, "0", "没问过就开着")
         shot("同步1-关着")
         (sw.switches.firstMatch.exists ? sw.switches.firstMatch : sw).tap()
-        let done = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '上次同步'")).firstMatch
+        let done = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '上次同步'")).firstMatch
         XCTAssert(done.waitForExistence(timeout: 40), "打开了，一直没同步成")
         sleep(1)
         shot("同步2-打开")

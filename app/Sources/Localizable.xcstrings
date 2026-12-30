@@ -2365,18 +2365,18 @@
         }
       }
     },
-    "上次同步：%@": {
+    "上次同步": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last Synced: %@"
+            "value": "Last Synced"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "上次同步：%@"
+            "value": "上次同步"
           }
         }
       }

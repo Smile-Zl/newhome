@@ -489,8 +489,11 @@ struct SyncSection: View {
                     if v { deck.open(); home.syncing(true) } else { deck.close() }
                 }
                 .onChange(of: deck.why) { on = Sync.on }      // 换了账户、恢复了备份：它自己关掉的
-            if on { LabeledContent("状态") { Text(state).foregroundStyle(.secondary) } }
-        } header: { Group { Text("同步") }.head() } footer: { Group { Text(note) }.foot() }
+            if on {
+                if let at = deck.at, deck.why == nil { LabeledContent("上次同步") { TimelineView(.everyMinute) { c in Text(Past.day(at, now: c.date)) } } }
+                else { LabeledContent("状态") { Text(state) } }
+            }
+        } footer: { Group { Text(note) }.foot() }
     }
 
     private var state: String {
@@ -501,7 +504,7 @@ struct SyncSection: View {
         case .update: String(localized: "请将 Yowo 更新到最新版本")
         case .broken, .stale: String(localized: "同步出错，将自动重试")
         case .account, .gone, .restored: String(localized: "已停止")
-        case nil: deck.busy && deck.at == nil ? String(localized: "正在同步") : deck.at.map { String(localized: "上次同步：\($0.moment())") } ?? String(localized: "正在同步")
+        case nil: String(localized: "正在同步")
         }
     }
     private var note: String {
