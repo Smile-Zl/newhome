@@ -5,7 +5,7 @@ import Foundation
 actor SyncFake: SyncWire {
     private(set) var ops: [String: Sync.Op] = [:]
     private var files: [String: Data] = [:]
-    private var log: [(n: Int, name: String)] = [], n = 0, floor = 0
+    private var log: [(n: Int, name: String)] = [], n = 0, age = 0
     private var dice: UInt64
     var me = "me", down: Sync.Snag?
     /// 几成的可能断在半路；一批最多给几条
@@ -40,7 +40,7 @@ actor SyncFake: SyncWire {
     func set(down d: Sync.Snag?) { down = d }
     func set(me m: String) { me = m }
     /// 以前给出去的记号都不认了
-    func expire() { floor = n + 1; n += 1 }
+    func expire() { age += 1 }
     func wipe() { (ops, files, log) = ([:], [:], []); down = .gone }
     var names: [String] { ops.keys.sorted() }
     var fileNames: [String] { files.keys.sorted() }
@@ -60,12 +60,13 @@ actor SyncFake: SyncWire {
     func changes(since token: Data?) async throws -> (ops: [Sync.Op], token: Data?, more: Bool) {
         try trip()
         if acting { looks += 1; if looks == 3 { say(3, "那就订四条"); say(4, "好，订好了告诉我入住时间。") } }
-        let from = token.flatMap { Int(String(decoding: $0, as: UTF8.self)) } ?? 0
-        if from > 0, from < floor { throw Sync.Snag.stale }
+        let old = token.map { String(decoding: $0, as: UTF8.self).split(separator: ":").compactMap { Int($0) } } ?? [age, 0]      // 第几茬的记号、到第几条
+        guard old.count == 2, old[0] == age else { throw Sync.Snag.stale }
+        let from = old[1]
         var last: [String: Int] = [:]
         for l in log where l.n > from { last[l.name] = l.n }
         let all = last.sorted { $0.value < $1.value }, some = all.prefix(chunk), more = all.count > chunk
-        return (some.compactMap { ops[$0.key] }.sorted { _, _ in roll() < 0.5 }, Data(String(more ? some.last!.value : n).utf8), more)
+        return (some.compactMap { ops[$0.key] }.sorted { _, _ in roll() < 0.5 }, Data("\(age):\(more ? some.last!.value : n)".utf8), more)
     }
 
     func put(_ all: [Sync.Op]) async throws -> Set<String> {
