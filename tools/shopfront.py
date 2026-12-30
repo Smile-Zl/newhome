@@ -63,3 +63,22 @@ for kind in SIZE:
             one(Image.open(p).convert('RGB'), title, kind, sizes[lang]).save(os.path.join(dst, kind + '-' + lang, f'{i}-{page}.png'), optimize=True)
             made += 1
 print('做了', made, '张')
+
+# 手表：测试机另外截的（watch-语言-页.png），原样收，不排标题
+for lang, code in (('中', 'zh-Hans'), ('英', 'en')):
+    for i, page in enumerate(('ask', 'today', 'heart'), 1):
+        p = os.path.join(src, f'watch-{code}-{page}.png')
+        if not os.path.exists(p): continue
+        os.makedirs(os.path.join(dst, '手表-' + lang), exist_ok=True)
+        Image.open(p).convert('RGB').save(os.path.join(dst, '手表-' + lang, f'{i}-{page}.png'), optimize=True)
+
+# 总览：一种设备一张，上排中文、下排英文，挑图时看
+for kind, w in (('iPhone', 400), ('iPad', 440), ('手表', 416)):
+    rows = [[Image.open(os.path.join(d, f)) for f in sorted(os.listdir(d))] for d in (os.path.join(dst, f'{kind}-{l}') for l in '中英') if os.path.isdir(d)]
+    if not rows: continue
+    h, gap = round(rows[0][0].height * w / rows[0][0].width), 32
+    wall = Image.new('RGB', (max(map(len, rows)) * (w + gap) + gap, len(rows) * (h + gap) + gap), '#D9D9DE')
+    for y, row in enumerate(rows):
+        for x, im in enumerate(row): wall.paste(im.resize((w, h), Image.LANCZOS), (gap + x * (w + gap), gap + y * (h + gap)))
+    os.makedirs(os.path.join(dst, '总览'), exist_ok=True)
+    wall.save(os.path.join(dst, '总览', kind + '.png'), optimize=True)
