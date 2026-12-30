@@ -263,16 +263,20 @@ extension Home {
         deck.loop?.cancel()
         deck.loop = nil
         guard Sync.on else { return }
+        func run() async {
+            for _ in 0..<300 where deck.busy { try? await Task.sleep(for: .milliseconds(100)) }      // 上一趟还在收尾
+            if !Task.isCancelled { await syncOnce() }
+        }
         if active {
             deck.fresh = true
             deck.loop = Task {
                 while !Task.isCancelled {
-                    await syncOnce()
+                    await run()
                     try? await Task.sleep(for: .seconds(deck.why == nil ? 20 : 60))      // 出了事的隔久一点
                 }
             }
         } else {
-            let lease = Lease("sync"), work = Task { await syncOnce() }
+            let lease = Lease("sync"), work = Task { await run() }
             Task { try? await Task.sleep(for: .seconds(20)); work.cancel() }
             Task { await work.value; lease.end() }
         }
