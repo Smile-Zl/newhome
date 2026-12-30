@@ -276,8 +276,8 @@ Sources	增强		Enhanced
 Sources	请填写 API 密钥		Enter an API key.
 Sources	你好呀，以后我就用这个声音跟你说话啦。		Hi! This is the voice I’ll use to talk with you from now on.
 Sources	已启用。		Turned on.
-Sources	已使用本机上质量最高的中文声音。开启旁白时，朗读优先使用旁白的设置。		The highest-quality voice on this device is in use. When VoiceOver is on, Read Aloud uses the VoiceOver settings first.
-Sources	可免费下载更自然的中文声音：打开「设置 → 辅助功能 → 阅读与朗读 → 声音 → 中文」，选择标有「增强」或「高级」的声音并下载，下载后 Yowo 会自动使用。开启旁白时，朗读优先使用旁白的设置。		You can download more natural voices for free. Go to Settings → Accessibility → Read & Speak → Voices → English, then choose and download a voice marked Enhanced or Premium. Yowo uses it automatically after it downloads. When VoiceOver is on, Read Aloud uses the VoiceOver settings first.
+Sources	已使用本机上质量最高的中文声音。开启旁白时，朗读优先使用旁白的设置。	已使用本机上质量最高的中文声音。	The highest-quality Chinese voice on this device is in use.
+Sources	可免费下载更自然的中文声音：打开「设置 → 辅助功能 → 阅读与朗读 → 声音 → 中文」，选择标有「增强」或「高级」的声音并下载，下载后 Yowo 会自动使用。开启旁白时，朗读优先使用旁白的设置。	可免费下载更自然的声音：前往「设置 → 辅助功能 → 阅读与朗读 → 声音 → 中文」，下载标有「增强」或「高级」的声音，之后会自动使用。	You can download more natural voices for free: go to Settings → Accessibility → Read & Speak → Voices → Chinese and download one marked Enhanced or Premium. It will be used automatically.
 # Provider.swift（接入步骤、本地模型、思考强度）
 Sources	确保账户中有余额		Make sure your account has a balance
 Sources	提供免费模型		Free models are available
@@ -299,7 +299,7 @@ Sources	连接成功，已启用。		Connected and turned on.
 Sources	读取网页后，AI 请求打开另一个网站：%@		After reading a webpage, the AI wants to open another website: %@
 # Backstage.swift（Yowo 后台）
 Sources	此内容不是 Yowo 后台的配对邀请		This isn’t a Yowo Host pairing invitation.
-Sources	无法连接电脑。请确认电脑已开机且 Yowo 后台正在运行；如果不在同一网络中，需要在电脑上设置 Yowo 服务器（或在两端连接 Tailscale）		Unable to connect to the computer. Make sure the computer is on and Yowo Host is running. If you’re not on the same network, set up a Yowo server on the computer, or connect both devices to Tailscale.
+Sources	无法连接电脑。请确认电脑已开机且 Yowo 后台正在运行；如果不在同一网络中，需要在电脑上设置 Yowo 服务器（或在两端连接 Tailscale）	无法连接电脑。请确认电脑已开机且 Yowo 后台正在运行；不在同一网络时，需要在两端连接 Tailscale	Couldn’t connect to the computer. Make sure it’s on and Yowo Host is running. On a different network, connect both devices to Tailscale
 Sources	电脑拒绝了请求		The computer declined the request.
 Sources	无法识别电脑返回的内容		Unable to read the computer’s response.
 Sources	电脑 %@		Computer %@
@@ -473,11 +473,11 @@ Watch	未允许访问日历，此处仅显示待办		Calendar access isn’t all
 Watch	已完成，%@		Completed, %@
 Watch	待办，%@		To-Do, %@
 Watch	此手表无法读取健康数据		This watch can’t read health data.
-Watch	未能开启。如果正在进行体能训练，请先结束，并确认已在 iPhone 的「健康」中允许 Yowo 读取心率。		Couldn’t turn on. If a workout is in progress, end it first, and make sure Yowo is allowed to read heart rate in the Health app on your iPhone.
-Watch	未能读取心率，已关闭。请确认已佩戴好手表，并在 iPhone 的「健康」中允许 Yowo 读取心率。		No heart rate was detected, so measuring was turned off. Make sure you’re wearing your watch snugly and that Yowo is allowed to read heart rate in the Health app on your iPhone.
+Watch	未能开启。如果正在进行体能训练，请先结束，并确认已在 iPhone 的「健康」中允许 Yowo 读取心率。	未能开启。请先结束正在进行的体能训练，并在 iPhone 的「健康」中允许 Yowo 读取心率。	Couldn’t turn on. End any workout in progress, and allow Yowo to read heart rate in the Health app on your iPhone.
+Watch	未能读取心率，已关闭。请确认已佩戴好手表，并在 iPhone 的「健康」中允许 Yowo 读取心率。	未能读取心率，已关闭。请戴好手表，并在 iPhone 的「健康」中允许 Yowo 读取心率。	Couldn’t read your heart rate, so this was turned off. Make sure you’re wearing your watch, and allow Yowo to read heart rate in the Health app on your iPhone.
 Watch	心率测量已停止。		Heart rate measuring stopped.
 Watch	心率测量已中断，请重新开启。		Heart rate measuring was interrupted. Turn it on again.
-Watch	开启后，Apple Watch 将持续测量心率，AI 可以了解你当前的心率。这会消耗更多电量；关闭后不保存体能训练记录。		When on, Apple Watch continuously measures your heart rate so the AI can see your current heart rate. This uses more battery. The workout isn’t saved after you turn it off.
+Watch	开启后，Apple Watch 将持续测量心率，AI 可以了解你当前的心率。这会消耗更多电量；关闭后不保存体能训练记录。	开启后将持续测量心率并提供给 AI，耗电会增加。	Continuously measures your heart rate and shares it with the AI. Uses more battery.
 # Widgets（灵动岛、小组件占位）
 Widgets	正在回复…		Replying…
 Widgets	回复中		Replying

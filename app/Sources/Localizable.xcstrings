@@ -957,18 +957,18 @@
         }
       }
     },
-    "AI 会根据描述选择表情。允许后，导入的图片会发送给当前连接的 AI 进行识别；选择「不使用」则仅在本机识别图片中的文字。": {
+    "AI 会根据描述选择表情。允许后，图片会发送给当前 AI 识别；选择「不使用」则仅在本机识别图中的文字。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The AI chooses stickers based on their descriptions. If you allow it, imported images are sent to the currently connected AI for recognition. If you choose Don’t Use, only the text in images is recognized on device."
+            "value": "The AI chooses stickers by their descriptions. If you allow it, images are sent to the current AI for recognition. If you choose Don’t Use, only text in the images is recognized, on this device."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "AI 会根据描述选择表情。允许后，导入的图片会发送给当前连接的 AI 进行识别；选择「不使用」则仅在本机识别图片中的文字。"
+            "value": "AI 会根据描述选择表情。允许后，图片会发送给当前 AI 识别；选择「不使用」则仅在本机识别图中的文字。"
           }
         }
       }
@@ -985,22 +985,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "AI 会知道这条消息被你编辑过。"
-          }
-        }
-      }
-    },
-    "AI 会自动保存对话中值得记住的信息。自动整理在一段对话结束后补记遗漏的内容，由该对话的 AI 完成，每天最多 %lld 次，计入用量。每次对话会附带相关记忆：附带越多，回答越贴合你，但消耗的 token 也越多；需要时 AI 也会主动检索。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The AI automatically saves information worth remembering from your conversations. Auto-Organize fills in anything missed after a conversation ends. It is done by that conversation’s AI, up to %lld times a day, and counts toward usage. Relevant memories are included with each message: more memories give more personalized answers but use more tokens. The AI can also search memories when needed."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "AI 会自动保存对话中值得记住的信息。自动整理在一段对话结束后补记遗漏的内容，由该对话的 AI 完成，每天最多 %lld 次，计入用量。每次对话会附带相关记忆：附带越多，回答越贴合你，但消耗的 token 也越多；需要时 AI 也会主动检索。"
           }
         }
       }
@@ -1033,6 +1017,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "AI 会记录你们之间的约定。"
+          }
+        }
+      }
+    },
+    "AI 先看到标题，打开内容前会征得你的同意。也可以让 AI 将文件做成应用。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The AI sees only the title at first and asks before opening the content. You can also ask the AI to turn a file into an app."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 先看到标题，打开内容前会征得你的同意。也可以让 AI 将文件做成应用。"
           }
         }
       }
@@ -1085,18 +1085,18 @@
         }
       }
     },
-    "AI 填写的参数（可能包含对话内容）将发送到 %@，服务返回的内容将发送给当前 AI 服务。服务标为只读的工具将直接使用，其他工具每次使用前都会询问你。可在「设置 → 工具权限」中撤销。": {
+    "AI 填写的内容（可能包含对话）将发送到 %@，返回的内容将发送给当前 AI 服务。只读的工具直接使用，其他工具每次使用前都会询问你。可在「设置 → 工具权限」中撤销。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Parameters filled in by the AI (which may include conversation content) will be sent to %@, and content returned by the service will be sent to the current AI service. Tools marked read-only by the service are used directly; for other tools, you’ll be asked each time before use. You can revoke this in Settings → Tool Permissions."
+            "value": "What the AI enters (which may include conversation content) is sent to %@, and what comes back is sent to the current AI service. Read-only tools run directly; others ask you every time. You can revoke this in Settings → Tool Permissions."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "AI 填写的参数（可能包含对话内容）将发送到 %@，服务返回的内容将发送给当前 AI 服务。服务标为只读的工具将直接使用，其他工具每次使用前都会询问你。可在「设置 → 工具权限」中撤销。"
+            "value": "AI 填写的内容（可能包含对话）将发送到 %@，返回的内容将发送给当前 AI 服务。只读的工具直接使用，其他工具每次使用前都会询问你。可在「设置 → 工具权限」中撤销。"
           }
         }
       }
@@ -1389,18 +1389,18 @@
         }
       }
     },
-    "AI 首次使用某个服务时会先征得你的同意。服务返回的内容会发送给当前连接的 AI。密钥和登录信息仅保存在本机钥匙串中。": {
+    "AI 首次使用某个服务前会征得你的同意，返回的内容会发送给当前 AI。密钥和登录信息仅保存在本机钥匙串中。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The AI asks for your permission the first time it uses a service. Content returned by the service is sent to the connected AI. Keys and sign-in information are stored only in this device’s keychain."
+            "value": "The AI asks before using a server for the first time, and what comes back is sent to the current AI. Keys and login information are stored only in this device’s keychain."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "AI 首次使用某个服务时会先征得你的同意。服务返回的内容会发送给当前连接的 AI。密钥和登录信息仅保存在本机钥匙串中。"
+            "value": "AI 首次使用某个服务前会征得你的同意，返回的内容会发送给当前 AI。密钥和登录信息仅保存在本机钥匙串中。"
           }
         }
       }
@@ -2125,22 +2125,6 @@
         }
       }
     },
-    "「朗读」和语音通话均使用此处选择的声音，实时语音除外。选择声音服务后，需要朗读的回复内容会发送给该服务，声音由 AI 合成；需要使用你自己的密钥，费用由该服务收取；出错时会自动改用 iPhone 自带的声音。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Read Aloud and voice calls use the voice selected here, except in Realtime Voice. If you choose a voice service, the replies to be read are sent to that service and the voice is AI-generated. This requires your own key, and fees are charged by that service. If an error occurs, the built-in iPhone voice is used instead."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "「朗读」和语音通话均使用此处选择的声音，实时语音除外。选择声音服务后，需要朗读的回复内容会发送给该服务，声音由 AI 合成；需要使用你自己的密钥，费用由该服务收取；出错时会自动改用 iPhone 自带的声音。"
-          }
-        }
-      }
-    },
     "〔跟进〕%@ 要办的：%@。到时间了，现在帮我办。": {
       "localizations": {
         "en": {
@@ -2637,18 +2621,18 @@
         }
       }
     },
-    "与它的单独对话将无法继续发送消息，其授权也将被撤销。对话记录和记忆将会保留，重新连接后可继续使用。": {
+    "与它的单独对话将无法继续，授权也会撤销。对话记录和记忆会保留，重新连接后可继续使用。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You won’t be able to send messages in your one-on-one conversation with this AI, and its authorization will be revoked. Conversation history and memories will be kept, and you can continue after reconnecting."
+            "value": "You won’t be able to continue one-on-one conversations with it, and its permissions will be revoked. Conversations and memories are kept, and you can continue after reconnecting."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "与它的单独对话将无法继续发送消息，其授权也将被撤销。对话记录和记忆将会保留，重新连接后可继续使用。"
+            "value": "与它的单独对话将无法继续，授权也会撤销。对话记录和记忆会保留，重新连接后可继续使用。"
           }
         }
       }
@@ -2925,18 +2909,18 @@
         }
       }
     },
-    "二维码和邀请显示在电脑的 Yowo 后台页面中，5 分钟内有效。如需在外出时连接家中的电脑，可在两端安装 Tailscale，并将电脑的 Tailscale 地址填入第二栏。": {
+    "二维码和邀请在电脑的 Yowo 后台页面中，5 分钟内有效。外出时连接，需在两端安装 Tailscale，并在第二栏填写电脑的 Tailscale 地址。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The code and invitation are shown on the Yowo Host page on your computer and are valid for 5 minutes. To reach your home computer while you’re away, install Tailscale on both devices and enter the computer’s Tailscale address in the second field."
+            "value": "The QR code and invitation are in Yowo Host on your computer and expire in 5 minutes. To connect while away, install Tailscale on both devices and enter the computer’s Tailscale address in the second field."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "二维码和邀请显示在电脑的 Yowo 后台页面中，5 分钟内有效。如需在外出时连接家中的电脑，可在两端安装 Tailscale，并将电脑的 Tailscale 地址填入第二栏。"
+            "value": "二维码和邀请在电脑的 Yowo 后台页面中，5 分钟内有效。外出时连接，需在两端安装 Tailscale，并在第二栏填写电脑的 Tailscale 地址。"
           }
         }
       }
@@ -3661,18 +3645,18 @@
         }
       }
     },
-    "任务文件夹中的常规操作直接执行；涉及文件夹以外、看起来有风险或没有沙盒保护的命令，会先询问你。任务内容会发送到你的电脑，由电脑上配置的 AI 服务处理。": {
+    "任务文件夹中的常规操作直接执行；文件夹以外、有风险或没有沙盒保护的命令会先询问你。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Routine actions in the task folder run directly. Commands that reach outside the folder, look risky, or lack sandbox protection ask you first. Task content is sent to your computer and handled by the AI service configured there."
+            "value": "Routine actions in the task folder run directly. You’re asked first about commands that are outside the folder, risky, or not sandboxed."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "任务文件夹中的常规操作直接执行；涉及文件夹以外、看起来有风险或没有沙盒保护的命令，会先询问你。任务内容会发送到你的电脑，由电脑上配置的 AI 服务处理。"
+            "value": "任务文件夹中的常规操作直接执行；文件夹以外、有风险或没有沙盒保护的命令会先询问你。"
           }
         }
       }
@@ -3689,22 +3673,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "任务说明"
-          }
-        }
-      }
-    },
-    "优先使用 Apple 服务器识别，音频会发送给 Apple，需要联网；服务器不可用时，系统可能改用本机识别。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apple servers are used first for recognition. Audio is sent to Apple, and an internet connection is required. If the servers are unavailable, the system may use on-device recognition instead."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "优先使用 Apple 服务器识别，音频会发送给 Apple，需要联网；服务器不可用时，系统可能改用本机识别。"
           }
         }
       }
@@ -3965,18 +3933,18 @@
         }
       }
     },
-    "你的生日、喜好、近期在忙的事等信息，其他 AI 也能知道；该 AI 自己的事以及与你的约定仅它自己知道。": {
+    "你的生日、喜好、近况等信息，其他 AI 也能知道；该 AI 自己的事和与你的约定仅它自己知道。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Information such as your birthday, preferences, and what you’re busy with is also available to other AIs. This AI’s own details and its agreements with you are known only to it."
+            "value": "Other AIs can also know your birthday, preferences, and what you’re up to. This AI’s own story and your agreements with it stay with it."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "你的生日、喜好、近期在忙的事等信息，其他 AI 也能知道；该 AI 自己的事以及与你的约定仅它自己知道。"
+            "value": "你的生日、喜好、近况等信息，其他 AI 也能知道；该 AI 自己的事和与你的约定仅它自己知道。"
           }
         }
       }
@@ -5377,18 +5345,34 @@
         }
       }
     },
-    "关闭后 AI 仅进行对话：不联网，不创建应用和文件，不访问日历和设备。记忆不受影响。": {
+    "关闭「回车键发送」后，回车键用于换行。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "When turned off, the AI only chats: it won’t access the web, create apps or files, or use your calendar and devices. Memory is not affected."
+            "value": "When Return Key Sends is off, the Return key inserts a new line."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "关闭后 AI 仅进行对话：不联网，不创建应用和文件，不访问日历和设备。记忆不受影响。"
+            "value": "关闭「回车键发送」后，回车键用于换行。"
+          }
+        }
+      }
+    },
+    "关闭后 AI 仅进行对话，不联网，也不使用任何工具。记忆不受影响。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When off, the AI only chats. It won’t go online or use any tools. Memory isn’t affected."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭后 AI 仅进行对话，不联网，也不使用任何工具。记忆不受影响。"
           }
         }
       }
@@ -5609,18 +5593,18 @@
         }
       }
     },
-    "内容将发送给当前连接的 AI 服务。授权后将保留此设置，可在「设置 → 工具权限」中撤销。": {
+    "内容将发送给当前连接的 AI 服务。可在「设置 → 工具权限」中撤销。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The content will be sent to the connected AI service. This setting is kept after you allow it. You can revoke it in Settings → Tool Permissions."
+            "value": "Content is sent to the currently connected AI service. You can revoke this in Settings → Tool Permissions."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "内容将发送给当前连接的 AI 服务。授权后将保留此设置，可在「设置 → 工具权限」中撤销。"
+            "value": "内容将发送给当前连接的 AI 服务。可在「设置 → 工具权限」中撤销。"
           }
         }
       }
@@ -6177,6 +6161,22 @@
         }
       }
     },
+    "删除后无法恢复。已添加到 iOS 主屏幕的会显示“已删除”，长按即可移除。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This can’t be undone. If it’s on your iOS Home Screen, it will show “Deleted.” Touch and hold to remove it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除后无法恢复。已添加到 iOS 主屏幕的会显示“已删除”，长按即可移除。"
+          }
+        }
+      }
+    },
     "删除小组件": {
       "localizations": {
         "en": {
@@ -6505,6 +6505,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "前往页面修改"
+          }
+        }
+      }
+    },
+    "前往页面后，轻点要修改的位置即可编辑。背景和贴纸仅作用于该页面，长按可恢复为跟随整体外观。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On the page, tap what you want to edit. Backgrounds and stickers apply to that page only. Touch and hold to follow the overall appearance again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前往页面后，轻点要修改的位置即可编辑。背景和贴纸仅作用于该页面，长按可恢复为跟随整体外观。"
           }
         }
       }
@@ -7513,18 +7529,18 @@
         }
       }
     },
-    "可以让 AI 制作应用，例如「做一个喝水打卡」。制作完成的应用会显示在这里。": {
+    "可以让 AI 制作应用，例如「做一个喝水打卡」。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ask the AI to make one, such as “Make a water tracker.” Finished apps appear here."
+            "value": "Ask the AI to make an app, such as “Make a water tracker.”"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "可以让 AI 制作应用，例如「做一个喝水打卡」。制作完成的应用会显示在这里。"
+            "value": "可以让 AI 制作应用，例如「做一个喝水打卡」。"
           }
         }
       }
@@ -7545,34 +7561,34 @@
         }
       }
     },
-    "可以让 AI 将内容写成文档，例如计划、表格、网页，支持预览、编辑和分享。": {
+    "可以让 AI 编写文档，例如计划、表格、网页。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ask the AI to write content as a document, such as a plan, table, or webpage. You can preview, edit, and share it."
+            "value": "Ask the AI to write documents, such as plans, spreadsheets, or webpages."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "可以让 AI 将内容写成文档，例如计划、表格、网页，支持预览、编辑和分享。"
+            "value": "可以让 AI 编写文档，例如计划、表格、网页。"
           }
         }
       }
     },
-    "可免费下载更自然的中文声音：打开「设置 → 辅助功能 → 阅读与朗读 → 声音 → 中文」，选择标有「增强」或「高级」的声音并下载，下载后 Yowo 会自动使用。开启旁白时，朗读优先使用旁白的设置。": {
+    "可免费下载更自然的声音：前往「设置 → 辅助功能 → 阅读与朗读 → 声音 → 中文」，下载标有「增强」或「高级」的声音，之后会自动使用。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You can download more natural voices for free. Go to Settings → Accessibility → Read & Speak → Voices → English, then choose and download a voice marked Enhanced or Premium. Yowo uses it automatically after it downloads. When VoiceOver is on, Read Aloud uses the VoiceOver settings first."
+            "value": "You can download more natural voices for free: go to Settings → Accessibility → Read & Speak → Voices → Chinese and download one marked Enhanced or Premium. It will be used automatically."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "可免费下载更自然的中文声音：打开「设置 → 辅助功能 → 阅读与朗读 → 声音 → 中文」，选择标有「增强」或「高级」的声音并下载，下载后 Yowo 会自动使用。开启旁白时，朗读优先使用旁白的设置。"
+            "value": "可免费下载更自然的声音：前往「设置 → 辅助功能 → 阅读与朗读 → 声音 → 中文」，下载标有「增强」或「高级」的声音，之后会自动使用。"
           }
         }
       }
@@ -7849,18 +7865,18 @@
         }
       }
     },
-    "向左轻扫可撤销授权。撤销后，AI 再次使用时会重新请求许可。": {
+    "向左轻扫可撤销授权，AI 下次使用时会重新询问。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Swipe left to revoke access. After revoking, the AI will ask for permission again the next time."
+            "value": "Swipe left to revoke access. The AI will ask again next time."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "向左轻扫可撤销授权。撤销后，AI 再次使用时会重新请求许可。"
+            "value": "向左轻扫可撤销授权，AI 下次使用时会重新询问。"
           }
         }
       }
@@ -8225,22 +8241,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "回车键发送"
-          }
-        }
-      }
-    },
-    "回车键发送关闭后，回车键用于换行。动态背景关闭后显示静止的画面。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "When Return Key Sends is off, the Return key inserts a new line. When Live Background is off, a still image is shown."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "回车键发送关闭后，回车键用于换行。动态背景关闭后显示静止的画面。"
           }
         }
       }
@@ -8673,6 +8673,22 @@
         }
       }
     },
+    "在本机识别，音频不会发送给 Apple。语音消息的录音会随聊天记录保存和备份。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recognized on device; audio isn’t sent to Apple. Voice message recordings are saved and backed up with your chats."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在本机识别，音频不会发送给 Apple。语音消息的录音会随聊天记录保存和备份。"
+          }
+        }
+      }
+    },
     "在灵动岛和锁屏显示回复进度": {
       "localizations": {
         "en": {
@@ -8705,18 +8721,18 @@
         }
       }
     },
-    "在电脑上打开 Yowo 后台，扫描页面中的二维码即可连接。任务在你自己的电脑上运行，内容全程加密。": {
+    "在电脑上打开 Yowo 后台，扫描页面中的二维码。内容全程加密。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open Yowo Host on your computer and scan the code on its page to connect. Tasks run on your own computer, and everything is encrypted end to end."
+            "value": "Open Yowo Host on your computer and scan the QR code. Everything sent is encrypted."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在电脑上打开 Yowo 后台，扫描页面中的二维码即可连接。任务在你自己的电脑上运行，内容全程加密。"
+            "value": "在电脑上打开 Yowo 后台，扫描页面中的二维码。内容全程加密。"
           }
         }
       }
@@ -10333,18 +10349,18 @@
         }
       }
     },
-    "对话中出现某条的关键词时，AI 会自动参考这条内容；没有出现时不会占用上下文。": {
+    "对话中出现关键词时，AI 会自动参考对应的内容，平时不占用上下文。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "When an entry’s keywords appear in a conversation, the AI automatically references that entry. Otherwise it doesn’t use any context."
+            "value": "When a keyword comes up in a conversation, the AI refers to the matching entry. Otherwise, it doesn’t use any context."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "对话中出现某条的关键词时，AI 会自动参考这条内容；没有出现时不会占用上下文。"
+            "value": "对话中出现关键词时，AI 会自动参考对应的内容，平时不占用上下文。"
           }
         }
       }
@@ -10361,6 +10377,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "对话中的原图会保留。"
+          }
+        }
+      }
+    },
+    "对话中的所有内容都将被删除，设定的提醒、跟进和通话预约也会取消。记忆、应用和文档不受影响。删除后无法恢复。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everything in this conversation will be deleted, and its reminders, follow-ups, and scheduled calls will be canceled. Memories, apps, and documents aren’t affected. This can’t be undone."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对话中的所有内容都将被删除，设定的提醒、跟进和通话预约也会取消。记忆、应用和文档不受影响。删除后无法恢复。"
           }
         }
       }
@@ -10573,22 +10605,6 @@
         }
       }
     },
-    "导入的文件将原样保存。AI 先看到标题，需要时再打开查看（会先征得你的同意）。也可以让 AI 将其做成应用。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Imported files are kept as is. The AI sees the titles first and opens a file only when needed, after asking you. You can also ask the AI to turn it into an app."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "导入的文件将原样保存。AI 先看到标题，需要时再打开查看（会先征得你的同意）。也可以让 AI 将其做成应用。"
-          }
-        }
-      }
-    },
     "导入结果": {
       "localizations": {
         "en": {
@@ -10749,6 +10765,22 @@
         }
       }
     },
+    "将恢复为 %@ 的版本，应用中的数据不受影响。当前版本会保留在历史版本中。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The app will be restored to the version from %@. Its data isn’t affected. The current version stays in the version history."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将恢复为 %@ 的版本，应用中的数据不受影响。当前版本会保留在历史版本中。"
+          }
+        }
+      }
+    },
     "将手机与电脑连接到同一 Wi-Fi，填写电脑的局域网地址（Ollama 默认端口 11434，LM Studio 默认端口 1234），然后轻点右上角的「连接」": {
       "localizations": {
         "en": {
@@ -10809,22 +10841,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "将此图片发送至 %@ 进行修改。允许后将不再询问。"
-          }
-        }
-      }
-    },
-    "将返回该页面，轻点需要修改的位置即可编辑。背景和贴纸仅作用于该页面，长按可恢复为跟随整体外观。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Returns to that page, where you can tap any element to edit it. Backgrounds and stickers apply only to that page. Touch and hold to revert to the overall appearance."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "将返回该页面，轻点需要修改的位置即可编辑。背景和贴纸仅作用于该页面，长按可恢复为跟随整体外观。"
           }
         }
       }
@@ -11341,18 +11357,34 @@
         }
       }
     },
-    "已使用本机上质量最高的中文声音。开启旁白时，朗读优先使用旁白的设置。": {
+    "已交给电脑的任务会继续运行。可在电脑的 Yowo 后台页面中移除此设备。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The highest-quality voice on this device is in use. When VoiceOver is on, Read Aloud uses the VoiceOver settings first."
+            "value": "Tasks already handed to the computer will keep running. You can remove this device in Yowo Host on the computer."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已使用本机上质量最高的中文声音。开启旁白时，朗读优先使用旁白的设置。"
+            "value": "已交给电脑的任务会继续运行。可在电脑的 Yowo 后台页面中移除此设备。"
+          }
+        }
+      }
+    },
+    "已使用本机上质量最高的中文声音。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The highest-quality Chinese voice on this device is in use."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已使用本机上质量最高的中文声音。"
           }
         }
       }
@@ -12589,6 +12621,22 @@
         }
       }
     },
+    "应用的所有版本和其中的数据都将被删除，无法恢复。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All versions of this app and its data will be deleted. This can’t be undone."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用的所有版本和其中的数据都将被删除，无法恢复。"
+          }
+        }
+      }
+    },
     "底栏": {
       "localizations": {
         "en": {
@@ -12633,6 +12681,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "底部"
+          }
+        }
+      }
+    },
+    "延迟更低，可随时插话，费用高于普通通话。通话声音、近期聊天和「%@」的性格与相处方式会直接发送给它的实时语音模型。通话中不能使用工具和查看以前的记录；「仅在本机」识别时不可用。下次通话时生效。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Faster, and you can interrupt anytime. Costs more than a regular call. Your voice, recent chats, and the personality and interaction style you set for “%@” are sent directly to its realtime voice model. Tools and past conversations aren’t available during the call. Not available with On This Device Only recognition. Takes effect on the next call."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "延迟更低，可随时插话，费用高于普通通话。通话声音、近期聊天和「%@」的性格与相处方式会直接发送给它的实时语音模型。通话中不能使用工具和查看以前的记录；「仅在本机」识别时不可用。下次通话时生效。"
           }
         }
       }
@@ -12701,34 +12765,34 @@
         }
       }
     },
-    "开启后 AI 可以制作 2D、3D 游戏，支持横屏和游戏手柄。不制作游戏时建议关闭，以减少发送给 AI 的内容。": {
+    "开启后 AI 可以制作 2D 和 3D 游戏。不制作时关闭，可减少发送给 AI 的内容。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "When on, the AI can build 2D and 3D games with landscape and game controller support. Turn it off when you’re not making games to send less content to the AI."
+            "value": "Lets the AI build 2D and 3D games. Turn it off when you’re not making games to send less to the AI."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "开启后 AI 可以制作 2D、3D 游戏，支持横屏和游戏手柄。不制作游戏时建议关闭，以减少发送给 AI 的内容。"
+            "value": "开启后 AI 可以制作 2D 和 3D 游戏。不制作时关闭，可减少发送给 AI 的内容。"
           }
         }
       }
     },
-    "开启后，AI 在你问到附近、当地天气等需要位置的问题时获取一次当前位置，不会持续跟踪，也不会在后台定位。地名（最细到街道）会发送给当前对话的 AI；换算地名时坐标会发送给 Apple，查当地天气时大致位置会发送给天气服务。精确位置可在系统「设置 → Yowo → 位置」中开关。": {
+    "开启后，AI 仅在需要时获取一次当前位置，不会持续跟踪或在后台定位。地名（最细到街道）会发送给当前 AI；坐标会发送给 Apple 以换算地名，查天气时大致位置会发送给天气服务。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "When on, the AI requests your current location once when you ask about nearby places, local weather, or other location-based questions. It never tracks you continuously or in the background. The place name (down to street level) is sent to the AI in the current conversation. Coordinates are sent to Apple to look up place names, and your approximate location is sent to the weather service for local weather. You can turn Precise Location on or off in Settings → Yowo → Location."
+            "value": "When on, the AI gets your current location once, only when needed. It never tracks you continuously or in the background. The place name (down to street level) is sent to the current AI. Coordinates are sent to Apple to look up the place name, and your approximate location is sent to the weather service for local weather."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "开启后，AI 在你问到附近、当地天气等需要位置的问题时获取一次当前位置，不会持续跟踪，也不会在后台定位。地名（最细到街道）会发送给当前对话的 AI；换算地名时坐标会发送给 Apple，查当地天气时大致位置会发送给天气服务。精确位置可在系统「设置 → Yowo → 位置」中开关。"
+            "value": "开启后，AI 仅在需要时获取一次当前位置，不会持续跟踪或在后台定位。地名（最细到街道）会发送给当前 AI；坐标会发送给 Apple 以换算地名，查天气时大致位置会发送给天气服务。"
           }
         }
       }
@@ -12861,18 +12925,18 @@
         }
       }
     },
-    "当前对话的 AI 支持图片时，原图直接发送给它。不支持时，按此处的方式识别后再交给它：选择其他 AI 时会先询问你；仅在本机识别时，图片不会发送给其他服务，可识别文字、二维码、人脸数量、动物和常见物体。": {
+    "当前 AI 支持图片时，原图直接发送给它。不支持时，由其他 AI 识别前会先询问你；选择仅在本机识别，则不会发送给其他服务。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "If the AI in the current conversation supports images, the original is sent to it directly. Otherwise, the image is recognized using the method chosen here and the result is passed to the AI. You’ll be asked before an image is sent to another AI. With On This Device Only, images aren’t sent to other services; text, QR codes, the number of faces, animals, and common objects can be recognized."
+            "value": "If the current AI supports images, the original is sent to it. If not, you’re asked before another AI recognizes it. With On This Device Only, images aren’t sent to other services."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "当前对话的 AI 支持图片时，原图直接发送给它。不支持时，按此处的方式识别后再交给它：选择其他 AI 时会先询问你；仅在本机识别时，图片不会发送给其他服务，可识别文字、二维码、人脸数量、动物和常见物体。"
+            "value": "当前 AI 支持图片时，原图直接发送给它。不支持时，由其他 AI 识别前会先询问你；选择仅在本机识别，则不会发送给其他服务。"
           }
         }
       }
@@ -12957,34 +13021,18 @@
         }
       }
     },
-    "当前的代码和配套文件将替换为 %@ 的版本。当前版本会保留在历史版本中。应用中存储的数据不受影响。": {
+    "当前的对话、记忆、应用和外观将被此备份替换，完全退出并重新打开 App 后生效。AI 服务和密钥不受影响。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The current code and related files will be replaced with the version from %@. The current version will be kept in Version History. Data stored in the app isn’t affected."
+            "value": "This backup will replace your current conversations, memories, apps, and appearance after you quit and reopen the app. AI services and keys aren’t affected."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "当前的代码和配套文件将替换为 %@ 的版本。当前版本会保留在历史版本中。应用中存储的数据不受影响。"
-          }
-        }
-      }
-    },
-    "当前的对话、记忆、应用和外观设置将替换为此备份中的内容，完全退出并重新打开 App 后生效。已连接的 AI 服务和密钥不受影响。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your current conversations, memories, apps, and appearance settings will be replaced with the contents of this backup. This takes effect after you quit and reopen the app. Connected AI services and keys aren’t affected."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "当前的对话、记忆、应用和外观设置将替换为此备份中的内容，完全退出并重新打开 App 后生效。已连接的 AI 服务和密钥不受影响。"
+            "value": "当前的对话、记忆、应用和外观将被此备份替换，完全退出并重新打开 App 后生效。AI 服务和密钥不受影响。"
           }
         }
       }
@@ -13721,6 +13769,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "截取画面"
+          }
+        }
+      }
+    },
+    "所有页面都将使用此页面的背景照片和贴纸，之后仍可单独修改。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All pages will use this page’s background photo and stickers. You can still change each one later."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有页面都将使用此页面的背景照片和贴纸，之后仍可单独修改。"
           }
         }
       }
@@ -14517,6 +14581,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "排版"
+          }
+        }
+      }
+    },
+    "接入网络上的工具服务，供 AI 使用。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect online tool services for the AI to use."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接入网络上的工具服务，供 AI 使用。"
           }
         }
       }
@@ -16213,18 +16293,18 @@
         }
       }
     },
-    "无法连接电脑。请确认电脑已开机且 Yowo 后台正在运行；如果不在同一网络中，需要在电脑上设置 Yowo 服务器（或在两端连接 Tailscale）": {
+    "无法连接电脑。请确认电脑已开机且 Yowo 后台正在运行；不在同一网络时，需要在两端连接 Tailscale": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unable to connect to the computer. Make sure the computer is on and Yowo Host is running. If you’re not on the same network, set up a Yowo server on the computer, or connect both devices to Tailscale."
+            "value": "Couldn’t connect to the computer. Make sure it’s on and Yowo Host is running. On a different network, connect both devices to Tailscale"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法连接电脑。请确认电脑已开机且 Yowo 后台正在运行；如果不在同一网络中，需要在电脑上设置 Yowo 服务器（或在两端连接 Tailscale）"
+            "value": "无法连接电脑。请确认电脑已开机且 Yowo 后台正在运行；不在同一网络时，需要在两端连接 Tailscale"
           }
         }
       }
@@ -17397,18 +17477,18 @@
         }
       }
     },
-    "最近的对话将加密传送到此电脑，可在电脑上继续聊。在电脑上发送消息时，对话内容将发送给电脑上设置的 AI 服务。关闭后，电脑上的对话将被删除。": {
+    "最近的对话会加密传送到此电脑。在电脑上继续聊时，内容会发送给电脑上设置的 AI 服务。关闭后，电脑上的对话将被删除。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recent conversations are sent encrypted to this computer so you can continue them there. When you send a message on the computer, the conversation is sent to the AI service set up on it. Turning this off deletes the conversations from the computer."
+            "value": "Recent conversations are encrypted and sent to this computer. When you continue them there, their content is sent to the AI service set up on the computer. Turning this off deletes them from the computer."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "最近的对话将加密传送到此电脑，可在电脑上继续聊。在电脑上发送消息时，对话内容将发送给电脑上设置的 AI 服务。关闭后，电脑上的对话将被删除。"
+            "value": "最近的对话会加密传送到此电脑。在电脑上继续聊时，内容会发送给电脑上设置的 AI 服务。关闭后，电脑上的对话将被删除。"
           }
         }
       }
@@ -19505,18 +19585,18 @@
         }
       }
     },
-    "校验完成：共 %lld 个文件，备份于 %@。\n完全退出并重新打开 App 后将替换为此备份；需要保留当前数据，请先导出备份。\n已连接的 AI 服务和密钥不包含在备份中，恢复后将继续使用此设备上的配置。": {
+    "校验完成：共 %lld 个文件，备份于 %@。\n完全退出并重新打开 App 后将替换当前数据；如需保留，请先导出备份。\nAI 服务和密钥不受影响。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Verified: %1$lld files, backed up %2$@.\nAfter you quit and reopen the app, your data will be replaced with this backup. To keep your current data, export a backup first.\nConnected AI services and keys aren’t included in the backup. After restoring, the ones set up on this device will continue to be used."
+            "value": "Verified: %lld files, backed up %@.\nQuit and reopen the app to replace your current data. To keep it, export a backup first.\nAI services and keys aren’t affected."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "校验完成：共 %lld 个文件，备份于 %@。\n完全退出并重新打开 App 后将替换为此备份；需要保留当前数据，请先导出备份。\n已连接的 AI 服务和密钥不包含在备份中，恢复后将继续使用此设备上的配置。"
+            "value": "校验完成：共 %lld 个文件，备份于 %@。\n完全退出并重新打开 App 后将替换当前数据；如需保留，请先导出备份。\nAI 服务和密钥不受影响。"
           }
         }
       }
@@ -21025,22 +21105,6 @@
         }
       }
     },
-    "此对话中的消息、草稿、图片、语音和通话记录都将被删除，对话中设定的提醒、跟进和通话预约也将取消。记忆、应用和文档不受影响。删除后无法恢复。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "All messages, drafts, images, voice messages, and call history in this conversation will be deleted, and any reminders, follow-ups, and scheduled calls set in it will be canceled. Memories, apps, and documents are not affected. This action can’t be undone."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "此对话中的消息、草稿、图片、语音和通话记录都将被删除，对话中设定的提醒、跟进和通话预约也将取消。记忆、应用和文档不受影响。删除后无法恢复。"
-          }
-        }
-      }
-    },
     "此小应用已删除": {
       "localizations": {
         "en": {
@@ -21053,22 +21117,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "此小应用已删除"
-          }
-        }
-      }
-    },
-    "此小组件将从首页移除，删除后无法恢复。已添加到 iOS 主屏幕的会显示“已删除”，长按即可移除。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This widget will be removed from Home. This action can’t be undone. Any copy on your Home Screen will show “Deleted”; touch and hold it to remove it."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "此小组件将从首页移除，删除后无法恢复。已添加到 iOS 主屏幕的会显示“已删除”，长按即可移除。"
           }
         }
       }
@@ -21133,22 +21181,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "此应用已被修改，无法连接反馈区。请删除此应用，再从「设置」中的「反馈」打开。"
-          }
-        }
-      }
-    },
-    "此应用的所有版本、文件及应用中存储的数据都将被删除。删除后无法恢复。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "All versions and files of this app, along with the data stored in it, will be deleted. This action can’t be undone."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "此应用的所有版本、文件及应用中存储的数据都将被删除。删除后无法恢复。"
           }
         }
       }
@@ -21441,22 +21473,6 @@
         }
       }
     },
-    "此电脑保持开启时，即可在后台为你执行任务：定时执行、监测网页、运行 Claude Code 或 Codex。进度、结果和需要你批准的事项会显示在对话中，也可在「作品 → 项目」中查看。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "While this computer is on, it can run tasks for you in the background: scheduled jobs, monitoring webpages, and running Claude Code or Codex. Progress, results, and items awaiting your approval appear in the conversation and in Works → Projects."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "此电脑保持开启时，即可在后台为你执行任务：定时执行、监测网页、运行 Claude Code 或 Codex。进度、结果和需要你批准的事项会显示在对话中，也可在「作品 → 项目」中查看。"
-          }
-        }
-      }
-    },
     "此记忆刚刚已被修改，请先查看当前内容": {
       "localizations": {
         "en": {
@@ -21489,18 +21505,18 @@
         }
       }
     },
-    "此记忆及其所有历史版本都将被删除，AI 之后不会再想起。删除后无法恢复。": {
+    "此记忆及其历史版本都将被删除，无法恢复。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This memory and all of its previous versions will be deleted, and the AI will no longer recall it. This action can’t be undone."
+            "value": "This memory and its past versions will be deleted. This can’t be undone."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此记忆及其所有历史版本都将被删除，AI 之后不会再想起。删除后无法恢复。"
+            "value": "此记忆及其历史版本都将被删除，无法恢复。"
           }
         }
       }
@@ -21549,22 +21565,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "此设备不支持本机语音识别，可在「设置 → 服务配置」中更改识别位置"
-          }
-        }
-      }
-    },
-    "此设备将不再连接该电脑；已交给电脑的任务会继续运行。可在电脑的 Yowo 后台页面中移除此设备。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This device will no longer connect to the computer. Tasks already handed off will continue to run. You can remove this device on the Yowo Host page on your computer."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "此设备将不再连接该电脑；已交给电脑的任务会继续运行。可在电脑的 Yowo 后台页面中移除此设备。"
           }
         }
       }
@@ -21889,18 +21889,18 @@
         }
       }
     },
-    "每天最多自动备份一次，每台设备保留最近 3 份，存储在你自己的 iCloud 中。更换新手机后，打开 Yowo 时会询问是否恢复。AI 的密钥不包含在内。": {
+    "每天最多备份一次，每台设备保留最近 3 份，存储在你自己的 iCloud 中，不包含 AI 的密钥。换新手机后，打开 Yowo 即可恢复。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Backs up automatically at most once a day and keeps the 3 most recent backups for each device in your own iCloud. When you switch to a new iPhone, Yowo asks whether to restore when you open it. AI keys aren’t included."
+            "value": "Backs up at most once a day to your own iCloud and keeps the 3 most recent backups per device. AI keys aren’t included. On a new iPhone, open Yowo to restore."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "每天最多自动备份一次，每台设备保留最近 3 份，存储在你自己的 iCloud 中。更换新手机后，打开 Yowo 时会询问是否恢复。AI 的密钥不包含在内。"
+            "value": "每天最多备份一次，每台设备保留最近 3 份，存储在你自己的 iCloud 中，不包含 AI 的密钥。换新手机后，打开 Yowo 即可恢复。"
           }
         }
       }
@@ -23025,18 +23025,34 @@
         }
       }
     },
-    "用于语音消息转写和语音通话。设备支持时在本机识别，音频不会为识别发送给 Apple；不支持时发送至 Apple 服务器识别。": {
+    "用于朗读和语音通话，实时语音除外。选择声音服务后，朗读的内容会发送给该服务，由 AI 合成声音；使用你自己的密钥，费用由该服务收取。出错时改用 iPhone 自带的声音。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Used for voice message transcription and voice calls. When supported, speech is recognized on device and audio isn’t sent to Apple for recognition. Otherwise, audio is sent to Apple servers for recognition."
+            "value": "Used for Read Aloud and voice calls, except Realtime Voice. When you choose a voice service, the text to read is sent to that service, and the voice is AI-generated. It uses your own key, and the service charges you. If something goes wrong, the iPhone’s built-in voice is used."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "用于语音消息转写和语音通话。设备支持时在本机识别，音频不会为识别发送给 Apple；不支持时发送至 Apple 服务器识别。"
+            "value": "用于朗读和语音通话，实时语音除外。选择声音服务后，朗读的内容会发送给该服务，由 AI 合成声音；使用你自己的密钥，费用由该服务收取。出错时改用 iPhone 自带的声音。"
+          }
+        }
+      }
+    },
+    "用于语音消息和语音通话。设备支持时在本机识别，否则发送至 Apple 服务器识别。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used for voice messages and calls. Speech is recognized on device when supported; otherwise, it’s sent to Apple servers."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用于语音消息和语音通话。设备支持时在本机识别，否则发送至 Apple 服务器识别。"
           }
         }
       }
@@ -23233,6 +23249,22 @@
         }
       }
     },
+    "电脑开启时，可在后台执行定时任务、监测网页、运行 Claude Code 或 Codex。进度和需要你批准的事项会显示在对话中。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "While this computer is on, it can run scheduled tasks, monitor webpages, and run Claude Code or Codex. Progress and approvals appear in your conversations."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电脑开启时，可在后台执行定时任务、监测网页、运行 Claude Code 或 Codex。进度和需要你批准的事项会显示在对话中。"
+          }
+        }
+      }
+    },
     "电脑拒绝了请求": {
       "localizations": {
         "en": {
@@ -23409,18 +23441,18 @@
         }
       }
     },
-    "直接连接官方服务的 Claude、GPT、Qwen、GLM 自带联网搜索，会优先使用；其他 AI 服务（如 DeepSeek、Kimi K3、中转地址、本地模型）通过此处配置的搜索服务联网。": {
+    "直连官方服务的 Claude、GPT、Qwen、GLM 优先使用自带的联网搜索，其他 AI 使用此处配置的搜索服务。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude, GPT, Qwen, and GLM have built-in web search when connected directly to the official service, and it is used first. Other AI services (such as DeepSeek, Kimi K3, relay addresses, and local models) search the web through the service configured here."
+            "value": "Claude, GPT, Qwen, and GLM connected directly to their official services use their built-in web search first. Other AIs use the search service set up here."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "直接连接官方服务的 Claude、GPT、Qwen、GLM 自带联网搜索，会优先使用；其他 AI 服务（如 DeepSeek、Kimi K3、中转地址、本地模型）通过此处配置的搜索服务联网。"
+            "value": "直连官方服务的 Claude、GPT、Qwen、GLM 优先使用自带的联网搜索，其他 AI 使用此处配置的搜索服务。"
           }
         }
       }
@@ -25169,6 +25201,22 @@
         }
       }
     },
+    "自动整理会在对话结束后补记遗漏的内容，每天最多 %lld 次，计入用量。附带的记忆越多，回答越贴合你，消耗的 token 也越多。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto Organize saves anything missed after a conversation ends, up to %lld times a day, and counts toward usage. More included memories make replies fit you better but use more tokens."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动整理会在对话结束后补记遗漏的内容，每天最多 %lld 次，计入用量。附带的记忆越多，回答越贴合你，消耗的 token 也越多。"
+          }
+        }
+      }
+    },
     "自动整理记忆": {
       "localizations": {
         "en": {
@@ -25217,18 +25265,18 @@
         }
       }
     },
-    "至少选择两个 AI。发送消息后，被提及的 AI 优先回复；未提及时由最近发言的 AI 回复，其他成员有补充时再发言。消息中包含「你们」「大家」时，所有成员都会回复。也可以直接让 AI 创建群聊。": {
+    "至少选择两个 AI。未提及成员时，由最近发言的 AI 回复；说「你们」「大家」时，所有成员都会回复。也可以让 AI 创建群聊。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose at least two AIs. After you send a message, mentioned AIs reply first. If no one is mentioned, the AI that spoke most recently replies, and others chime in if they have something to add. If your message addresses everyone (such as “everyone” or “you all”), all members reply. You can also ask an AI to create a group chat."
+            "value": "Choose at least two AIs. If you don’t mention anyone, the AI that spoke last replies. Address “everyone” to hear from all of them. You can also ask an AI to create the group."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "至少选择两个 AI。发送消息后，被提及的 AI 优先回复；未提及时由最近发言的 AI 回复，其他成员有补充时再发言。消息中包含「你们」「大家」时，所有成员都会回复。也可以直接让 AI 创建群聊。"
+            "value": "至少选择两个 AI。未提及成员时，由最近发言的 AI 回复；说「你们」「大家」时，所有成员都会回复。也可以让 AI 创建群聊。"
           }
         }
       }
@@ -25729,6 +25777,22 @@
         }
       }
     },
+    "让 AI 在你的电脑或服务器上执行耗时的任务。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Let the AI run long tasks on your computer or server."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "让 AI 在你的电脑或服务器上执行耗时的任务。"
+          }
+        }
+      }
+    },
     "让 AI 新建应用": {
       "localizations": {
         "en": {
@@ -25745,18 +25809,18 @@
         }
       }
     },
-    "让「%@」使用你在「%@」的登录状态查看网页？AI 只会看到网页上的内容，不会获得密码和登录信息。允许后，此网站将不再询问。": {
+    "让「%@」使用你在「%@」的登录状态查看网页？AI 只会看到网页内容，不会获得密码和登录信息。允许后，此网站将不再询问。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Let “%1$@” view webpages on “%2$@” using your signed-in session? The AI only sees the content on the page and doesn’t get your password or sign-in details. After you allow this, you won’t be asked again for this website."
+            "value": "Let “%@” view webpages using your login on “%@”? The AI sees only page content, never your password or login information. You won’t be asked again for this website."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "让「%@」使用你在「%@」的登录状态查看网页？AI 只会看到网页上的内容，不会获得密码和登录信息。允许后，此网站将不再询问。"
+            "value": "让「%@」使用你在「%@」的登录状态查看网页？AI 只会看到网页内容，不会获得密码和登录信息。允许后，此网站将不再询问。"
           }
         }
       }
@@ -26417,22 +26481,6 @@
         }
       }
     },
-    "语音识别在本机进行，音频不会为识别发送给 Apple。已发送的语音消息录音会随聊天记录保存和备份。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Speech recognition happens on device, and audio isn’t sent to Apple for recognition. Recordings of sent voice messages are saved and backed up with your chat history."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "语音识别在本机进行，音频不会为识别发送给 Apple。已发送的语音消息录音会随聊天记录保存和备份。"
-          }
-        }
-      }
-    },
     "语音识别连续出错，通话已结束": {
       "localizations": {
         "en": {
@@ -26461,22 +26509,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "语音通话"
-          }
-        }
-      }
-    },
-    "语音通话时，在本机根据语速、停顿和音高与你平时的说话习惯进行比较，并将明显的变化作为参考提供给 AI。录音不会因此上传。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "During voice calls, your speaking rate, pauses, and pitch are compared on device with how you usually speak, and noticeable changes are shared with the AI for reference. No audio is uploaded for this."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "语音通话时，在本机根据语速、停顿和音高与你平时的说话习惯进行比较，并将明显的变化作为参考提供给 AI。录音不会因此上传。"
           }
         }
       }
@@ -28277,18 +28309,18 @@
         }
       }
     },
-    "连接 MCP 服务后，AI 可以使用其提供的工具，例如查询 Notion、管理 GitHub、查询地图。服务地址通常可在服务方的文档中找到。": {
+    "连接 MCP 服务后，AI 可以使用其中的工具，例如查询 Notion、管理 GitHub。服务地址可在服务方的文档中找到。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "After you connect an MCP server, the AI can use the tools it provides, such as searching Notion, managing GitHub, or looking up maps. You can usually find the server address in the provider’s documentation."
+            "value": "Once an MCP server is connected, the AI can use its tools, such as searching Notion or managing GitHub. You can find the server URL in the provider’s documentation."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "连接 MCP 服务后，AI 可以使用其提供的工具，例如查询 Notion、管理 GitHub、查询地图。服务地址通常可在服务方的文档中找到。"
+            "value": "连接 MCP 服务后，AI 可以使用其中的工具，例如查询 Notion、管理 GitHub。服务地址可在服务方的文档中找到。"
           }
         }
       }
@@ -28305,38 +28337,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "连接 Yowo 后台"
-          }
-        }
-      }
-    },
-    "连接一台持续运行的电脑或服务器，AI 可在其上为你执行长时间任务：定时执行、监测网页、运行 Claude Code 或 Codex。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connect a computer or server that stays on, and the AI can run long tasks there for you: scheduled jobs, monitoring webpages, and running Claude Code or Codex."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "连接一台持续运行的电脑或服务器，AI 可在其上为你执行长时间任务：定时执行、监测网页、运行 Claude Code 或 Codex。"
-          }
-        }
-      }
-    },
-    "连接一台持续运行的电脑或服务器，让 AI 在其上为你执行长时间任务。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connect a computer or server that stays on, and let the AI run long tasks there for you."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "连接一台持续运行的电脑或服务器，让 AI 在其上为你执行长时间任务。"
           }
         }
       }
@@ -28369,6 +28369,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "连接电脑"
+          }
+        }
+      }
+    },
+    "连接电脑后，AI 可以在后台执行定时任务、监测网页、运行 Claude Code 或 Codex。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Once a computer is connected, the AI can run scheduled tasks, monitor webpages, and run Claude Code or Codex in the background."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接电脑后，AI 可以在后台执行定时任务、监测网页、运行 Claude Code 或 Codex。"
           }
         }
       }
@@ -28645,22 +28661,6 @@
         }
       }
     },
-    "通话声音、近期聊天和「%@」的性格与相处方式将直接发送给它的实时语音模型；通话中不能使用工具、不能翻看以前的记录。延迟更低、可随时插话，费用高于普通通话；「仅在本机」识别时不可用。下次接通时生效。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Call audio, recent chats, and %@’s personality and relationship settings are sent directly to its live voice model. Tools and past records aren’t available during the call. Latency is lower and you can interrupt at any time, but it costs more than a standard call. Not available when recognition is set to On Device Only. Takes effect on the next call."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "通话声音、近期聊天和「%@」的性格与相处方式将直接发送给它的实时语音模型；通话中不能使用工具、不能翻看以前的记录。延迟更低、可随时插话，费用高于普通通话；「仅在本机」识别时不可用。下次接通时生效。"
-          }
-        }
-      }
-    },
     "通话已中断，音频未能恢复": {
       "localizations": {
         "en": {
@@ -28673,6 +28673,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "通话已中断，音频未能恢复"
+          }
+        }
+      }
+    },
+    "通话时在本机比较你的语速、停顿和音高，明显的变化会告诉 AI。录音不会因此上传。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "During calls, your speaking rate, pauses, and pitch are compared on device, and noticeable changes are shared with the AI. No audio is uploaded for this."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通话时在本机比较你的语速、停顿和音高，明显的变化会告诉 AI。录音不会因此上传。"
           }
         }
       }
@@ -28721,22 +28737,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "通话样式"
-          }
-        }
-      }
-    },
-    "通过 MCP 接入网络上的工具服务，AI 可以调用它们完成任务。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connect to online tool services through MCP so the AI can use them to complete tasks."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "通过 MCP 接入网络上的工具服务，AI 可以调用它们完成任务。"
           }
         }
       }
@@ -29781,6 +29781,22 @@
         }
       }
     },
+    "音频会发送给 Apple 识别，需要联网。服务器不可用时，可能改用本机识别。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio is sent to Apple for recognition and requires an internet connection. If the server is unavailable, on-device recognition may be used."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音频会发送给 Apple 识别，需要联网。服务器不可用时，可能改用本机识别。"
+          }
+        }
+      }
+    },
     "页面背景": {
       "localizations": {
         "en": {
@@ -29973,18 +29989,18 @@
         }
       }
     },
-    "颜色、字体、气泡及每个页面的背景和贴纸都将恢复为默认。恢复后几秒内可以撤销。": {
+    "颜色、字体、气泡及每个页面的背景和贴纸都将恢复为默认。几秒内可以撤销。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Colors, fonts, bubbles, and every page’s background and stickers will be reset to default. You can undo within a few seconds."
+            "value": "Colors, fonts, bubbles, and every page’s background and stickers will return to default. You can undo this for a few seconds."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "颜色、字体、气泡及每个页面的背景和贴纸都将恢复为默认。恢复后几秒内可以撤销。"
+            "value": "颜色、字体、气泡及每个页面的背景和贴纸都将恢复为默认。几秒内可以撤销。"
           }
         }
       }
@@ -30001,22 +30017,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "首页"
-          }
-        }
-      }
-    },
-    "首页、对话、作品、记忆和通话页面都将使用此页面的背景照片和贴纸，之后仍可单独修改每个页面。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Home, Conversations, Works, Memory, and Calls will all use this page’s background photo and stickers. You can still change each page individually later."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "首页、对话、作品、记忆和通话页面都将使用此页面的背景照片和贴纸，之后仍可单独修改每个页面。"
           }
         }
       }

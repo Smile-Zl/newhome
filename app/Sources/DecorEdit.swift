@@ -225,7 +225,7 @@ private struct DecorEditor: View {
         .sensoryFeedback(.alignment, trigger: guides.v || guides.h) { _, on in on }
         .confirmationDialog("应用到所有页面？", isPresented: $spreading, titleVisibility: .visible) {
             Button("应用到所有页面") { spread() }
-        } message: { Text("首页、对话、作品、记忆和通话页面都将使用此页面的背景照片和贴纸，之后仍可单独修改每个页面。") }
+        } message: { Text("所有页面都将使用此页面的背景照片和贴纸，之后仍可单独修改。") }
         .alert("添加文字", isPresented: $writing) {
             TextField("例如 今天也要好好吃饭", text: $words)
             Button("添加") {

@@ -448,7 +448,7 @@ struct AppearancePage: View {
         }
         .confirmationDialog("恢复默认外观？", isPresented: $resetting, titleVisibility: .visible) {
             Button("全部恢复默认", role: .destructive) { apply(home.look.reset(), keep: false) }
-        } message: { Text("颜色、字体、气泡及每个页面的背景和贴纸都将恢复为默认。恢复后几秒内可以撤销。") }
+        } message: { Text("颜色、字体、气泡及每个页面的背景和贴纸都将恢复为默认。几秒内可以撤销。") }
         .askDelete($dropping, title: { String(localized: "删除「\($0)」？") }, message: { $0 == home.look.name ? String(localized: "正在使用此主题，删除后将恢复为默认主题。删除后无法恢复。") : String(localized: "删除后无法恢复。") }) { undo = nil; home.dropTheme($0) }
         .alert("重命名", isPresented: Binding { renaming != nil } set: { if !$0 { renaming = nil } }) {
             TextField("名称", text: $newName)

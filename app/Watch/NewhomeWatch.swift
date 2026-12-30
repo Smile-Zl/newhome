@@ -366,7 +366,7 @@ struct TodayPage: View {
         } catch {
             guard mine == round else { return }
             await close()
-            note = String(localized: "未能开启。如果正在进行体能训练，请先结束，并确认已在 iPhone 的「健康」中允许 Yowo 读取心率。")
+            note = String(localized: "未能开启。请先结束正在进行的体能训练，并在 iPhone 的「健康」中允许 Yowo 读取心率。")
             return
         }
         // 开了一阵还没有数：多半是没允许读心率（系统不告诉我们拒没拒），或者没戴好
@@ -374,7 +374,7 @@ struct TodayPage: View {
             try? await Task.sleep(for: .seconds(45))
             guard mine == round, on, bpm == 0 else { return }
             await close()
-            note = String(localized: "未能读取心率，已关闭。请确认已佩戴好手表，并在 iPhone 的「健康」中允许 Yowo 读取心率。")
+            note = String(localized: "未能读取心率，已关闭。请戴好手表，并在 iPhone 的「健康」中允许 Yowo 读取心率。")
         }
         Task {      // 一分半没有新的（表摘下来了）：不挂着旧的那个数
             while mine == round, on {
@@ -472,7 +472,7 @@ struct HeartPage: View {
                         HStack(spacing: 8) { ProgressView(); Text("正在测量") }.font(.footnote).foregroundStyle(.secondary)
                     }
                 }
-                Text(heart.note.isEmpty ? String(localized: "开启后，Apple Watch 将持续测量心率，AI 可以了解你当前的心率。这会消耗更多电量；关闭后不保存体能训练记录。") : heart.note)
+                Text(heart.note.isEmpty ? String(localized: "开启后将持续测量心率并提供给 AI，耗电会增加。") : heart.note)
                     .font(.footnote).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

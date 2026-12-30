@@ -261,7 +261,7 @@ struct TtsPage: View {
           Group {
             Section {
                 Picker("声音", selection: $kind) { ForEach(Tts.Kind.allCases) { Text($0.name).tag($0) } }
-            } footer: { Text("「朗读」和语音通话均使用此处选择的声音，实时语音除外。选择声音服务后，需要朗读的回复内容会发送给该服务，声音由 AI 合成；需要使用你自己的密钥，费用由该服务收取；出错时会自动改用 iPhone 自带的声音。").foot() }
+            } footer: { Text("用于朗读和语音通话，实时语音除外。选择声音服务后，朗读的内容会发送给该服务，由 AI 合成声音；使用你自己的密钥，费用由该服务收取。出错时改用 iPhone 自带的声音。").foot() }
             if kind == .system {
                 Section {
                     LabeledContent("中文声音", value: quality)
@@ -273,7 +273,7 @@ struct TtsPage: View {
                         sample.speak(u)
                     }
                 } footer: { Group {
-                    Text(best ? String(localized: "已使用本机上质量最高的中文声音。开启旁白时，朗读优先使用旁白的设置。") : String(localized: "可免费下载更自然的中文声音：打开「设置 → 辅助功能 → 阅读与朗读 → 声音 → 中文」，选择标有「增强」或「高级」的声音并下载，下载后 Yowo 会自动使用。开启旁白时，朗读优先使用旁白的设置。")) }.foot() }
+                    Text(best ? String(localized: "已使用本机上质量最高的中文声音。") : String(localized: "可免费下载更自然的声音：前往「设置 → 辅助功能 → 阅读与朗读 → 声音 → 中文」，下载标有「增强」或「高级」的声音，之后会自动使用。")) }.foot() }
             }
             if kind != .system {
                 Section {

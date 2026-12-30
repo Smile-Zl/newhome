@@ -36,7 +36,7 @@ nonisolated struct Companion: Codable, Equatable, Sendable {
         var note: String {
             switch self {
             case .own: String(localized: "该 AI 记住的内容仅它自己知道，它也无法得知其他 AI 记住的内容。")
-            case .split: String(localized: "你的生日、喜好、近期在忙的事等信息，其他 AI 也能知道；该 AI 自己的事以及与你的约定仅它自己知道。")
+            case .split: String(localized: "你的生日、喜好、近况等信息，其他 AI 也能知道；该 AI 自己的事和与你的约定仅它自己知道。")
             case .shared: String(localized: "该 AI 记住的内容其他 AI 都能知道（并会知道由谁记录）。")
             }
         }

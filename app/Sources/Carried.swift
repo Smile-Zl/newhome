@@ -367,7 +367,7 @@ struct CarriedSection: View {
                 }
             } header: { Group {
                 Text("资料") }.head() } footer: { Group {
-                Text("导入的文件将原样保存。AI 先看到标题，需要时再打开查看（会先征得你的同意）。也可以让 AI 将其做成应用。") }.foot() }
+                Text("AI 先看到标题，打开内容前会征得你的同意。也可以让 AI 将文件做成应用。") }.foot() }
             .askDelete($erasing, title: { String(localized: "删除「\($0.about)」？") }, message: { c in c.used.isEmpty ? String(localized: "此资料将从 Yowo 中删除，AI 将无法再查看。") : String(localized: "此资料将从 Yowo 中删除，AI 将无法再查看；已导入应用的数据不受影响。") }) { c in
                 do { try home.hold.drop(c) } catch { home.flash(String(localized: "未能删除，请检查存储空间")) }
                 changed()

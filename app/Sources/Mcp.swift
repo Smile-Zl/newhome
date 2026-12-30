@@ -364,7 +364,7 @@ struct McpPage: View {
         List {
           Group {
             if servers.isEmpty {
-                Section { Text("连接 MCP 服务后，AI 可以使用其提供的工具，例如查询 Notion、管理 GitHub、查询地图。服务地址通常可在服务方的文档中找到。").foregroundStyle(.secondary) }
+                Section { Text("连接 MCP 服务后，AI 可以使用其中的工具，例如查询 Notion、管理 GitHub。服务地址可在服务方的文档中找到。").foregroundStyle(.secondary) }
             }
             ForEach($servers) { $s in
                 Section {
@@ -390,7 +390,7 @@ struct McpPage: View {
             }
             Section {
                 Button("添加 MCP 服务", systemImage: "plus") { adding = true }
-            } footer: { Text("AI 首次使用某个服务时会先征得你的同意。服务返回的内容会发送给当前连接的 AI。密钥和登录信息仅保存在本机钥匙串中。").foot() }
+            } footer: { Text("AI 首次使用某个服务前会征得你的同意，返回的内容会发送给当前 AI。密钥和登录信息仅保存在本机钥匙串中。").foot() }
           }
           .themedRow()      // 行底跟着「表面」走
         }

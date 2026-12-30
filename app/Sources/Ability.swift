@@ -84,13 +84,13 @@ struct AbilityPage: View {
                     Text("仅在本机识别").tag("none")
                 }
             } header: { Text("图片识别").head() } footer: { Group {
-                Text("当前对话的 AI 支持图片时，原图直接发送给它。不支持时，按此处的方式识别后再交给它：选择其他 AI 时会先询问你；仅在本机识别时，图片不会发送给其他服务，可识别文字、二维码、人脸数量、动物和常见物体。") }.foot() }
+                Text("当前 AI 支持图片时，原图直接发送给它。不支持时，由其他 AI 识别前会先询问你；选择仅在本机识别，则不会发送给其他服务。") }.foot() }
             DrawSection()
             SpotSection()
             Section {
                 Toggle("语气识别", isOn: $tone)
             } footer: { Group {
-                Text("语音通话时，在本机根据语速、停顿和音高与你平时的说话习惯进行比较，并将明显的变化作为参考提供给 AI。录音不会因此上传。") }.foot() }
+                Text("通话时在本机比较你的语速、停顿和音高，明显的变化会告诉 AI。录音不会因此上传。") }.foot() }
             Section {
                 NavigationLink { TtsPage() } label: {
                     HStack { Text("语音朗读"); Spacer(); Text((Tts.Kind(rawValue: tts) ?? .system).name).foregroundStyle(.secondary) }
@@ -111,9 +111,9 @@ struct AbilityPage: View {
     private var hearNote: String {
         let local = SFSpeechRecognizer(locale: Ability.tongue)?.supportsOnDeviceRecognition == true
         switch Ability.Hear(rawValue: hear) ?? .auto {
-        case .auto: return String(localized: "用于语音消息转写和语音通话。设备支持时在本机识别，音频不会为识别发送给 Apple；不支持时发送至 Apple 服务器识别。")
-        case .device: return local ? String(localized: "语音识别在本机进行，音频不会为识别发送给 Apple。已发送的语音消息录音会随聊天记录保存和备份。") : String(localized: "此设备暂不支持当前语言的本机识别，语音消息转写和语音通话将无法使用。请改为「自动」。")
-        case .cloud: return String(localized: "优先使用 Apple 服务器识别，音频会发送给 Apple，需要联网；服务器不可用时，系统可能改用本机识别。")
+        case .auto: return String(localized: "用于语音消息和语音通话。设备支持时在本机识别，否则发送至 Apple 服务器识别。")
+        case .device: return local ? String(localized: "在本机识别，音频不会发送给 Apple。语音消息的录音会随聊天记录保存和备份。") : String(localized: "此设备暂不支持当前语言的本机识别，语音消息转写和语音通话将无法使用。请改为「自动」。")
+        case .cloud: return String(localized: "音频会发送给 Apple 识别，需要联网。服务器不可用时，可能改用本机识别。")
         }
     }
 }

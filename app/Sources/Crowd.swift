@@ -282,7 +282,7 @@ struct NewGroup: View {
                         .accessibilityAddTraits(picked.contains(m.id) ? .isSelected : [])
                     }
                 } footer: { Group {
-                    Text("至少选择两个 AI。发送消息后，被提及的 AI 优先回复；未提及时由最近发言的 AI 回复，其他成员有补充时再发言。消息中包含「你们」「大家」时，所有成员都会回复。也可以直接让 AI 创建群聊。") }.foot() }
+                    Text("至少选择两个 AI。未提及成员时，由最近发言的 AI 回复；说「你们」「大家」时，所有成员都会回复。也可以让 AI 创建群聊。") }.foot() }
               }
               .themedRow()      // 行底跟着「表面」走
             }

@@ -969,7 +969,7 @@ struct CallView: View {
                 if let m = home.mind, Realtime.fits(m), !home.isGroup {
                     Section {
                         Toggle("实时语音", isOn: Binding { Realtime.on(m) } set: { Realtime.set($0, for: m); realtimeNote.toggle() })
-                    } footer: { Text("通话声音、近期聊天和「\(m.name)」的性格与相处方式将直接发送给它的实时语音模型；通话中不能使用工具、不能翻看以前的记录。延迟更低、可随时插话，费用高于普通通话；「仅在本机」识别时不可用。下次接通时生效。").foot() }
+                    } footer: { Text("延迟更低，可随时插话，费用高于普通通话。通话声音、近期聊天和「\(m.name)」的性格与相处方式会直接发送给它的实时语音模型。通话中不能使用工具和查看以前的记录；「仅在本机」识别时不可用。下次通话时生效。").foot() }
                 }
                 Picker("睡眠定时器", selection: Binding { call.sleepMinutes } set: { call.setSleep($0, home) }) {
                     Text("关闭").tag(0)

@@ -24,11 +24,11 @@ struct BackstagePage: View {
                     if let p = status?["providers"] as? [[String: Any]] {
                         LabeledContent("执行服务", value: p.isEmpty ? String(localized: "未设置") : p.compactMap { Backstage.styleName($0["style"] as? String) }.joined(separator: String(localized: "、")))
                     }
-                } footer: { Text(trouble ?? String(localized: "此电脑保持开启时，即可在后台为你执行任务：定时执行、监测网页、运行 Claude Code 或 Codex。进度、结果和需要你批准的事项会显示在对话中，也可在「作品 → 项目」中查看。")).foot() }
+                } footer: { Text(trouble ?? String(localized: "电脑开启时，可在后台执行定时任务、监测网页、运行 Claude Code 或 Codex。进度和需要你批准的事项会显示在对话中。")).foot() }
                 if chats || status?["chats"] as? Bool == true {
                     Section {
                         Toggle("在电脑上显示对话", isOn: $chats).onChange(of: chats) { if chats { Ferry.open() } else { Ferry.close(Backstage.link) }; home.ferrying(true) }
-                    } footer: { Text("最近的对话将加密传送到此电脑，可在电脑上继续聊。在电脑上发送消息时，对话内容将发送给电脑上设置的 AI 服务。关闭后，电脑上的对话将被删除。").foot() }
+                    } footer: { Text("最近的对话会加密传送到此电脑。在电脑上继续聊时，内容会发送给电脑上设置的 AI 服务。关闭后，电脑上的对话将被删除。").foot() }
                 }
                 Section {
                     Button("断开此电脑", role: .destructive) { forgetting = true }
@@ -38,13 +38,13 @@ struct BackstagePage: View {
                                 (Backstage.link, link, status, chats) = (nil, nil, nil, false)
                                 home.ferrying(true)
                             }
-                        } message: { Text("此设备将不再连接该电脑；已交给电脑的任务会继续运行。可在电脑的 Yowo 后台页面中移除此设备。") }
+                        } message: { Text("已交给电脑的任务会继续运行。可在电脑的 Yowo 后台页面中移除此设备。") }
                 }
             } else {
                 Section {
                     Button("连接电脑") { adding = true }
                 } footer: { Group {
-                    Text("在电脑上打开 Yowo 后台，扫描页面中的二维码即可连接。任务在你自己的电脑上运行，内容全程加密。") }.foot() }
+                    Text("在电脑上打开 Yowo 后台，扫描页面中的二维码。内容全程加密。") }.foot() }
             }
           }
           .themedRow()      // 行底跟着「表面」走
@@ -92,7 +92,7 @@ struct BackstagePair: View {
                     .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
             } footer: { Group {
                 if let trouble { Text(trouble).foregroundStyle(.red) }
-                else { Text("二维码和邀请显示在电脑的 Yowo 后台页面中，5 分钟内有效。如需在外出时连接家中的电脑，可在两端安装 Tailscale，并将电脑的 Tailscale 地址填入第二栏。") } }.foot() }
+                else { Text("二维码和邀请在电脑的 Yowo 后台页面中，5 分钟内有效。外出时连接，需在两端安装 Tailscale，并在第二栏填写电脑的 Tailscale 地址。") } }.foot() }
           }
           .themedRow()      // 行底跟着「表面」走
         }
@@ -159,7 +159,7 @@ struct Projects: View {
                     ContentUnavailableView {
                         Label("连接 Yowo 后台", systemImage: "desktopcomputer")
                     } description: {
-                        Text("连接一台持续运行的电脑或服务器，AI 可在其上为你执行长时间任务：定时执行、监测网页、运行 Claude Code 或 Codex。")
+                        Text("连接电脑后，AI 可以在后台执行定时任务、监测网页、运行 Claude Code 或 Codex。")
                     } actions: {
                         Button("连接") { linking = true }.buttonStyle(.borderedProminent)
                     }
@@ -553,7 +553,7 @@ struct NewBackstageTask: View {
         case "edits": String(localized: "在任务文件夹中修改文件无需询问，执行命令前会先询问你。")
         case "plan": String(localized: "仅查看和分析并给出计划，不修改文件、不执行命令。")
         case "bypass": String(localized: "不进行任何询问，直接执行。请仅用于你信任的任务。")
-        default: String(localized: "任务文件夹中的常规操作直接执行；涉及文件夹以外、看起来有风险或没有沙盒保护的命令，会先询问你。任务内容会发送到你的电脑，由电脑上配置的 AI 服务处理。")
+        default: String(localized: "任务文件夹中的常规操作直接执行；文件夹以外、有风险或没有沙盒保护的命令会先询问你。")
         }
     }
 

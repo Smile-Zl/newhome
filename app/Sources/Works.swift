@@ -350,7 +350,7 @@ struct Works: View {
                     .listRowBackground(Color.clear)
                     .accessibilityIdentifier("library.应用")
             }
-        } header: { Text("应用").head() } footer: { Group { if home.apps.isEmpty { Text("可以让 AI 制作应用，例如「做一个喝水打卡」。制作完成的应用会显示在这里。") } }.foot() }
+        } header: { Text("应用").head() } footer: { Group { if home.apps.isEmpty { Text("可以让 AI 制作应用，例如「做一个喝水打卡」。") } }.foot() }
         Section {
             // 左边一张大卡是媒体（AI 做的图，最近四张的缩略图；还没有也摆着），右边上下两张小卡是文档、项目
             HStack(spacing: 10) {
@@ -467,7 +467,7 @@ struct Works: View {
         if only == .home, home.apps.isEmpty {
             ContentUnavailableView("暂无应用", systemImage: "square.grid.2x2", description: Text("可以让 AI 制作应用，例如「做一个记账应用」「做一个喝水打卡」。"))
         } else if side == .out, home.files().isEmpty {
-            ContentUnavailableView("暂无文档", systemImage: "doc", description: Text("可以让 AI 将内容写成文档，例如计划、表格、网页，支持预览、编辑和分享。"))
+            ContentUnavailableView("暂无文档", systemImage: "doc", description: Text("可以让 AI 编写文档，例如计划、表格、网页。"))
         } else if side == .media, home.media().isEmpty {
             if home.mediaBook == nil { ProgressView() } else { ContentUnavailableView("暂无媒体", systemImage: "photo.on.rectangle", description: Text("AI 生成的图片会显示在这里。")) }
         }
@@ -597,7 +597,7 @@ struct ThingPreview: View {
                 }
             }
             Button("取消", role: .cancel) { rolling = nil }
-        } message: { v in Text(String(localized: "当前的代码和配套文件将替换为 \(v.date.moment()) 的版本。当前版本会保留在历史版本中。应用中存储的数据不受影响。")) }
+        } message: { v in Text(String(localized: "将恢复为 \(v.date.moment()) 的版本，应用中的数据不受影响。当前版本会保留在历史版本中。")) }
         .alert("未恢复", isPresented: Binding { rollNote != nil } set: { if !$0 { rollNote = nil } }) { Button("好", role: .cancel) {} } message: { Text(rollNote ?? "") }
         .sheet(isPresented: $iconing) { IconEdit(thing: now).modifier(Follow()) }
         .presentationDetents([.large])

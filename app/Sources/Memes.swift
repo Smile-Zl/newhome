@@ -315,7 +315,7 @@ struct MemePanel: View {
                 Button("允许") { MemeBox.set(ai: true); take() }
                 Button("不使用") { MemeBox.set(ai: false); take() }
                 Button("取消", role: .cancel) { waiting = []; busy = false }
-            } message: { Text("AI 会根据描述选择表情。允许后，导入的图片会发送给当前连接的 AI 进行识别；选择「不使用」则仅在本机识别图片中的文字。") }
+            } message: { Text("AI 会根据描述选择表情。允许后，图片会发送给当前 AI 识别；选择「不使用」则仅在本机识别图中的文字。") }
         }
         .task(id: home.memeTurn) { all = home.memes.all() }
         .onChange(of: picked) { _, items in

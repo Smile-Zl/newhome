@@ -379,7 +379,7 @@ extension Home {
         defer { if open { dir.stopAccessingSecurityScopedResource() } }
         do {
             let m = try await Task.detached { try Backup.stage(dir, root: .applicationSupportDirectory) }.value
-            return String(localized: "校验完成：共 \(m.files.count) 个文件，备份于 \(m.made.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: Locale.shown)))。\n完全退出并重新打开 App 后将替换为此备份；需要保留当前数据，请先导出备份。\n已连接的 AI 服务和密钥不包含在备份中，恢复后将继续使用此设备上的配置。")
+            return String(localized: "校验完成：共 \(m.files.count) 个文件，备份于 \(m.made.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: Locale.shown)))。\n完全退出并重新打开 App 后将替换当前数据；如需保留，请先导出备份。\nAI 服务和密钥不受影响。")
         } catch let t as Backup.Trouble {
             return t.words
         } catch {
@@ -430,7 +430,7 @@ struct BackupSection: View {
             }
         } header: { Group {
             Text("iCloud") }.head() } footer: { Group {
-            Text((home.cloudAt.map { String(localized: "上次备份：\($0.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: Locale.shown)))。") } ?? "") + (state == .full ? String(localized: "iCloud 储存空间不足，最近的备份尚未上传。") : state == .waiting ? String(localized: "最近的备份正在上传。") : "") + String(localized: "每天最多自动备份一次，每台设备保留最近 3 份，存储在你自己的 iCloud 中。更换新手机后，打开 Yowo 时会询问是否恢复。AI 的密钥不包含在内。")) }.foot() }
+            Text((home.cloudAt.map { String(localized: "上次备份：\($0.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: Locale.shown)))。") } ?? "") + (state == .full ? String(localized: "iCloud 储存空间不足，最近的备份尚未上传。") : state == .waiting ? String(localized: "最近的备份正在上传。") : "") + String(localized: "每天最多备份一次，每台设备保留最近 3 份，存储在你自己的 iCloud 中，不包含 AI 的密钥。换新手机后，打开 Yowo 即可恢复。")) }.foot() }
         .task(id: home.cloudBusy) {      // 开着这一页时一直看着：传好了、满了，字跟着变
             while !Task.isCancelled {
                 state = await Task.detached { Cloud.latest().map(Cloud.state) }.value
@@ -481,7 +481,7 @@ struct BackupSection: View {
                 }
             }
             Button("取消", role: .cancel) { chosen = nil }
-        } message: { Text((chosen.flatMap { inCloud.contains($0) ? String(localized: "来自 \(Cloud.label($0))。") : nil } ?? "") + (pending ? String(localized: "之前选择的待恢复备份将被此备份替换。") : "") + String(localized: "当前的对话、记忆、应用和外观设置将替换为此备份中的内容，完全退出并重新打开 App 后生效。已连接的 AI 服务和密钥不受影响。")) }
+        } message: { Text((chosen.flatMap { inCloud.contains($0) ? String(localized: "来自 \(Cloud.label($0))。") : nil } ?? "") + (pending ? String(localized: "之前选择的待恢复备份将被此备份替换。") : "") + String(localized: "当前的对话、记忆、应用和外观将被此备份替换，完全退出并重新打开 App 后生效。AI 服务和密钥不受影响。")) }
         .alert("备份", isPresented: Binding { said != nil } set: { if !$0 { said = nil } }) { Button("确定") {} } message: { Text(said ?? "") }
     }
 

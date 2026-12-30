@@ -34,8 +34,8 @@ extension View {
 
 /// 删的时候会一起删掉什么：各处说法一样
 enum DeleteNote {
-    static let chat = String(localized: "此对话中的消息、草稿、图片、语音和通话记录都将被删除，对话中设定的提醒、跟进和通话预约也将取消。记忆、应用和文档不受影响。删除后无法恢复。")
-    static let app = String(localized: "此应用的所有版本、文件及应用中存储的数据都将被删除。删除后无法恢复。")
+    static let chat = String(localized: "对话中的所有内容都将被删除，设定的提醒、跟进和通话预约也会取消。记忆、应用和文档不受影响。删除后无法恢复。")
+    static let app = String(localized: "应用的所有版本和其中的数据都将被删除，无法恢复。")
     static let file = String(localized: "此文档将从本机删除。删除后无法恢复。")
-    static let memory = String(localized: "此记忆及其所有历史版本都将被删除，AI 之后不会再想起。删除后无法恢复。")
+    static let memory = String(localized: "此记忆及其历史版本都将被删除，无法恢复。")
 }

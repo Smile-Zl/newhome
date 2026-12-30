@@ -145,18 +145,18 @@
         }
       }
     },
-    "开启后，Apple Watch 将持续测量心率，AI 可以了解你当前的心率。这会消耗更多电量；关闭后不保存体能训练记录。": {
+    "开启后将持续测量心率并提供给 AI，耗电会增加。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "When on, Apple Watch continuously measures your heart rate so the AI can see your current heart rate. This uses more battery. The workout isn’t saved after you turn it off."
+            "value": "Continuously measures your heart rate and shares it with the AI. Uses more battery."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "开启后，Apple Watch 将持续测量心率，AI 可以了解你当前的心率。这会消耗更多电量；关闭后不保存体能训练记录。"
+            "value": "开启后将持续测量心率并提供给 AI，耗电会增加。"
           }
         }
       }
@@ -289,18 +289,18 @@
         }
       }
     },
-    "未能开启。如果正在进行体能训练，请先结束，并确认已在 iPhone 的「健康」中允许 Yowo 读取心率。": {
+    "未能开启。请先结束正在进行的体能训练，并在 iPhone 的「健康」中允许 Yowo 读取心率。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn’t turn on. If a workout is in progress, end it first, and make sure Yowo is allowed to read heart rate in the Health app on your iPhone."
+            "value": "Couldn’t turn on. End any workout in progress, and allow Yowo to read heart rate in the Health app on your iPhone."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "未能开启。如果正在进行体能训练，请先结束，并确认已在 iPhone 的「健康」中允许 Yowo 读取心率。"
+            "value": "未能开启。请先结束正在进行的体能训练，并在 iPhone 的「健康」中允许 Yowo 读取心率。"
           }
         }
       }
@@ -321,18 +321,18 @@
         }
       }
     },
-    "未能读取心率，已关闭。请确认已佩戴好手表，并在 iPhone 的「健康」中允许 Yowo 读取心率。": {
+    "未能读取心率，已关闭。请戴好手表，并在 iPhone 的「健康」中允许 Yowo 读取心率。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No heart rate was detected, so measuring was turned off. Make sure you’re wearing your watch snugly and that Yowo is allowed to read heart rate in the Health app on your iPhone."
+            "value": "Couldn’t read your heart rate, so this was turned off. Make sure you’re wearing your watch, and allow Yowo to read heart rate in the Health app on your iPhone."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "未能读取心率，已关闭。请确认已佩戴好手表，并在 iPhone 的「健康」中允许 Yowo 读取心率。"
+            "value": "未能读取心率，已关闭。请戴好手表，并在 iPhone 的「健康」中允许 Yowo 读取心率。"
           }
         }
       }

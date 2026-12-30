@@ -203,7 +203,7 @@ struct SeekPage: View {
             Section {
                 Picker("搜索服务", selection: $kind) { ForEach(Seek.Kind.allCases) { Text($0.name).tag($0) } }
             } footer: { Group {
-                Text("直接连接官方服务的 Claude、GPT、Qwen、GLM 自带联网搜索，会优先使用；其他 AI 服务（如 DeepSeek、Kimi K3、中转地址、本地模型）通过此处配置的搜索服务联网。") }.foot() }
+                Text("直连官方服务的 Claude、GPT、Qwen、GLM 优先使用自带的联网搜索，其他 AI 使用此处配置的搜索服务。") }.foot() }
             if kind == .searxng {
                 Section {
                     TextField("地址，例如 http://192.168.1.10:8080", text: $address).disabled(busy)

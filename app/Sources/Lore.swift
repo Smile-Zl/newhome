@@ -79,7 +79,7 @@ struct LoreList: View {
                     }
                 }
             } footer: { Group {
-                Text("对话中出现某条的关键词时，AI 会自动参考这条内容；没有出现时不会占用上下文。") }.foot() }
+                Text("对话中出现关键词时，AI 会自动参考对应的内容，平时不占用上下文。") }.foot() }
           }
           .themedRow()      // 行底跟着「表面」走
         }

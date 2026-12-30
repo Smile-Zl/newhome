@@ -51,7 +51,7 @@ struct MindPage: View {
             }
             .modifier(Floor())
             .navigationTitle(one.name).navigationBarTitleDisplayMode(.inline)
-            .askDelete($cutting, title: { String(localized: "断开「\($0.name)」？") }, message: { _ in String(localized: "与它的单独对话将无法继续发送消息，其授权也将被撤销。对话记录和记忆将会保留，重新连接后可继续使用。") }, button: String(localized: "断开连接")) { dismiss(); home.cut($0) }
+            .askDelete($cutting, title: { String(localized: "断开「\($0.name)」？") }, message: { _ in String(localized: "与它的单独对话将无法继续，授权也会撤销。对话记录和记忆会保留，重新连接后可继续使用。") }, button: String(localized: "断开连接")) { dismiss(); home.cut($0) }
             .onChange(of: naming) { _, on in if !on { settle(one) } }
             .onDisappear { settle(one) }
             .onChange(of: id) { take() }
