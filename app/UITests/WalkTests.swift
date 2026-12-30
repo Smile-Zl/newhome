@@ -1704,10 +1704,11 @@ final class WalkTests: XCTestCase {
 
     /// 商店截图：七个画面，中文英文各一遍（内容在 Shop.swift）。iPhone、iPad 各推一趟，图名里写着是哪台
     @MainActor func testZShop() throws {
-        try XCTSkipUnless(ProcessInfo.processInfo.environment["YOWO_SHOP"] == "1", "平常不跑")
+        let half = ProcessInfo.processInfo.environment["YOWO_SHOP"] ?? ""      // zh、en 各跑一趟：模拟器的系统也要是那种语言
+        try XCTSkipIf(half.isEmpty, "平常不跑")
         continueAfterFailure = true
         let pad = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
-        for zh in [true, false] {
+        for zh in [true, false] where half == (zh ? "zh" : "en") {
             let lang = zh ? ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"] : ["-AppleLanguages", "(en-US)", "-AppleLocale", "en_US"]
             for (page, wait) in [("home", "交初稿|Submit first draft"), ("act", "都安排好了|All set"), ("app", "围巾|Scarf"), ("memory", "海鲜|shellfish"), ("group", "第三天不排|rainy-day"), ("computer", "交给电脑了|Your computer"), ("look", "挑了四种|Here are four")] {
                 let app = XCUIApplication()

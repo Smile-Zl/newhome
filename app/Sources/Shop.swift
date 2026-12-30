@@ -116,12 +116,7 @@ extension Home {
         case "app":
             guard let p = Preset.all.first(where: { $0.name == "记账" }) else { return }
             for t in things where p.names.contains(t.name) { bin(t) }      // 上一趟是另一种语言装的，名字不对
-            guard let u = Bundle.main.url(forResource: p.name, withExtension: "html", subdirectory: "Presets"), var html = try? String(contentsOf: u, encoding: .utf8) else { return }
-            if Locale.chinese {      // 模拟器的系统是英文，网页的日期框跟着写英文；中文的手机上是这个样子
-                html = html.replacingOccurrences(of: #"<input id="day" type="date""#, with: #"<input id="day""#)
-                    .replacingOccurrences(of: "$('#day').value=x?x.d:ymd(new Date())", with: #"$('#day').value=(x?x.d:ymd(new Date())).replace(/(\d+)-0?(\d+)-0?(\d+)/,'$1年$2月$3日')"#)
-            }
-            _ = await make(["name": p.called, "kind": "page", "html": html])
+            _ = await install(p)
             guard let t = made(p.called) else { return }
             let cal = Calendar.current, today = cal.component(.day, from: now), f = DateFormatter()
             (f.locale, f.dateFormat) = (Locale(identifier: "en_US_POSIX"), "yyyy-MM-dd")
