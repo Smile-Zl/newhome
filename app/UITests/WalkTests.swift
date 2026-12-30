@@ -733,9 +733,12 @@ final class WalkTests: XCTestCase {
             // 长按一段拖到别处：顺序跟着变；左滑置顶：跑到最上面，取消了回到照时间该在的地方
             let first = app.staticTexts["周末去哪玩"], third = app.staticTexts["帮我看看这份简历"]
             if first.exists, third.exists {
-                let to = third.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).withOffset(CGVector(dx: 0, dy: 30))
-                first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.0, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 1.5)
-                sleep(2)
+                for i in 1...2 where first.frame.minY < third.frame.minY {      // 测试机慢的时候壁纸还没画出来就开始拖，头一下没拖起来（12-30）：再拖一回还不动才算坏
+                    if i == 2 { shot("点丢了-拖顺序"); print("点丢了：拖顺序"); sleep(4) }
+                    let to = third.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).withOffset(CGVector(dx: 0, dy: 30))
+                    first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.0, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 1.5)
+                    sleep(2)
+                }
                 shot("列表-拖过顺序")
                 XCTAssert(first.frame.minY > third.frame.minY, "长按拖了，顺序没变")
                 let dinner = app.staticTexts["晚饭吃什么"], tomato = app.staticTexts["番茄钟为什么不能自己设时间"]
@@ -1477,6 +1480,8 @@ final class WalkTests: XCTestCase {
             XCTAssert(app.staticTexts[answer].waitForExistence(timeout: 60), "没答：" + words)
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.17)).tap()      // 收键盘：点最右边顶上，中间有做好的应用那张卡，碰到就打开了
             sleep(2)
+            let card = app.navigationBars["记账"]      // 真碰着了（12-30）：关掉接着问，不然后面的字打不进去
+            if card.exists { print("碰开了记账"); card.buttons.firstMatch.tap(); sleep(2) }
         }
         ask("明早七点叫我起床", "定好了，明早七点，静音也会响。", allow: ["允许|Allow"])
         XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '闹钟' AND label CONTAINS '明天' AND label CONTAINS '7:00'")).firstMatch.waitForExistence(timeout: 8), "闹钟的回执没出来")
