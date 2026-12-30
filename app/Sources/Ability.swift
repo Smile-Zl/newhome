@@ -84,7 +84,7 @@ struct AbilityPage: View {
                     Text("仅在本机识别").tag("none")
                 }
             } header: { Text("图片识别").head() } footer: { Group {
-                Text("当前 AI 支持图片时，原图直接发送给它。不支持时，由其他 AI 识别前会先询问你；选择仅在本机识别，则不会发送给其他服务。") }.foot() }
+                Text("当前 AI 支持图片时，图片直接发送给它。不支持时按此方式识别：由其他 AI 识别前会先询问你；仅在本机识别时，图片不会发送给其他服务。") }.foot() }
             DrawSection()
             SpotSection()
             Section {
@@ -112,7 +112,7 @@ struct AbilityPage: View {
         let local = SFSpeechRecognizer(locale: Ability.tongue)?.supportsOnDeviceRecognition == true
         switch Ability.Hear(rawValue: hear) ?? .auto {
         case .auto: return String(localized: "用于语音消息和语音通话。设备支持时在本机识别，否则发送至 Apple 服务器识别。")
-        case .device: return local ? String(localized: "在本机识别，音频不会发送给 Apple。语音消息的录音会随聊天记录保存和备份。") : String(localized: "此设备暂不支持当前语言的本机识别，语音消息转写和语音通话将无法使用。请改为「自动」。")
+        case .device: return local ? String(localized: "语音在本机转写。录音随聊天记录保存和备份。") : String(localized: "此设备暂不支持当前语言的本机识别，语音消息转写和语音通话将无法使用。请改为「自动」。")
         case .cloud: return String(localized: "音频会发送给 Apple 识别，需要联网。服务器不可用时，可能改用本机识别。")
         }
     }

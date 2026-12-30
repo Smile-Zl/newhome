@@ -18,7 +18,6 @@ Sources	提亮		Brighten
 Sources	红润		Rosy
 Sources	此对话中的消息、草稿、图片、语音和通话记录都将被删除，对话中设定的提醒、跟进和通话预约也将取消。记忆、应用和文档不受影响。删除后无法恢复。	对话中的所有内容都将被删除，设定的提醒、跟进和通话预约也会取消。记忆、应用和文档不受影响。删除后无法恢复。	Everything in this conversation will be deleted, and its reminders, follow-ups, and scheduled calls will be canceled. Memories, apps, and documents aren’t affected. This can’t be undone.
 Sources	此应用的所有版本、文件及应用中存储的数据都将被删除。删除后无法恢复。	应用的所有版本和其中的数据都将被删除，无法恢复。	All versions of this app and its data will be deleted. This can’t be undone.
-Sources	此文档将从本机删除。删除后无法恢复。		This document will be deleted from this device. This action can’t be undone.
 Sources	此记忆及其所有历史版本都将被删除，AI 之后不会再想起。删除后无法恢复。	此记忆及其历史版本都将被删除，无法恢复。	This memory and its past versions will be deleted. This can’t be undone.
 Sources	断开「%@」？		Disconnect “%@”?
 Sources	与它的单独对话将无法继续发送消息，其授权也将被撤销。对话记录和记忆将会保留，重新连接后可继续使用。	与它的单独对话将无法继续，授权也会撤销。对话记录和记忆会保留，重新连接后可继续使用。	You won’t be able to continue one-on-one conversations with it, and its permissions will be revoked. Conversations and memories are kept, and you can continue after reconnecting.
@@ -52,7 +51,7 @@ Sources	当前数据与修改完成时不一致，为避免覆盖之后的更改
 Sources	此后数据又被修改过（在应用中使用过或再次修改），撤销会覆盖之后的更改，因此未执行撤销		Not undone because the data has changed since then (the app was used or it was edited again), and undoing would overwrite those changes
 Sources	无法写入本机存储，撤销失败		Unable to undo because the data couldn’t be written to this device
 Sources	该服务		the service
-Sources	AI 填写的参数（可能包含对话内容）将发送到 %@，服务返回的内容将发送给当前 AI 服务。服务标为只读的工具将直接使用，其他工具每次使用前都会询问你。可在「设置 → 工具权限」中撤销。	AI 填写的内容（可能包含对话）将发送到 %@，返回的内容将发送给当前 AI 服务。只读的工具直接使用，其他工具每次使用前都会询问你。可在「设置 → 工具权限」中撤销。	What the AI enters (which may include conversation content) is sent to %@, and what comes back is sent to the current AI service. Read-only tools run directly; others ask you every time. You can revoke this in Settings → Tool Permissions.
+Sources	AI 填写的参数（可能包含对话内容）将发送到 %@，服务返回的内容将发送给当前 AI 服务。服务标为只读的工具将直接使用，其他工具每次使用前都会询问你。可在「设置 → 工具权限」中撤销。	AI 填写的内容（可能包含对话）将发送到 %@，返回的内容将发送给当前 AI 服务。服务标为只读的工具直接使用，其他工具每次使用前都会询问你。可在「设置 → 工具权限」中撤销。	What the AI enters (which may include conversation content) is sent to %@, and what comes back is sent to the current AI service. Tools the service marks as read-only run directly; other tools require approval each time. You can revoke this in Settings → Tool Permissions.
 Sources	内容将发送给当前连接的 AI 服务。授权后将保留此设置，可在「设置 → 工具权限」中撤销。	内容将发送给当前连接的 AI 服务。可在「设置 → 工具权限」中撤销。	Content is sent to the currently connected AI service. You can revoke this in Settings → Tool Permissions.
 Sources	正在备份		Backup in progress
 Sources	iCloud 未开启，或此设备未登录 iCloud		iCloud isn’t turned on, or this device isn’t signed in to iCloud
@@ -122,10 +121,10 @@ Sources	仅在本机		On Device Only
 Sources	Apple 服务器		Apple Servers
 Sources	此设备不支持本机语音识别，可在「设置 → 服务配置」中更改识别位置		This device doesn’t support on-device speech recognition. You can change Recognition in Settings → Services
 Sources	未配置		Not Set Up
-Sources	用于语音消息转写和语音通话。设备支持时在本机识别，音频不会为识别发送给 Apple；不支持时发送至 Apple 服务器识别。	用于语音消息和语音通话。设备支持时在本机识别，否则发送至 Apple 服务器识别。	Used for voice messages and calls. Speech is recognized on device when supported; otherwise, it’s sent to Apple servers.
-Sources	语音识别在本机进行，音频不会为识别发送给 Apple。已发送的语音消息录音会随聊天记录保存和备份。	在本机识别，音频不会发送给 Apple。语音消息的录音会随聊天记录保存和备份。	Recognized on device; audio isn’t sent to Apple. Voice message recordings are saved and backed up with your chats.
+Sources	用于语音消息转写和语音通话。设备支持时在本机识别，音频不会为识别发送给 Apple；不支持时发送至 Apple 服务器识别。	用于语音消息和语音通话。设备支持时在本机识别，否则发送至 Apple 服务器识别。	Used for voice messages and calls. Speech is recognized on device when supported; otherwise, audio is sent to Apple servers.
+Sources	语音识别在本机进行，音频不会为识别发送给 Apple。已发送的语音消息录音会随聊天记录保存和备份。	语音在本机转写。录音随聊天记录保存和备份。	Speech is transcribed on device. Recordings are saved and backed up with your chats.
 Sources	此设备暂不支持当前语言的本机识别，语音消息转写和语音通话将无法使用。请改为「自动」。		This device doesn’t support on-device recognition for the current language, so voice message transcription and voice calls won’t be available. Choose Automatic instead.
-Sources	优先使用 Apple 服务器识别，音频会发送给 Apple，需要联网；服务器不可用时，系统可能改用本机识别。	音频会发送给 Apple 识别，需要联网。服务器不可用时，可能改用本机识别。	Audio is sent to Apple for recognition and requires an internet connection. If the server is unavailable, on-device recognition may be used.
+Sources	优先使用 Apple 服务器识别，音频会发送给 Apple，需要联网；服务器不可用时，系统可能改用本机识别。	音频会发送给 Apple 识别，需要联网。服务器不可用时，可能改用本机识别。	Audio is sent to Apple, and recognition requires an internet connection. If the server is unavailable, on-device recognition may be used.
 Sources	每天		Daily
 Sources	各自保留		Keep Separate
 Sources	共享关于你的信息		Share Info About You
@@ -157,7 +156,6 @@ Sources	叶子		Leaf
 Sources	此资料		this document
 Sources	%@ 中存储的数据		data stored in %@
 Sources	此数据		this data
-Sources	此页将从手记中删除，删除后无法恢复。		This page will be deleted from the journal. This action can’t be undone.
 Sources	未能删除，请重试		Unable to delete. Try again
 Sources	此文件夹不是 Yowo 备份		This folder isn’t a Yowo backup
 Sources	备份中缺少 %@		The backup is missing %@
@@ -170,7 +168,7 @@ Sources	校验完成：共 %lld 个文件，备份于 %@。\n完全退出并重�
 Sources	校验失败：%@		Verification failed: %@
 Sources	已备份到 iCloud		Backed up to iCloud
 Sources	上次备份：%@。		Last backup: %@. 
-Sources	每天最多自动备份一次，每台设备保留最近 3 份，存储在你自己的 iCloud 中。更换新手机后，打开 Yowo 时会询问是否恢复。AI 的密钥不包含在内。	每天最多备份一次，每台设备保留最近 3 份，存储在你自己的 iCloud 中，不包含 AI 的密钥。换新手机后，打开 Yowo 即可恢复。	Backs up at most once a day to your own iCloud and keeps the 3 most recent backups per device. AI keys aren’t included. On a new iPhone, open Yowo to restore.
+Sources	每天最多自动备份一次，每台设备保留最近 3 份，存储在你自己的 iCloud 中。更换新手机后，打开 Yowo 时会询问是否恢复。AI 的密钥不包含在内。	自动备份每天最多一次，每台设备保留最近 3 份，存储在你自己的 iCloud 中，不包含 AI 的密钥。换新手机后，首次打开 Yowo 时可以恢复。	Automatic backups run at most once a day to your own iCloud and keep the 3 most recent per device. AI keys aren’t included. On a new iPhone, you can restore the first time you open Yowo.
 Sources	未能存储：%@		Unable to save: %@
 Sources	之前选择的待恢复备份将被此备份替换。		The backup previously selected for restore will be replaced with this one. 
 Sources	当前的对话、记忆、应用和外观设置将替换为此备份中的内容，完全退出并重新打开 App 后生效。已连接的 AI 服务和密钥不受影响。	当前的对话、记忆、应用和外观将被此备份替换，完全退出并重新打开 App 后生效。AI 服务和密钥不受影响。	This backup will replace your current conversations, memories, apps, and appearance after you quit and reopen the app. AI services and keys aren’t affected.
@@ -238,7 +236,7 @@ Sources	项目		Projects
 Sources	帮我做一个应用：		Make me an app: 
 Sources	%@，%lld 项		%1$@, %2$lld items
 Sources	创建于 %@		Created %@
-Sources	当前的代码和配套文件将替换为 %@ 的版本。当前版本会保留在历史版本中。应用中存储的数据不受影响。	将恢复为 %@ 的版本，应用中的数据不受影响。当前版本会保留在历史版本中。	The app will be restored to the version from %@. Its data isn’t affected. The current version stays in the version history.
+Sources	当前的代码和配套文件将替换为 %@ 的版本。当前版本会保留在历史版本中。应用中存储的数据不受影响。	将恢复到 %@ 的版本。当前版本和应用中的数据都会保留。	The app will be restored to the version from %@. The current version and the app’s data are kept.
 Sources	导入的主题		Imported Theme
 Sources	无法导入		Unable to Import
 Sources	闹钟		Alarm
@@ -291,7 +289,7 @@ Sources	AI 请求删除待办：\n%@		The AI is requesting to delete this to-do:
 Sources	未能打开。请关闭后重新打开。		Unable to open. Close it and open it again.
 Sources	此应用占用内存过多，无法运行。请关闭后重新打开。		This app is using too much memory to run. Close it and open it again.
 Sources	未设置		Not Set
-Sources	此电脑保持开启时，即可在后台为你执行任务：定时执行、监测网页、运行 Claude Code 或 Codex。进度、结果和需要你批准的事项会显示在对话中，也可在「作品 → 项目」中查看。	电脑开启时，可在后台执行定时任务、监测网页、运行 Claude Code 或 Codex。进度和需要你批准的事项会显示在对话中。	While this computer is on, it can run scheduled tasks, monitor webpages, and run Claude Code or Codex. Progress and approvals appear in your conversations.
+Sources	此电脑保持开启时，即可在后台为你执行任务：定时执行、监测网页、运行 Claude Code 或 Codex。进度、结果和需要你批准的事项会显示在对话中，也可在「作品 → 项目」中查看。	电脑开启时，可在后台执行定时任务、监测网页、运行 Claude Code 或 Codex。进度和需要你批准的事项会显示在对话中。	While this computer is on, it can run scheduled tasks, monitor webpages, and run Claude Code or Codex. Progress and approval requests appear in your conversations.
 Sources	监测网页：价格低于 %@		Monitoring webpage: price below %@
 Sources	监测网页：出现「%@」		Monitoring webpage: “%@” appears
 Sources	每天 %@		Daily at %@
@@ -315,7 +313,7 @@ Sources	修改文件和执行命令前都会先在手机上询问你。		Asks yo
 Sources	在任务文件夹中修改文件无需询问，执行命令前会先询问你。		Modifies files in the task folder without asking, and asks you before running commands.
 Sources	仅查看和分析并给出计划，不修改文件、不执行命令。		Only reviews and analyzes to produce a plan. Doesn’t modify files or run commands.
 Sources	不进行任何询问，直接执行。请仅用于你信任的任务。		Runs everything without asking. Use only for tasks you trust.
-Sources	任务文件夹中的常规操作直接执行；涉及文件夹以外、看起来有风险或没有沙盒保护的命令，会先询问你。任务内容会发送到你的电脑，由电脑上配置的 AI 服务处理。	任务文件夹中的常规操作直接执行；文件夹以外、有风险或没有沙盒保护的命令会先询问你。	Routine actions in the task folder run directly. You’re asked first about commands that are outside the folder, risky, or not sandboxed.
+Sources	任务文件夹中的常规操作直接执行；涉及文件夹以外、看起来有风险或没有沙盒保护的命令，会先询问你。任务内容会发送到你的电脑，由电脑上配置的 AI 服务处理。	任务文件夹中的常规操作直接执行；文件夹以外、有风险或没有沙盒保护的命令会先询问你。任务由电脑上设置的 AI 服务处理。	Routine actions in the task folder run directly. You’re asked first about commands that are outside the folder, risky, or not sandboxed. Tasks are handled by the AI service set up on the computer.
 Sources	请填写有效的价格		Enter a valid price
 Sources	请填写要出现的文字		Enter the text to watch for
 Sources	今晚想听点轻松的歌		I’d like some relaxing songs tonight
@@ -349,7 +347,7 @@ Sources	工具调用		Tool Call
 Sources	未连接网络，请检查网络后重试		No internet connection. Check your network and try again.
 Sources	无法打开此网页		Can’t Open This Page
 Sources	无法在此打开该文件，请使用 Safari 浏览器		This file can’t be opened here. Use Safari instead.
-Sources	让「%@」使用你在「%@」的登录状态查看网页？AI 只会看到网页上的内容，不会获得密码和登录信息。允许后，此网站将不再询问。	让「%@」使用你在「%@」的登录状态查看网页？AI 只会看到网页内容，不会获得密码和登录信息。允许后，此网站将不再询问。	Let “%@” view webpages using your login on “%@”? The AI sees only page content, never your password or login information. You won’t be asked again for this website.
+Sources	让「%@」使用你在「%@」的登录状态查看网页？AI 只会看到网页上的内容，不会获得密码和登录信息。允许后，此网站将不再询问。	让「%@」使用你在「%@」的登录状态查看网页？AI 只会看到网页内容，不会获得密码和登录信息。允许后，它再次查看此网站时不会询问。	Let “%@” view webpages using your login on “%@”? The AI sees only page content, never your password or login information. It won’t ask again for this website.
 Sources	AI 请求使用你的登录状态打开：%@		The AI is requesting to open this using your signed-in session: %@
 Sources	AI 刚查看过需要登录的内容，现在请求打开：%@		The AI just viewed content that requires signing in and is now requesting to open: %@
 Sources	读取网页后，AI 请求打开另一个网站：%@		After reading a webpage, the AI wants to open another website: %@

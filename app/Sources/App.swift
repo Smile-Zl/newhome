@@ -411,7 +411,7 @@ struct Grips: View {
           Group {
             Section {
                 Toggle("允许 AI 使用工具", isOn: Binding { !home.off.contains(Part.make) } set: { home.flip(Part.make, $0) })
-            } footer: { Text("关闭后 AI 仅进行对话，不联网，也不使用任何工具。记忆不受影响。").foot() }
+            } footer: { Text("关闭后，AI 不联网，也不使用记忆以外的工具。").foot() }
             Section {
                 Toggle(isOn: Binding { reads.allSatisfy { !home.gripsOff.contains($0) } } set: { v in reads.forEach { home.flip($0, v) } }) {
                     Text("读取")
@@ -469,7 +469,7 @@ struct Links: View {
                 NavigationLink { McpPage() } label: {
                     LabeledContent { Text(Mcp.servers.isEmpty ? "未添加" : "\(Mcp.servers.filter(\.on).count) 个") } label: { Label("MCP 服务", systemImage: "puzzlepiece.extension") }
                 }
-            } header: { Text("工具服务").head() } footer: { Text("接入网络上的工具服务，供 AI 使用。").foot() }
+            } header: { Text("工具服务").head() }
             Section {
                 NavigationLink { BackstagePage() } label: {
                     LabeledContent { Text(Backstage.paired ? "已连接" : "未连接") } label: { Label("Yowo 后台", systemImage: "desktopcomputer") }
@@ -628,7 +628,7 @@ struct ChatSettings: View {
                 Toggle("显示思考过程", isOn: Binding { !home.off.contains(.thought) } set: { home.flip(.thought, $0) })
                 Toggle("播放动态背景", isOn: Binding { !home.off.contains(.motion) } set: { home.flip(.motion, $0) })
                 Toggle("触感反馈", isOn: Binding { home.look.haptics ?? true } set: { v in home.restyle { $0.haptics = v ? nil : false } })
-            } footer: { Text("关闭「回车键发送」后，回车键用于换行。").foot() }
+            } footer: { Text("关闭「回车键发送」后，按回车键换行。").foot() }
             Section {
                 Picker("回复显示", selection: $show) {
                     Text("实时").tag("live")

@@ -86,7 +86,7 @@ struct LoreList: View {
         .modifier(Floor())
         .overlay { if all.isEmpty { ContentUnavailableView("暂无条目", systemImage: "books.vertical", description: Text("轻点右上角的 + 添加。适合存放菜单、规则、设定、常用资料等。")) } }
         .navigationTitle("知识库").navigationBarTitleDisplayMode(.inline)
-        .askDelete($binning, title: { String(localized: "删除「\($0.title)」？") }, message: { _ in String(localized: "此条目将从知识库中删除，删除后无法恢复。") }) { l in home.lore.removeAll { $0.id == l.id } }
+        .askDelete($binning, title: { String(localized: "删除「\($0.title)」？") }, message: { _ in String(localized: "删除后无法恢复。") }) { l in home.lore.removeAll { $0.id == l.id } }
         .toolbar { ToolbarItem(placement: .primaryAction) { Button("添加", systemImage: "plus") { editing = Lore(title: "", keys: [], text: "") } } }
         .sheet(item: $editing) { l in LoreEdit(lore: l).modifier(Follow()) }
     }

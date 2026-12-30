@@ -180,7 +180,7 @@ struct AskCard: View {
 
     private var mcpNote: String {
         let host = Mcp.servers.first { $0.id == id }.flatMap { URL(string: $0.url)?.host() } ?? String(localized: "该服务")
-        return String(localized: "AI 填写的内容（可能包含对话）将发送到 \(host)，返回的内容将发送给当前 AI 服务。只读的工具直接使用，其他工具每次使用前都会询问你。可在「设置 → 工具权限」中撤销。")
+        return String(localized: "AI 填写的内容（可能包含对话）将发送到 \(host)，返回的内容将发送给当前 AI 服务。服务标为只读的工具直接使用，其他工具每次使用前都会询问你。可在「设置 → 工具权限」中撤销。")
     }
 
     var body: some View {

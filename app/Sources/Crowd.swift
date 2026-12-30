@@ -338,8 +338,7 @@ struct CrowdSheet: View {
                         .buttonStyle(.plain)
                         .accessibilityAddTraits(picked.contains(m.id) ? .isSelected : [])
                     }
-                } footer: { Group {
-                    Text("新成员可以查看此前的群聊记录。成员只剩一个时，群聊将转为单聊。") }.foot() }
+                }
               }
               .themedRow()      // 行底跟着「表面」走
             }

@@ -36,6 +36,6 @@ extension View {
 enum DeleteNote {
     static let chat = String(localized: "对话中的所有内容都将被删除，设定的提醒、跟进和通话预约也会取消。记忆、应用和文档不受影响。删除后无法恢复。")
     static let app = String(localized: "应用的所有版本和其中的数据都将被删除，无法恢复。")
-    static let file = String(localized: "此文档将从本机删除。删除后无法恢复。")
+    static let file = String(localized: "删除后无法恢复。")
     static let memory = String(localized: "此记忆及其历史版本都将被删除，无法恢复。")
 }

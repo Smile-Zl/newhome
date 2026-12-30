@@ -430,7 +430,7 @@ struct BackupSection: View {
             }
         } header: { Group {
             Text("iCloud") }.head() } footer: { Group {
-            Text((home.cloudAt.map { String(localized: "上次备份：\($0.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: Locale.shown)))。") } ?? "") + (state == .full ? String(localized: "iCloud 储存空间不足，最近的备份尚未上传。") : state == .waiting ? String(localized: "最近的备份正在上传。") : "") + String(localized: "每天最多备份一次，每台设备保留最近 3 份，存储在你自己的 iCloud 中，不包含 AI 的密钥。换新手机后，打开 Yowo 即可恢复。")) }.foot() }
+            Text((home.cloudAt.map { String(localized: "上次备份：\($0.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: Locale.shown)))。") } ?? "") + (state == .full ? String(localized: "iCloud 储存空间不足，最近的备份尚未上传。") : state == .waiting ? String(localized: "最近的备份正在上传。") : "") + String(localized: "自动备份每天最多一次，每台设备保留最近 3 份，存储在你自己的 iCloud 中，不包含 AI 的密钥。换新手机后，首次打开 Yowo 时可以恢复。")) }.foot() }
         .task(id: home.cloudBusy) {      // 开着这一页时一直看着：传好了、满了，字跟着变
             while !Task.isCancelled {
                 state = await Task.detached { Cloud.latest().map(Cloud.state) }.value

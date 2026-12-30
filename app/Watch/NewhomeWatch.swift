@@ -472,7 +472,7 @@ struct HeartPage: View {
                         HStack(spacing: 8) { ProgressView(); Text("正在测量") }.font(.footnote).foregroundStyle(.secondary)
                     }
                 }
-                Text(heart.note.isEmpty ? String(localized: "开启后将持续测量心率并提供给 AI，耗电会增加。") : heart.note)
+                Text(heart.note.isEmpty ? String(localized: "持续测量心率，供 AI 读取。耗电会增加。") : heart.note)
                     .font(.footnote).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

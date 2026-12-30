@@ -92,7 +92,7 @@ struct BackstagePair: View {
                     .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
             } footer: { Group {
                 if let trouble { Text(trouble).foregroundStyle(.red) }
-                else { Text("二维码和邀请在电脑的 Yowo 后台页面中，5 分钟内有效。外出时连接，需在两端安装 Tailscale，并在第二栏填写电脑的 Tailscale 地址。") } }.foot() }
+                else { Text("二维码和邀请在电脑的 Yowo 后台页面中，5 分钟内有效。外出时连接，可在两端安装 Tailscale，并在第二栏填写电脑的 Tailscale 地址。") } }.foot() }
           }
           .themedRow()      // 行底跟着「表面」走
         }
@@ -182,7 +182,7 @@ struct Projects: View {
                 }
                 if tasks.isEmpty {
                     Section {
-                        ContentUnavailableView("暂无任务", systemImage: "checklist", description: Text("在对话中说「交给电脑去办」，或在下方新建。"))
+                        ContentUnavailableView("暂无任务", systemImage: "checklist", description: Text("在对话中说「交给电脑去办」。"))
                     }
                     .listRowBackground(Color.clear)
                 } else {
@@ -553,7 +553,7 @@ struct NewBackstageTask: View {
         case "edits": String(localized: "在任务文件夹中修改文件无需询问，执行命令前会先询问你。")
         case "plan": String(localized: "仅查看和分析并给出计划，不修改文件、不执行命令。")
         case "bypass": String(localized: "不进行任何询问，直接执行。请仅用于你信任的任务。")
-        default: String(localized: "任务文件夹中的常规操作直接执行；文件夹以外、有风险或没有沙盒保护的命令会先询问你。")
+        default: String(localized: "任务文件夹中的常规操作直接执行；文件夹以外、有风险或没有沙盒保护的命令会先询问你。任务由电脑上设置的 AI 服务处理。")
         }
     }
 

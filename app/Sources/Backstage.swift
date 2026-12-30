@@ -19,7 +19,7 @@ nonisolated enum Backstage {
         var words: String {
             switch self {
             case .link: String(localized: "此内容不是 Yowo 后台的配对邀请")
-            case .unreachable: String(localized: "无法连接电脑。请确认电脑已开机且 Yowo 后台正在运行；不在同一网络时，需要在两端连接 Tailscale")
+            case .unreachable: String(localized: "无法连接电脑。请确认电脑已开机且 Yowo 后台正在运行；不在同一网络时，可在两端连接 Tailscale")
             case .shut: Lan.words
             case .refused(let m): m.isEmpty ? String(localized: "电脑拒绝了请求") : m
             case .shape: String(localized: "无法识别电脑返回的内容")

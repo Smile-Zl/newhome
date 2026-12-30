@@ -597,7 +597,7 @@ struct ThingPreview: View {
                 }
             }
             Button("取消", role: .cancel) { rolling = nil }
-        } message: { v in Text(String(localized: "将恢复为 \(v.date.moment()) 的版本，应用中的数据不受影响。当前版本会保留在历史版本中。")) }
+        } message: { v in Text(String(localized: "将恢复到 \(v.date.moment()) 的版本。当前版本和应用中的数据都会保留。")) }
         .alert("未恢复", isPresented: Binding { rollNote != nil } set: { if !$0 { rollNote = nil } }) { Button("好", role: .cancel) {} } message: { Text(rollNote ?? "") }
         .sheet(isPresented: $iconing) { IconEdit(thing: now).modifier(Follow()) }
         .presentationDetents([.large])

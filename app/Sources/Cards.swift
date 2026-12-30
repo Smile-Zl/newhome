@@ -194,7 +194,7 @@ struct CardsPage: View {
         List {
           Group {
             if cards.isEmpty {
-                Section { Text("暂无小组件。可从下方选择现成样式，或让 AI 为你制作。").foregroundStyle(.secondary) }
+                Section { Text("暂无小组件。").foregroundStyle(.secondary) }
             } else {
                 Section {
                     ForEach(cards) { c in

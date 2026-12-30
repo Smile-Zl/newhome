@@ -255,7 +255,6 @@ Sources	正在导入另一个迁移包，请等待完成		Another migration pack
 Sources	迁移数量核对不一致：%lld / %lld		The migration counts don’t match: %1$lld / %2$lld.
 # Lore.swift（知识库）
 Sources	关键词：%@		Keywords: %@
-Sources	此条目将从知识库中删除，删除后无法恢复。		This entry will be deleted from the knowledge base. This can’t be undone.
 # Helper.swift（小帮手）
 Sources	操作已中断，请重新发送。		Interrupted. Please send your message again.
 Sources	暂时无法回复。你可以轻点「添加 AI 连接」自行选择服务。		Unable to respond right now. You can tap Add AI Connection to choose a service yourself.
@@ -299,7 +298,7 @@ Sources	连接成功，已启用。		Connected and turned on.
 Sources	读取网页后，AI 请求打开另一个网站：%@		After reading a webpage, the AI wants to open another website: %@
 # Backstage.swift（Yowo 后台）
 Sources	此内容不是 Yowo 后台的配对邀请		This isn’t a Yowo Host pairing invitation.
-Sources	无法连接电脑。请确认电脑已开机且 Yowo 后台正在运行；如果不在同一网络中，需要在电脑上设置 Yowo 服务器（或在两端连接 Tailscale）	无法连接电脑。请确认电脑已开机且 Yowo 后台正在运行；不在同一网络时，需要在两端连接 Tailscale	Couldn’t connect to the computer. Make sure it’s on and Yowo Host is running. On a different network, connect both devices to Tailscale
+Sources	无法连接电脑。请确认电脑已开机且 Yowo 后台正在运行；如果不在同一网络中，需要在电脑上设置 Yowo 服务器（或在两端连接 Tailscale）	无法连接电脑。请确认电脑已开机且 Yowo 后台正在运行；不在同一网络时，可在两端连接 Tailscale	Couldn’t connect to the computer. Make sure it’s on and Yowo Host is running. On a different network, you can connect both devices to Tailscale
 Sources	电脑拒绝了请求		The computer declined the request.
 Sources	无法识别电脑返回的内容		Unable to read the computer’s response.
 Sources	电脑 %@		Computer %@
@@ -477,7 +476,7 @@ Watch	未能开启。如果正在进行体能训练，请先结束，并确认�
 Watch	未能读取心率，已关闭。请确认已佩戴好手表，并在 iPhone 的「健康」中允许 Yowo 读取心率。	未能读取心率，已关闭。请戴好手表，并在 iPhone 的「健康」中允许 Yowo 读取心率。	Couldn’t read your heart rate, so this was turned off. Make sure you’re wearing your watch, and allow Yowo to read heart rate in the Health app on your iPhone.
 Watch	心率测量已停止。		Heart rate measuring stopped.
 Watch	心率测量已中断，请重新开启。		Heart rate measuring was interrupted. Turn it on again.
-Watch	开启后，Apple Watch 将持续测量心率，AI 可以了解你当前的心率。这会消耗更多电量；关闭后不保存体能训练记录。	开启后将持续测量心率并提供给 AI，耗电会增加。	Continuously measures your heart rate and shares it with the AI. Uses more battery.
+Watch	开启后，Apple Watch 将持续测量心率，AI 可以了解你当前的心率。这会消耗更多电量；关闭后不保存体能训练记录。	持续测量心率，供 AI 读取。耗电会增加。	Continuously measures your heart rate for the AI to read. Uses more battery.
 # Widgets（灵动岛、小组件占位）
 Widgets	正在回复…		Replying…
 Widgets	回复中		Replying

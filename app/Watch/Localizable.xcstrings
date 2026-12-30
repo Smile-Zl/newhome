@@ -145,22 +145,6 @@
         }
       }
     },
-    "开启后将持续测量心率并提供给 AI，耗电会增加。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Continuously measures your heart rate and shares it with the AI. Uses more battery."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "开启后将持续测量心率并提供给 AI，耗电会增加。"
-          }
-        }
-      }
-    },
     "待办，%@": {
       "localizations": {
         "en": {
@@ -221,6 +205,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "心率测量已停止。"
+          }
+        }
+      }
+    },
+    "持续测量心率，供 AI 读取。耗电会增加。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continuously measures your heart rate for the AI to read. Uses more battery."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "持续测量心率，供 AI 读取。耗电会增加。"
           }
         }
       }

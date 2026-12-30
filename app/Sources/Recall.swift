@@ -1396,7 +1396,7 @@ struct MemorySettings: View {
                         .onChange(of: budget) { home.memoEdits += 1 }      // 以前按旧预算贴的不再贴
                 }
                 .padding(.vertical, 4)
-            } footer: { Text("自动整理会在对话结束后补记遗漏的内容，每天最多 \(Sift.daily) 次，计入用量。附带的记忆越多，回答越贴合你，消耗的 token 也越多。").foot() }
+            } footer: { Text("自动整理会补记对话中遗漏的内容，每天最多 \(Sift.daily) 次，计入用量。附带的记忆越多，回答越贴合你，消耗的 token 也越多。").foot() }
             .disabled(home.off.contains(.memory))
             if old.contains(where: home.gripsOff.contains) {
                 Section {
