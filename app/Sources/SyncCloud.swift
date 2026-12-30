@@ -16,7 +16,7 @@ nonisolated protocol SyncWire: Sendable {
     func fetch(_ name: String) async throws -> URL?
 }
 
-extension Sync {
+nonisolated extension Sync {
     /// 停在哪儿、为什么（设置里照着写）
     enum Snag: String, Error, Sendable, Equatable {
         case signedOut      // 没登录 iCloud

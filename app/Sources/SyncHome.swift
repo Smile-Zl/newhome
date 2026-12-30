@@ -1,6 +1,6 @@
 import SwiftUI
 
-extension Sync {
+nonisolated extension Sync {
     private static var kept: UserDefaults { .standard }
     /// 对方打开了没有。默认关；不进备份（换了手机、换回备份都要自己再开）
     static var on: Bool { kept.bool(forKey: "sync.on") }
