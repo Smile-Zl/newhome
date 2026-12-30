@@ -5,10 +5,17 @@ nonisolated extension Sync {
     /// 对方打开了没有。默认关；不进备份（换了手机、换回备份都要自己再开）
     static var on: Bool { kept.bool(forKey: "sync.on") }
     static func turn(_ v: Bool) { kept.set(v ? true : nil, forKey: "sync.on") }
-    /// 点了删除、还没记进账的那几段，写成「编号|什么时候点的」。先记下再删文件：中间被关掉，也知道是对方删的，不是文件丢了
-    static var dropped: [String] { get { kept.stringArray(forKey: "sync.dropped") ?? [] } set { kept.set(newValue.isEmpty ? nil : newValue, forKey: "sync.dropped") } }
-    static func note(dropped chat: UUID) { if on { dropped.append(chat.uuidString + "|\(Int64(Date.now.timeIntervalSince1970 * 1000))") } }
-    static func dropping(_ chat: UUID) -> Bool { dropped.contains { $0.hasPrefix(chat.uuidString) } }
+    /// 点了删除、还没记进账的那几段：一段一个小文件，写着删的时候里面有哪几句。先写它再删对话：中间被关掉，也知道是对方删的，不是文件丢了
+    private static var graves: URL { folder.appending(path: "gone") }
+    static func note(dropped chat: UUID, seen: @autoclosure () -> [UUID]) {
+        guard on else { return }
+        try? FileManager.default.createDirectory(at: graves, withIntermediateDirectories: true)
+        try? JSONEncoder().encode(seen()).write(to: graves.appending(path: chat.uuidString), options: .atomic)
+    }
+    static var dropped: Set<UUID> { Set(((try? FileManager.default.contentsOfDirectory(atPath: graves.path(percentEncoded: false))) ?? []).compactMap(UUID.init(uuidString:))) }
+    static func dropping(_ chat: UUID) -> Bool { on && Backup.exists(graves.appending(path: chat.uuidString)) }
+    static func seen(dropped chat: UUID) -> [UUID] { (try? JSONDecoder().decode([UUID].self, from: Data(contentsOf: graves.appending(path: chat.uuidString)))) ?? [] }
+    static func recorded(_ chat: UUID) { try? FileManager.default.removeItem(at: graves.appending(path: chat.uuidString)) }
     static var why: Snag? { get { kept.string(forKey: "sync.why").flatMap(Snag.init) } set { kept.set(newValue?.rawValue, forKey: "sync.why") } }
 
     /// 每段里改过几次字：改字时盖住的字要搬到新编号上，搬完以前抄下来的样子都不算
@@ -24,7 +31,6 @@ nonisolated extension Sync {
     /// 关掉并清账：本机的对话、iCloud 上的都不动。再打开就是从头合一遍
     static func reset(_ why: Snag? = nil) {
         turn(false)
-        dropped = []
         kept.removeObject(forKey: "sync.stirs")
         self.why = why
         try? FileManager.default.removeItem(at: folder)
@@ -164,8 +170,8 @@ nonisolated struct SyncDesk: Sendable {
     @concurrent func rescue(_ c: Chat, forgets: Int, masks: [String: [Range<Int>]]) async throws -> Saved {
         if shelf.gone(c.id) { return .none(sig: nil) }
         guard let s = sig(c, forgets), let p = shelf.whole(c.id), sig(c, forgets) == s else { return .unreadable }
-        let left = try await book.castaways(c.id), known = try await book.nodes(c.id)
-        let some = p.lines.filter { left.contains($0.id) || known[$0.id] == nil && Sync.face($0, []) != nil }      // 账上还没有的（刚说的）也算
+        let known = try await book.nodes(c.id), left = try await book.castaways(c.id, among: p.lines.filter { Sync.face($0, []) != nil }.map(\.id))
+        let some = p.lines.filter { left.contains($0.id) }
         guard some.contains(where: \.mine) else { return .none(sig: s) }
         func moved(_ id: UUID) -> UUID { Sync.derive(id, "rescue") }
         var torn = false
@@ -186,10 +192,11 @@ nonisolated struct SyncDesk: Sendable {
         }
         let have = Set(page.lines.map(\.id)), here = Set(some.map(\.id))
         for var l in some where !have.contains(moved(l.id)) {
-            let m = masks[l.id.uuidString] ?? []
-            if let n = known[l.id], n.op.veil > 0, let b = Sync.read(n.op.body) { l = Sync.wear(b, over: l, m) }      // 别处忘掉的、还没放进来的
+            var m = Sync.mask(l, masks)
+            if let n = known[l.id], n.op.veil > 0, let b = Sync.read(n.op.body) { l = Sync.wear(b, over: l, m); m = Sync.mask(l, masks) }      // 别处忘掉的、还没放进来的
             if !m.isEmpty, let f = Sync.face(l, m) { l = f }      // 盖住的字是按编号记的：换了编号就得真换掉
             if let q = l.quoteOf { l.quoteOf = here.contains(q) && !hid.contains(q) && (masks[q.uuidString] ?? []).isEmpty ? moved(q) : nil; if l.quoteOf == nil { l.quote = nil } }
+            l.hid = nil
             l.kin = l.kin?.map { moved($0) }
             l.id = moved(l.id)
             l.pictures = l.pictures?.map { moved($0) }
@@ -209,17 +216,8 @@ nonisolated struct SyncDesk: Sendable {
 
     // MARK: 发
 
-    /// ok：每发一批以前问一声（关掉了、刚又忘掉了什么：手上这批作废）
+    /// ok：每发一批以前问一声（关掉了、刚又忘掉了什么：手上这批作废）。先说话、再传图：几千张图不挡着字
     @concurrent func push(_ ok: @Sendable () async -> Bool) async throws {
-        while true {      // 先传图和录音，再传说它们的那句
-            let some = try await book.rising(8)
-            if some.isEmpty { break }
-            for n in some {
-                guard await ok() else { return }
-                if let u = Sync.spot(n, shelf.home), Backup.exists(u) { try await wire.rise(n, u) }
-                try await book.risen(n)
-            }
-        }
         while true {
             let ops = try await book.outbox(200, bytes: 900_000)
             if ops.isEmpty { break }
@@ -238,22 +236,37 @@ nonisolated struct SyncDesk: Sendable {
         }
     }
 
-    /// 把缺的图和录音取回来。回：取到了几个
-    @concurrent func fetch() async throws -> Int {
+    /// 传图和录音、把缺的取回来。一趟最多各四十个，剩下的紧接着下一趟（中间让新说的话先走）。回：取到了几个
+    @concurrent func ferryFiles(_ ok: @Sendable () async -> Bool) async throws -> Int {
+        for _ in 0..<4 {
+            let some = try await book.rising(10)
+            if some.isEmpty { break }
+            guard await ok() else { return 0 }
+            let there = Dictionary(some.compactMap { n in Sync.spot(n, shelf.home).flatMap { Backup.exists($0) ? (n, $0) : nil } }, uniquingKeysWith: { a, _ in a })
+            let kept = there.isEmpty ? [] : try await wire.rise(there)
+            try await book.risen(kept.union(some.filter { there[$0] == nil }))      // 本机已经没有这个文件了：不用传
+            try await book.later(there.keys.filter { !kept.contains($0) })
+        }
         var n = 0
-        for name in try await book.wanted(12) {
-            guard let to = Sync.spot(name, shelf.home) else { continue }
-            if !Backup.exists(to) {
-                guard let from = try await wire.fetch(name) else { try await book.fetched(name, ok: false); continue }      // 那台还没传上来
+        for _ in 0..<4 {
+            let names = try await book.wanted(10)
+            if names.isEmpty { break }
+            guard await ok() else { return n }
+            let need = names.filter { Sync.spot($0, shelf.home).map { !Backup.exists($0) } ?? false }, got = need.isEmpty ? [:] : try await wire.fetch(need)
+            var kept = Set(names).subtracting(need)
+            for (name, from) in got {
+                guard let to = Sync.spot(name, shelf.home) else { continue }
                 let fm = FileManager.default, half = to.appendingPathExtension("part")
                 try fm.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try? fm.removeItem(at: half)
                 try fm.copyItem(at: from, to: half)      // 那边给的是临时文件，随时会被清掉
                 try fm.moveItem(at: half, to: to)
                 try? fm.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: to.path(percentEncoded: false))
+                kept.insert(name)
+                n += 1
             }
-            try await book.fetched(name, ok: true)
-            n += 1
+            try await book.fetched(kept)
+            try await book.later(names.filter { !kept.contains($0) })      // 那台还没传上来
         }
         return n
     }
@@ -264,7 +277,9 @@ nonisolated struct SyncDesk: Sendable {
     static let shared = SyncDeck()
     private(set) var busy = false
     var why: Sync.Snag? = Sync.why
+    var left = 0      // 还有几样没对完
     var at: Date? = UserDefaults.standard.object(forKey: "sync.at") as? Date
+    @ObservationIgnored var was = 0           // 等着的那几样里，这会儿动不了的（那台还没传上来、要隔一会儿再试的）
     @ObservationIgnored var turn = 0          // 开关一次就变：正在路上的那一趟回来时对不上，就不接着做
     @ObservationIgnored var loop: Task<Void, Never>?
     @ObservationIgnored var nudge: Task<Void, Never>?
@@ -326,7 +341,7 @@ extension Home {
             deck.loop = Task {
                 while !Task.isCancelled {
                     await run()
-                    try? await Task.sleep(for: .seconds(deck.why == nil ? 20 : 60))      // 出了事的隔久一点
+                    try? await Task.sleep(for: .seconds(deck.why != nil ? 60 : deck.left > deck.was ? 1 : 20))      // 还有一堆图在排队：紧接着来；出了事的隔久一点
                 }
             }
         } else {
@@ -360,9 +375,8 @@ extension Home {
 
             if deck.fresh { try await book.retry(); deck.fresh = false }
             for one in Sync.dropped {
-                let p = one.split(separator: "|")
-                if let c = p.first.flatMap({ UUID(uuidString: String($0)) }) { try await book.kill(c, at: p.last.flatMap { Int64($0) } ?? 0) }
-                Sync.dropped.removeAll { $0 == one }
+                try await book.kill(one, seen: Sync.seen(dropped: one))
+                Sync.recorded(one)
             }
 
             // 盖住了哪些字：不知道就这一趟都不做，宁可晚一点，不能把忘掉的传出去
@@ -374,6 +388,10 @@ extension Home {
             let forgot = forgets, masks = try await vault?.chatMasks() ?? [:]
             guard forgot == forgets else { return }
 
+            if try await book.meta("primed") == nil {      // 头一回：先收下别的设备上有的、删了的，再登记本机的。从旧备份来的这台，早就删掉的才不会当成新说的又传回去
+                try await desk.pull()
+                try await book.set("primed", "1")
+            }
             func live() -> Bool { !off() && forgot == forgets && maskMoving == moving }      // 关掉了、又忘掉了什么、又改了一句：手上的不作数
             save()
             await withCheckedContinuation { c in afterSave { c.resume() } }
@@ -400,14 +418,18 @@ extension Home {
 
             guard live() else { return }
             let drops = Sync.dropped      // 这一趟里又删了的：账上还是活的，先不传
-            try await book.hold(Set(entries.map(\.id)).subtracting(clear).union(drops.compactMap { UUID(uuidString: String($0.prefix(36))) }))
-            try await desk.push { [weak self] in
+            try await book.hold(Set(entries.map(\.id)).subtracting(clear).union(drops).union(try await book.loose()))      // 收来了还没放好的也先不传：手上那条可能还带着别处刚忘掉的字
+            let ok: @Sendable () async -> Bool = { [weak self] in
                 guard let self else { return false }
                 return await MainActor.run { turn == deck.turn && !Task.isCancelled && self.forgets == forgot && self.maskMoving == moving && Sync.dropped == drops }
             }
+            try await desk.push(ok)
             guard !off() else { return }
-            if try await desk.fetch() > 0 { filesVersion += 1 }
-            if !off() { deck.done() }
+            if try await desk.ferryFiles(ok) > 0 { filesVersion += 1 }
+            let left = try await book.left(), ready = try await book.rising(1).count + book.wanted(1).count
+            guard !off() else { return }
+            (deck.left, deck.was) = (left, ready > 0 ? 0 : left)
+            deck.done()
         } catch {
             guard !off() else { return }
             let why = SyncCloud.why(error)
@@ -422,8 +444,11 @@ extension Home {
         guard settled(chat) else { return }
         let was = entries.first { $0.id == chat }
         guard was.map({ ($0.group ?? []).count < 2 }) ?? true else { return }      // 已经在这台上拉了别的 AI 进来：不动
+        if was == nil, !Sync.dropping(chat), !shelf.gone(chat) {      // 文件在、列表上没有：上回刚写好文件就被关掉了。列回来，下一趟照平常的走
+            if let p = shelf.whole(chat), let e = shelf.entry(p) { var all = entries; all.insert(e, at: Home.top(all)); catalog(all, keep: true) }
+            return
+        }
         if try await desk.book.talk(chat)?.op.dead == true {      // 别的设备上把整段删了
-            guard was != nil || shelf.gone(chat) else { return }      // 目录里没有、文件却在：正在存、正在删，等它定下来
             if let was {
                 guard !drafting(chat) else { return }      // 正写着没发的：等发出去（那句会另开一段留着），或者自己清掉
                 let c = slip(was), sig: String?
@@ -490,7 +515,7 @@ struct SyncSection: View {
                 }
                 .onChange(of: deck.why) { on = Sync.on }      // 换了账户、恢复了备份：它自己关掉的
             if on {
-                if let at = deck.at, deck.why == nil { LabeledContent("上次同步") { TimelineView(.everyMinute) { c in Text(Past.day(at, now: c.date)) } } }
+                if let at = deck.at, deck.why == nil, deck.left <= deck.was { LabeledContent("上次同步") { TimelineView(.everyMinute) { c in Text(Past.day(at, now: c.date)) } } }
                 else { LabeledContent("状态") { Text(state) } }
             }
         } footer: { Group { Text(note) }.foot() }
@@ -504,7 +529,7 @@ struct SyncSection: View {
         case .update: String(localized: "请将 Yowo 更新到最新版本")
         case .broken, .stale: String(localized: "同步出错，将自动重试")
         case .account, .gone, .restored: String(localized: "已停止")
-        case nil: String(localized: "正在同步")
+        case nil: deck.left > 0 ? String(localized: "正在同步，剩余 \(deck.left) 项") : String(localized: "正在同步")
         }
     }
     private var note: String {

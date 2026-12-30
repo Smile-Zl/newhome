@@ -539,6 +539,7 @@ Sources	等待网络连接		Waiting for Network
 Sources	请将 Yowo 更新到最新版本		Update Yowo to Continue
 Sources	同步出错，将自动重试		Sync Error, Retrying
 Sources	正在同步		Syncing
+Sources	正在同步，剩余 %lld 项		one:Syncing, %lld item left|other:Syncing, %lld items left
 Sources	上次同步		Last Synced
 Sources	通过你的 iCloud 同步单聊。首次开启时，各设备的对话会合并。群聊、记忆、应用和密钥不同步。		Syncs one-on-one conversations through your iCloud. Conversations on your devices are merged the first time you turn this on. Group chats, memories, apps, and keys aren’t synced.
 Sources	Apple 账户已更改，同步已关闭。		Your Apple Account changed, so sync was turned off. 

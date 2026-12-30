@@ -25,8 +25,6 @@ nonisolated enum Sync {
             guard p.count == 3, let m = Int64(p[0]), let c = Int(p[1]), m > ms || m == ms && c > n else { return }
             (ms, n) = (m, c)
         }
-        /// 那一刻以前写的，都比它小
-        static func floor(_ ms: Int64) -> String { pad(ms, 13) }
         private static func pad(_ v: Int64, _ w: Int) -> String { let s = String(v); return String(repeating: "0", count: max(0, w - s.count)) + s }
     }
 
@@ -160,7 +158,7 @@ nonisolated enum Sync {
         clock.see(r.tag)
         clock.see(r.stamp)
         guard let o = nodes[r.id] else {
-            nodes[r.id] = Node(op: r, sent: true, out: true, applied: r.dead && r.kind == .line)      // 整段删了的，账上没有也得看看本机有没有这一段
+            nodes[r.id] = Node(op: r, sent: true, out: true, applied: false)      // 删了的也一样：账上没有，文件里可能有（从旧备份来的）
             return
         }
         var m = o
@@ -221,8 +219,9 @@ nonisolated enum Sync {
         for l in old {
             guard let n = nodes[l.id] else { extra[anchor, default: []].append(l); continue }
             if !n.op.dead { anchor = l.id }
-            else if n.applied, face(l, masks[l.id.uuidString] ?? []) != nil {      // 账上早就删了，文件里又冒出来（撤销得晚了）：删掉的编号回不来，换个编号留着，当新说的
-                var g = masks[l.id.uuidString].flatMap { $0.isEmpty ? nil : face(l, $0) } ?? l      // 盖住的字是按编号记的：换了编号就得真换掉
+            else if n.applied, face(l, mask(l, masks)) != nil {      // 账上早就删了，文件里又冒出来（撤销得晚了）：删掉的编号回不来，换个编号留着，当新说的
+                let m = mask(l, masks)
+                var g = m.isEmpty ? l : face(l, m) ?? l      // 盖住的字是按编号记的：换了编号就得真换掉
                 g.id = derive(l.id, n.op.tag)
                 back = true
                 extra[anchor, default: []].append(g)
@@ -233,12 +232,12 @@ nonisolated enum Sync {
             guard let n = nodes[id] else { continue }
             guard !n.op.dead else { done.insert(id); continue }
             let was = mine[id]
-            if n.applied, let was { out.append(was) } else if let b = read(n.op.body) { out.append(wear(b, over: was, masks[id.uuidString] ?? [])) } else if let was { out.append(was); out += extra[id] ?? []; continue } else { continue }
+            if n.applied, let was { out.append(was) } else if let b = read(n.op.body) { out.append(wear(b, over: was, was.map { mask($0, masks) } ?? [])) } else if let was { out.append(was); out += extra[id] ?? []; continue } else { continue }
             done.insert(id)
             out += extra[id] ?? []
         }
         let hid = veiled(nodes, masks)      // 在别的设备上忘掉的：这台上引用它的也去掉
-        for i in out.indices { if let q = out[i].quoteOf, out[i].quote != nil, hid.contains(q) { out[i].quote = nil } }
+        if !hid.isEmpty { for i in out.indices where out[i].quote != nil && out[i].quoteOf.map({ hid.contains($0) }) ?? true { out[i].quote = nil } }      // 早先的引用没记是哪句的：说不准，也去掉
         return (out, done, back)
     }
     /// 在别的设备上盖住过字的那几句（本机盖的不算：本机另有办法）
@@ -246,13 +245,22 @@ nonisolated enum Sync {
 
     // MARK: 一句话传成什么样
 
+    /// 这句现在该盖哪几处：正文已经换成盖过字的那份了，照原文位置记的就不作数；换了以后又忘掉的照样算
+    static func mask(_ l: Page.Line, _ masks: [String: [Range<Int>]]) -> [Range<Int>] {
+        let all = masks[l.id.uuidString] ?? []
+        guard let hid = l.hid, !all.isEmpty else { return all }
+        let old = Set(hid.split(separator: ",").map(String.init))
+        return all.filter { !old.contains(span($0)) }
+    }
+    static func span(_ r: Range<Int>) -> String { "\(r.lowerBound)-\(r.upperBound)" }
+
     /// 投影：给别的设备看的那一份。忘掉的字换成「…」；贴过的记忆、原样的思考、本机排的提醒和任务编号都不带。
     /// 没有内容的回 nil（不传）
     static func face(_ l: Page.Line, _ mask: [Range<Int>]) -> Page.Line? {
         if l.blank, l.trouble == nil, (l.log ?? "").isEmpty { return nil }
         var f = l
         (f.raw, f.by, f.usage, f.thought) = (nil, nil, nil, nil)
-        (f.memo, f.memoAt, f.memoBy, f.felt, f.ears, f.who, f.far) = (nil, nil, nil, nil, nil, nil, nil)
+        (f.memo, f.memoAt, f.memoBy, f.felt, f.ears, f.who, f.far, f.hid) = (nil, nil, nil, nil, nil, nil, nil, nil)
         f.acts = l.acts.map { all in all.map { a in
             var a = a
             (a.ticket, a.spot, a.rule, a.job, a.root, a.gone) = (nil, nil, nil, nil, nil, nil)
@@ -274,9 +282,9 @@ nonisolated enum Sync {
     static func read(_ s: String) -> Page.Line? { try? JSONDecoder().decode(Page.Line.self, from: Data(s.utf8)) }
     /// 引用的那句盖住了字、或者找不到了（改过字会换编号，盖住的字跟着新编号走）：引用也不带。here：这段里现在有哪几句；veiled：别处盖过字的
     static func row(_ l: Page.Line, _ masks: [String: [Range<Int>]], here: Set<UUID>, veiled: Set<UUID> = []) -> Row? {
-        let mine = masks[l.id.uuidString] ?? []
+        let mine = mask(l, masks)
         guard var f = face(l, mine) else { return nil }
-        var hid = mine.map { "\($0.lowerBound)-\($0.upperBound)" }.sorted()
+        var hid = mine.map(span).sorted()
         if f.quote != nil, !masks.isEmpty || !veiled.isEmpty, f.quoteOf.map({ !here.contains($0) || veiled.contains($0) || masks[$0.uuidString]?.isEmpty == false }) ?? true {
             f.quote = nil
             hid.append("q")      // 也算忘掉：要压过别处还带着引用的那条
@@ -300,7 +308,10 @@ nonisolated enum Sync {
         take(\.text); take(\.trouble); take(\.model); take(\.base); take(\.searched); take(\.sources); take(\.pictures); take(\.sight); take(\.at); take(\.when)
         take(\.quote); take(\.quoteOf); take(\.edited); take(\.versions); take(\.pick); take(\.faces); take(\.kin); take(\.voice); take(\.seconds); take(\.call)
         take(\.cue); take(\.log); take(\.files); take(\.meme); take(\.marks); take(\.gave)
-        if seen.text != b.text { (l.raw, l.by, l.memo, l.memoAt, l.memoBy, l.thought) = (nil, nil, nil, nil, nil, nil) }      // 那些是照原来的字写的
+        if seen.text != b.text {      // 那些是照原来的字写的
+            (l.raw, l.by, l.memo, l.memoAt, l.memoBy, l.thought) = (nil, nil, nil, nil, nil, nil)
+            if !mask.isEmpty { l.hid = ((l.hid.map { [$0] } ?? []) + mask.map(span)).joined(separator: ",") }
+        }
         if seen.acts != b.acts {
             let had = Dictionary((was.acts ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
             l.acts = b.acts.map { all in all.map { a in
@@ -335,14 +346,16 @@ nonisolated enum Sync {
 
     /// 是哪台设备写的
     static func author(_ stamp: String) -> String { stamp.split(separator: "-").last.map(String.init) ?? "" }
-    /// 删整段的时候，每台设备说的看到了哪儿为止。之后才说的，说的那台另开一段留着，不跟着没
-    static func seen(_ all: some Sequence<Node>) -> [String: String] {
-        var out: [String: String] = [:]
-        for n in all { let a = author(n.op.born); out[a] = max(out[a] ?? "", n.op.born) }
-        return out
-    }
-    static func seen(_ body: String) -> [String: String] { (try? JSONDecoder().decode([String: String].self, from: Data(body.utf8))) ?? [:] }
 
+    /// 删整段时里面有哪几句，挤成一串：每句 22 个字
+    static func pack(_ ids: some Sequence<UUID>) -> String {
+        write(["seen": Set(ids).map(short).sorted().joined()])
+    }
+    static func seen(_ body: String) -> Set<String> {
+        let s = Array(((try? JSONDecoder().decode([String: String].self, from: Data(body.utf8)))?["seen"] ?? ""))
+        return Set(stride(from: 0, to: s.count - s.count % 22, by: 22).map { String(s[$0..<($0 + 22)]) })
+    }
+    static func short(_ id: UUID) -> String { String(withUnsafeBytes(of: id.uuid) { Data($0) }.base64EncodedString().prefix(22)) }
     /// 从一个编号算出另一个：同样的输入总得同样的编号，做到一半重来也不会多出一份
     static func derive(_ id: UUID, _ salt: String) -> UUID {
         var b = Array(SHA256.hash(data: Data((id.uuidString + salt).utf8)).prefix(16))

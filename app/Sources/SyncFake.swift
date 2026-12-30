@@ -86,13 +86,25 @@ actor SyncFake: SyncWire {
         return Set(names)
     }
 
-    func rise(_ name: String, _ file: URL) async throws { try trip(); if files[name] == nil { files[name] = try Data(contentsOf: file) } }
-    func fetch(_ name: String) async throws -> URL? {
+    func rise(_ all: [String: URL]) async throws -> Set<String> {
         try trip()
-        guard let d = files[name] else { return nil }
-        let u = FileManager.default.temporaryDirectory.appending(path: "fake-" + UUID().uuidString)
-        try d.write(to: u)
-        return u
+        var kept = Set<String>()
+        for (name, file) in all where roll() >= flaky / 4 {
+            if files[name] == nil { files[name] = try Data(contentsOf: file) }
+            kept.insert(name)
+        }
+        return kept
+    }
+    func fetch(_ names: [String]) async throws -> [String: URL] {
+        try trip()
+        var out: [String: URL] = [:]
+        for name in names {
+            guard let d = files[name] else { continue }
+            let u = FileManager.default.temporaryDirectory.appending(path: "fake-" + UUID().uuidString)
+            try d.write(to: u)
+            out[name] = u
+        }
+        return out
     }
 }
 #endif

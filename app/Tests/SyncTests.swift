@@ -126,7 +126,7 @@ struct SyncTests {
     /// 一台设备：真的文件、真的账本，连着假的 iCloud。跟 Home 里那一趟一样走，只是没有界面
     private final class Rig {
         let name: String, dir = SyncTests.tmp(), shelf: Shelf, desk: SyncDesk, wire: SyncFake
-        var entries: [Entry] = [], masks: [String: [Range<Int>]] = [:], forgets = 0, dropped: [(UUID, Int64)] = []
+        var entries: [Entry] = [], masks: [String: [Range<Int>]] = [:], forgets = 0, dropped: [(UUID, [UUID])] = []
         init(_ name: String, _ wire: SyncFake) throws {
             (self.name, self.wire) = (name, wire)
             shelf = Shelf(dir.appending(path: "chats"))
@@ -134,7 +134,7 @@ struct SyncTests {
         }
         deinit { try? FileManager.default.removeItem(at: dir) }
         func lines(_ c: UUID) -> [Page.Line] { shelf.whole(c)?.lines ?? [] }
-        func said(_ c: UUID) -> [String] { lines(c).map { Vault.cover($0.text, masks[$0.id.uuidString] ?? []) + (($0.marks ?? []).isEmpty ? "" : "*") } }
+        func said(_ c: UUID) -> [String] { lines(c).map { Vault.cover($0.text, Sync.mask($0, masks)) + (($0.marks ?? []).isEmpty ? "" : "*") } }
         func save(_ c: UUID, _ all: [Page.Line]) throws {
             var p = shelf.tail(c) ?? Page(id: c, lines: [], owner: "claude")
             let old = shelf.whole(c)?.lines ?? [], same = zip(old, all).enumerated().first { $0.element.0 != $0.element.1 }?.offset ?? min(old.count, all.count)
@@ -144,7 +144,7 @@ struct SyncTests {
             try shelf.save(p, entries, fresh: cut.fresh)
         }
         func drop(_ c: UUID, told: Bool = false) throws {
-            if !told { dropped.append((c, Int64(Date.now.timeIntervalSince1970 * 1000))) }
+            if !told { dropped.append((c, lines(c).map(\.id))) }
             entries.removeAll { $0.id == c }
             try shelf.drop(c, entries)
         }
@@ -152,7 +152,8 @@ struct SyncTests {
         func pass(stop: Int = .max) async throws {
             var step = 0
             func at() throws { step += 1; if step == stop { throw Sync.Snag.broken } }
-            for (c, t) in dropped { try await desk.book.kill(c, at: t) }
+            if try await desk.book.meta("primed") == nil { try await desk.pull(); try await desk.book.set("primed", "1") }
+            for (c, ids) in dropped { try await desk.book.kill(c, seen: ids) }
             dropped = []
             let had = try await desk.book.sigs()
             var clear = Set<UUID>()
@@ -196,10 +197,11 @@ struct SyncTests {
                 try await desk.settle(plan, SyncDesk.Chat(e), sig: sig, masks: masks)
                 try at()
             }
-            try await desk.book.hold(Set(entries.map(\.id)).subtracting(clear))
+            try await desk.book.hold(Set(entries.map(\.id)).subtracting(clear).union(try await desk.book.loose()))
             try await desk.push { true }
             try at()
-            _ = try await desk.fetch()
+            try await desk.book.retry()
+            _ = try await desk.ferryFiles { true }
         }
         func settle() async throws { for _ in 0..<80 { do { try await pass(); return } catch let s as Sync.Snag where s == .offline {} }; Issue.record("一直没连上") }
     }
@@ -308,10 +310,15 @@ struct SyncTests {
         #expect(a.said(c) == ["问", "答"])
         try a.drop(c)
         try await a.pass()
-        // 从同一份备份来的另一台，头一次开同步：那段在这儿也没了；甲没见过这台登记的，另开一段留着，不丢
+        // 从同一份旧备份来的另一台，头一次开同步：早删掉的那段在这儿也没了，不会换个编号又传回来
         try b.save(c, all)
         for _ in 0..<2 { try await b.pass() }
-        #expect(b.shelf.gone(c) && b.entries.count == 1 && b.entries[0].id != c && b.said(b.entries[0].id) == ["问", "答"])
+        #expect(b.shelf.gone(c) && b.entries.isEmpty)
+        // 恢复以后又在里面说过话的：只留那几句
+        let d = try Rig("丙", wire)
+        try d.save(c, all + [Self.l("后来说的"), Self.l("后来答的", mine: false)])
+        for _ in 0..<2 { try await d.pass() }
+        #expect(d.shelf.gone(c) && d.entries.count == 1 && d.said(d.entries[0].id) == ["后来说的", "后来答的"])
     }
 
     /// 引用了一句，那句在别处忘掉了：这台待发的、存着的都不能再带着
@@ -329,6 +336,34 @@ struct SyncTests {
         for _ in 0..<2 { try await b.pass(); try await a.pass() }
         let ops = await wire.ops
         #expect(!ops.values.contains { $0.body.contains("秘密") } && b.lines(c).allSatisfy { $0.quote == nil } && a.said(c) == b.said(c) && b.said(c).count == 4)
+    }
+
+    /// 从同一份备份来的两台，一台早删了一句：头一次开同步，另一台上那句也没了，不会换个编号回来
+    @Test func oldBackupDoesNotRevive() async throws {
+        let wire = SyncFake(), a = try Rig("甲", wire), b = try Rig("乙", wire), c = UUID(), all = (0..<4).map { Self.l("第\($0)句", mine: $0 % 2 == 0) }
+        try a.save(c, all)
+        try await a.pass()
+        try a.save(c, [all[0], all[1]])
+        try await a.pass()
+        try b.save(c, all)
+        for _ in 0..<2 { try await b.pass(); try await a.pass() }
+        #expect(b.said(c) == ["第0句", "第1句"] && a.said(c) == b.said(c))
+    }
+
+    /// 两台各忘掉同一句里不一样的字：整句盖住就停，不来回传个没完
+    @Test func twoVeilsSettle() async throws {
+        let wire = SyncFake(), a = try Rig("甲", wire), b = try Rig("乙", wire), c = UUID(), x = Self.l("abcdefghij")
+        try a.save(c, [x, Self.l("好", mine: false)])
+        try await a.pass()
+        try await b.pass()
+        a.masks[x.id.uuidString] = [4..<5]; a.forgets += 1
+        b.masks[x.id.uuidString] = [7..<8]; b.forgets += 1
+        for _ in 0..<4 { try await a.pass(); try await b.pass() }
+        let was = await wire.names
+        for _ in 0..<3 { try await a.pass(); try await b.pass() }
+        let now = await wire.names, ops = await wire.ops
+        #expect(was == now && a.said(c) == b.said(c) && !ops.values.contains { $0.body.contains("e") && $0.body.contains("abcd") || $0.body.contains("hij") })
+        #expect(Vault.cover("一二三", [1..<2]) == "…二三", "落在一个字中间：整个字盖住")
     }
 
     /// 图和语音跟着走；删了那句，别处的也清掉

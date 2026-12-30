@@ -54,6 +54,7 @@ import UserNotifications
     var seconds = 0.0
     var hearing = false                         // 语音条还在转字
     @ObservationIgnored var far = false         // 在别的设备上说的，同步过来的
+    @ObservationIgnored var hid: String?        // 正文是别的设备合好的、盖过字的（见 Page.Line.hid）
     @ObservationIgnored var kb = ""             // 这一回她提到关键词带上的知识库条目（不存：只跟着这一回）
     var gate = false                            // 群里补话的：第一行先写 SAY 或 PASS，那行不给人看
     /// 给人看的字：补话的那行 SAY / PASS 藏起来
@@ -85,7 +86,7 @@ import UserNotifications
         cue = l.cue ?? false
         log = l.log ?? ""
         (voice, seconds) = (l.voice ?? "", l.seconds ?? 0)
-        far = l.far ?? false
+        (far, hid) = (l.far ?? false, l.hid)
     }
     var empty: Bool { text.isEmpty && acts.isEmpty && pictures.isEmpty && files.isEmpty && meme.isEmpty && voice.isEmpty && gave == nil }
     /// Claude 在官方那边搜到一半停了一下，还一个字没说：没什么可看的，可下一次要原样带回去，它才接得上
@@ -1027,7 +1028,7 @@ import UserNotifications
 
     /// told：在别的设备上删的，同步过来的
     func drop(_ one: UUID, told: Bool = false) {
-        if !told { Sync.note(dropped: one) }      // 先记下是对方删的，再删文件
+        if !told { Sync.note(dropped: one, seen: disk.sync { shelf.page(one)?.lines.map(\.id) ?? [] }) }      // 先记下是对方删的、删的时候里面有哪几句，再删文件
         Task { await Notify.drop(chat: one) }
         Ringer.drop(chat: one)
         Scout.remove(chat: one)      // 这段里要跟进的不再替它查
@@ -2192,6 +2193,7 @@ import UserNotifications
         if !b.ears.isEmpty { l.ears = b.ears }
         if !b.felt.isEmpty { l.felt = b.felt }
         if b.far { l.far = true }
+        l.hid = b.hid
         return l
     }
 

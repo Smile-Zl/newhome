@@ -459,7 +459,9 @@ actor Vault {
         let bytes = Array(text.utf8)
         var out: [UInt8] = [], at = 0
         for c in cuts.sorted(by: { $0.lowerBound < $1.lowerBound }) {
-            let s = max(at, min(c.lowerBound, bytes.count)), e = max(s, min(c.upperBound, bytes.count))
+            var s = max(at, min(c.lowerBound, bytes.count)), e = max(s, min(c.upperBound, bytes.count))
+            while s > at, s < bytes.count, bytes[s] & 0xC0 == 0x80 { s -= 1 }      // 落在一个字中间：整个字盖住，不切成乱码
+            while e < bytes.count, e > 0, bytes[e] & 0xC0 == 0x80 { e += 1 }
             out += bytes[at..<s]
             out += Array("…".utf8)
             at = e

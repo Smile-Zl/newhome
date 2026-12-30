@@ -73,6 +73,7 @@ nonisolated struct Page: Codable, Identifiable, Equatable, Sendable {
         var gave: FaceNote?       // AI 这段回复给对方哪句贴了什么
         var felt: [FaceNote]?     // 跟着这句告诉 AI 的：这之前给它哪句贴了什么
         var far: Bool?            // 在别的设备上说的，同步过来的：这台不拿它整理记忆（那台会整理；在那边忘掉了，这边也不会还记着）
+        var hid: String?          // 正文已经换成别的设备合好的、盖过字的那份：本机照原文位置记的这几处（起-止，逗号隔开）不再照着盖
         /// 没有内容的（通话记录、还没写出来的）：跟 Bubble.empty 一个意思
         var blank: Bool { text.isEmpty && (acts ?? []).isEmpty && (pictures ?? []).isEmpty && (files ?? []).isEmpty && (meme ?? "").isEmpty && (voice ?? "").isEmpty && gave == nil }
     }

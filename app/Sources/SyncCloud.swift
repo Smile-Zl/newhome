@@ -11,9 +11,10 @@ nonisolated protocol SyncWire: Sendable {
     func put(_ ops: [Sync.Op]) async throws -> Set<String>
     /// 删掉旧的。回：哪几条确实没了
     func drop(_ names: [String]) async throws -> Set<String>
-    func rise(_ name: String, _ file: URL) async throws
-    /// 取一个文件，放到临时的地方；上面还没有是 nil
-    func fetch(_ name: String) async throws -> URL?
+    /// 传几个文件。回：哪几个已经在上面了
+    func rise(_ files: [String: URL]) async throws -> Set<String>
+    /// 取几个文件，放到临时的地方。上面还没有的不在里面
+    func fetch(_ names: [String]) async throws -> [String: URL]
 }
 
 nonisolated extension Sync {
@@ -108,20 +109,34 @@ nonisolated struct SyncCloud: SyncWire {
         } catch { throw SyncCloud.why(error) }
     }
 
-    func rise(_ name: String, _ file: URL) async throws {
-        let rec = CKRecord(recordType: "Blob", recordID: CKRecord.ID(recordName: "F" + name, zoneID: SyncCloud.zone))
-        rec["f"] = CKAsset(fileURL: file)
-        do { _ = try await db.save(rec) } catch {
-            if (error as? CKError)?.code == .serverRecordChanged { return }      // 已经有了
-            throw SyncCloud.why(error)
+    func rise(_ files: [String: URL]) async throws -> Set<String> {
+        let all = files.map { name, file in
+            let r = CKRecord(recordType: "Blob", recordID: CKRecord.ID(recordName: "F" + name, zoneID: SyncCloud.zone))
+            r["f"] = CKAsset(fileURL: file)
+            return r
         }
+        do {
+            let r = try await db.modifyRecords(saving: all, deleting: [], savePolicy: .ifServerRecordUnchanged, atomically: false)
+            var kept = Set<String>()
+            for (id, one) in r.saveResults {
+                switch one {
+                case .success: kept.insert(String(id.recordName.dropFirst()))
+                case .failure(let e):
+                    if (e as? CKError)?.code == .serverRecordChanged { kept.insert(String(id.recordName.dropFirst())) }      // 已经有了
+                    else if [.full, .signedOut, .offline, .gone].contains(SyncCloud.why(e)) { throw e }      // 不是这一张的事：这一趟都停
+                }
+            }
+            return kept
+        } catch { throw SyncCloud.why(error) }
     }
 
-    func fetch(_ name: String) async throws -> URL? {
-        do { return (try await db.record(for: CKRecord.ID(recordName: "F" + name, zoneID: SyncCloud.zone))["f"] as? CKAsset)?.fileURL } catch {
-            if (error as? CKError)?.code == .unknownItem { return nil }
-            throw SyncCloud.why(error)
-        }
+    func fetch(_ names: [String]) async throws -> [String: URL] {
+        do {
+            let r = try await db.records(for: names.map { CKRecord.ID(recordName: "F" + $0, zoneID: SyncCloud.zone) }, desiredKeys: ["f"])
+            var out: [String: URL] = [:]
+            for (id, one) in r { if case .success(let rec) = one, let u = (rec["f"] as? CKAsset)?.fileURL { out[String(id.recordName.dropFirst())] = u } }
+            return out
+        } catch { throw SyncCloud.why(error) }
     }
 
     // MARK: 一条记录

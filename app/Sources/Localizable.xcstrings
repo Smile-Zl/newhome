@@ -20113,6 +20113,34 @@
         }
       }
     },
+    "正在同步，剩余 %lld 项": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Syncing, %lld item left"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Syncing, %lld items left"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在同步，剩余 %lld 项"
+          }
+        }
+      }
+    },
     "正在处理": {
       "localizations": {
         "en": {
