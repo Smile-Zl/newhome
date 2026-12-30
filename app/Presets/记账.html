@@ -24,12 +24,12 @@ input::placeholder{color:var(--sec)}
 .sum .lab{font-size:13px;color:var(--sec)}
 .sum b{display:block;font-size:34px;font-weight:700;letter-spacing:.3px;margin:2px 0 4px;font-variant-numeric:tabular-nums}
 #inc{font-size:13px;color:var(--sec)}
-.bars{display:flex;flex-direction:column;gap:7px;margin-top:12px}
-.bar{display:flex;align-items:center;gap:10px;font-size:13px}
-.bar span{width:30px;color:var(--sec)}
-.bar i{flex:1;height:6px;border-radius:3px;background:var(--fill);overflow:hidden}
+.bars{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:7px 10px;margin-top:12px}
+.bar{display:contents;font-size:13px}
+.bar span{max-width:38vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--sec)}
+.bar i{height:6px;border-radius:3px;background:var(--fill);overflow:hidden}
 .bar i u{display:block;height:100%;background:var(--accent);border-radius:3px}
-.bar em{font-style:normal;width:70px;text-align:right;color:var(--sec);font-variant-numeric:tabular-nums}
+.bar em{font-style:normal;min-width:60px;text-align:right;color:var(--sec);font-variant-numeric:tabular-nums}
 form{padding:14px 16px;display:flex;flex-direction:column;gap:12px}
 input.amt{font-size:34px;font-weight:600;font-variant-numeric:tabular-nums;padding:4px 0}
 .cats{display:flex;flex-wrap:wrap;gap:8px}

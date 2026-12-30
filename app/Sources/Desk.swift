@@ -369,6 +369,14 @@ struct Desk: View {
         bringing += 1
     }
 
+    /// 输入框里那句「给 DeepSeek 发消息」：外文名两边空一格，中文名不空
+    nonisolated static func hint(_ name: String) -> String {
+        let s = String(localized: "给 \(name) 发消息")
+        guard Locale.chinese else { return s }
+        func han(_ c: Character?) -> Bool { c?.unicodeScalars.first.map { (0x4E00...0x9FFF).contains($0.value) } == true }
+        return s.replacingOccurrences(of: " \(name) ", with: (han(name.first) ? "" : " ") + name + (han(name.last) ? "" : " "))
+    }
+
     private var bar: some View {
         HStack(spacing: 0) {
             // 跟聊天里的加号一样三样；选好以后进对话，东西已经挂在输入框上
@@ -381,7 +389,7 @@ struct Desk: View {
                     .frame(width: 44, height: 50).contentShape(.rect)
             }
             .accessibilityLabel("添加")
-            TextField(home.mind.map { String(localized: "给 \($0.name) 发消息") } ?? String(localized: "输入消息"), text: $text)
+            TextField(home.mind.map { Desk.hint($0.name) } ?? String(localized: "输入消息"), text: $text)
                 .focused($typing)
                 .accessibilityIdentifier("首页.输入框")
                 .submitLabel(.send)

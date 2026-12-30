@@ -2729,6 +2729,11 @@ struct CoreTests {
         #expect(p.buttonStyle == "glass" && p.sendIcon == "🐱" && p.act == "italic" && p.callStyle == "avatar" && p.worksView == "list")
     }
 
+    @Test func 首页那句中文名不空格() {
+        guard Locale.chinese else { return }
+        #expect(Desk.hint("小满") == "给小满发消息" && Desk.hint("DeepSeek") == "给 DeepSeek 发消息" && Desk.hint("GPT 小助手") == "给 GPT 小助手发消息")
+    }
+
     @Test func 它和连接分开() {
         var m = Mind(id: "claude", name: "小树", base: "x", style: .claude, models: ["a"], model: "a")
         #expect(m.keyID == "claude")

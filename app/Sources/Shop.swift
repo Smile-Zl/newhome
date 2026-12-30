@@ -29,7 +29,7 @@ extension Shop {
 
     /// 首页：日程、一张照片、便签、倒数日
     @MainActor static func slabs(_ photo: String) -> [Slab] {
-        let up = UIDevice.current.userInterfaceIdiom == .pad ? 1.25 : 0      // iPad 的格子大：往上收，一屏放得下
+        let up = UIDevice.current.userInterfaceIdiom == .pad ? 1.25 : 0.85      // 往上收，倒数日的数字不被输入框挡住；iPad 的格子大，多收一点
         let all = [Slab(kind: .timeline, w: 4, h: 2, x: 0, y: 0),
          Slab(kind: .photo, text: l("周末的山", "Weekend hike"), photo: photo, turn: -4, x: 0, y: 2.25, style: "polaroid", tape: "#F2D6A2"),
          Slab(kind: .note, text: l("带给小雨\n· 那本书\n· 陶瓷杯\n· 桂花糕", "For Emma\n· that novel\n· ceramic mug\n· ginger cookies"), turn: 2.5, x: 2, y: 2.4, style: "lined"),
@@ -115,7 +115,13 @@ extension Home {
                                        say(false, l("都安排好了，两点提醒你出门，伞也写进去了。", "All set. I’ll remind you at 2 to head out, umbrella included."))], who: "one", last: l("都安排好了，两点提醒你出门", "All set. I’ll remind you at 2"))
         case "app":
             guard let p = Preset.all.first(where: { $0.name == "记账" }) else { return }
-            _ = await install(p)
+            for t in things where p.names.contains(t.name) { bin(t) }      // 上一趟是另一种语言装的，名字不对
+            guard let u = Bundle.main.url(forResource: p.name, withExtension: "html", subdirectory: "Presets"), var html = try? String(contentsOf: u, encoding: .utf8) else { return }
+            if Locale.chinese {      // 模拟器的系统是英文，网页的日期框跟着写英文；中文的手机上是这个样子
+                html = html.replacingOccurrences(of: #"<input id="day" type="date""#, with: #"<input id="day""#)
+                    .replacingOccurrences(of: "$('#day').value=x?x.d:ymd(new Date())", with: #"$('#day').value=(x?x.d:ymd(new Date())).replace(/(\d+)-0?(\d+)-0?(\d+)/,'$1年$2月$3日')"#)
+            }
+            _ = await make(["name": p.called, "kind": "page", "html": html])
             guard let t = made(p.called) else { return }
             let cal = Calendar.current, today = cal.component(.day, from: now), f = DateFormatter()
             (f.locale, f.dateFormat) = (Locale(identifier: "en_US_POSIX"), "yyyy-MM-dd")
@@ -132,6 +138,7 @@ extension Home {
             play(t)
         case "memory":
             guard let vault else { return }
+            for m in (try? await vault.all(nil)) ?? [] { try? await vault.forget(m.id, expect: m.rev, purge: true, by: "user") }      // 上一趟是另一种语言记的
             let all: [(String, Memo.Kind, Bool)] = [(l("对海鲜过敏，点菜时要避开", "Allergic to shellfish; avoid it when ordering"), .fact, true), (l("在准备一家卖陶瓷杯的小店，明年三月开张", "Opening a small ceramics shop next March"), .fact, false),
                                                     (l("每周二、周四晚上去游泳", "Swims on Tuesday and Thursday evenings"), .fact, false), (l("喜欢短句，不喜欢感叹号", "Prefers short sentences and no exclamation points"), .preference, false),
                                                     (l("上午十点以前不安排会议", "No meetings before 10 a.m."), .preference, false), (l("妈妈的生日是 4 月 12 日", "Mom’s birthday is April 12"), .fact, false), (l("出差习惯坐靠窗的位置", "Likes a window seat when traveling"), .preference, false)]
@@ -157,9 +164,9 @@ extension Home {
             (done.run, done.state, done.by, done.took, done.active) = ("c.1", "done", first, 184, false)
             (done.files, done.words) = ([l("报价对比.xlsx", "Quote Comparison.xlsx")], "")
             Jobs.shared.put(["g": going, "c": done])
-            seat(l("周报", "Weekly report"), [say(true, l("把三家的报价做成一张表", "Put the three quotes into one spreadsheet")), say(false, "", [job("c", l("整理报价", "Compare Quotes"))]),
-                                            say(false, l("做好了。第二家最便宜，但要多等一周。", "Done. The second one is cheapest, but takes a week longer.")),
-                                            say(true, l("再把这周的资料整理成一份文档", "Now turn this week’s files into one document")), say(false, l("好，交给电脑了。", "On it. Your computer is working on this."), [job("g", l("整理本周资料", "Organize This Week"))])], who: "one", last: l("好，交给电脑了。", "On it. Your computer is working on this."))
+            seat(l("周报", "Weekly report"), [say(true, l("把三家的报价做成一张表", "Compare these three quotes")), say(false, "", [job("c", l("整理报价", "Compare Quotes"))]),
+                                            say(false, l("做好了。第二家最便宜，但要多等一周。", "Done. The second is cheapest but a week slower.")),
+                                            say(true, l("再把这周的资料整理成一份文档", "Now write up this week’s files")), say(false, l("好，交给电脑了。", "On it. Your computer is working on this."), [job("g", l("整理本周资料", "Organize This Week"))])], who: "one", last: l("好，交给电脑了。", "On it. Your computer is working on this."))
         case "look":
             let act = Act(id: "l", name: "change_look", input: JSON.write(["looks": Shop.looks]), result: "摆出来了，等对方挑")
             seat(l("换个样子", "New look"), [say(true, l("换个安静一点的样子", "Give this a calmer look")), say(false, l("挑了四种，喜欢哪个点一下就换上。", "Here are four. Tap one to use it."), [act])], who: "one", last: l("挑了四种，喜欢哪个点一下就换上", "Here are four. Tap one to use it"))

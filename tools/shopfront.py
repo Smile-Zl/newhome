@@ -6,11 +6,11 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 src, dst = sys.argv[1], sys.argv[2]
 PAGES = [('home', '你的 AI，你的空间', 'Your AI, your space'),
-         ('act', '说一句，就安排好', 'Say it once. It’s arranged.'),
+         ('act', '说一句，就安排好', 'Say it once. Done.'),
          ('app', '需要什么工具，让它做', 'Need a tool? Just ask.'),
-         ('computer', '费时的事，交给电脑', 'Long tasks run on your computer'),
-         ('memory', '它记得，你随时能改', 'It remembers. You stay in control.'),
-         ('group', '几个 AI，一起商量', 'Several AIs, one conversation'),
+         ('computer', '费时的事，交给电脑', 'Let your computer do it'),
+         ('memory', '它记得，你随时能改', 'Memory you control'),
+         ('group', '几个 AI，一起商量', 'Several AIs, one chat'),
          ('look', '换成喜欢的样子', 'Make it yours')]
 SIZE = {'iPhone': (1206, 2622), 'iPad': (2064, 2752)}
 GROUND, INK, EDGE = '#F5F5F7', '#1D1D1F', '#1D1D1F'
@@ -23,7 +23,15 @@ def round_mask(size, r):
     return m.resize(size, Image.LANCZOS)
 
 
-def one(shot, title, kind):
+def fit(titles, kind):
+    """这一套标题用同一个字号：最长的那句放得下为准"""
+    W, n = SIZE[kind][0], 104 if kind == 'iPhone' else 132
+    d = ImageDraw.Draw(Image.new('RGB', (8, 8)))
+    while any((lambda b: b[2] - b[0])(d.textbbox((0, 0), t, font=ImageFont.truetype(FONT, n))) > W * .86 for t in titles): n -= 2
+    return n
+
+
+def one(shot, title, kind, n):
     W, H = SIZE[kind]
     phone = kind == 'iPhone'
     out = Image.new('RGB', (W, H), GROUND)
@@ -38,23 +46,20 @@ def one(shot, title, kind):
     out.paste(Image.new('RGB', (W, H), '#8A8A92'), (0, 0), shade.filter(ImageFilter.GaussianBlur(44)))
     out.paste(Image.new('RGB', body, EDGE), (x, y), round_mask(body, r + ring))
     out.paste(shot.resize((w, h), Image.LANCZOS), (x + ring, y + ring), round_mask((w, h), r))
-    d, n = ImageDraw.Draw(out), 104 if phone else 132
-    while True:      # 一行放不下就小一点
-        f = ImageFont.truetype(FONT, n)
-        a, b, c, e = d.textbbox((0, 0), title, font=f)
-        if c - a <= W * .86: break
-        n -= 2
-    d.text(((W - (c - a)) / 2 - a, (top - (e - b)) / 2 - b + H * .012), title, font=f, fill=INK)
+    d, f = ImageDraw.Draw(out), ImageFont.truetype(FONT, n)
+    a, _, c, _ = d.textbbox((0, 0), title, font=f)
+    d.text(((W - (c - a)) / 2 - a, top / 2 + H * .012), title, font=f, fill=INK, anchor='lm')      # 按字的基线对齐，几张的标题一样高
     return out
 
 
 made = 0
 for kind in SIZE:
+    sizes = {'中': fit([p[1] for p in PAGES], kind), '英': fit([p[2] for p in PAGES], kind)}
     for i, (page, zh, en) in enumerate(PAGES, 1):
         for lang, title in (('中', zh), ('英', en)):
             p = os.path.join(src, f'商-{kind}-{lang}-{page}.png')
             if not os.path.exists(p): continue
             os.makedirs(os.path.join(dst, kind + '-' + lang), exist_ok=True)
-            one(Image.open(p).convert('RGB'), title, kind).save(os.path.join(dst, kind + '-' + lang, f'{i}-{page}.png'), optimize=True)
+            one(Image.open(p).convert('RGB'), title, kind, sizes[lang]).save(os.path.join(dst, kind + '-' + lang, f'{i}-{page}.png'), optimize=True)
             made += 1
 print('做了', made, '张')
