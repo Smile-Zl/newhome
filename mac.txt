@@ -1,0 +1,22 @@
+ProductName:		macOS
+ProductVersion:		27.0.1
+BuildVersion:		26A434
+Xcode 27.3
+Build version 27C47
+swift-driver version: 1.168.6 Apple Swift version 6.4.4 (swiftlang-6.4.4.3.6 clang-2100.5.3.3)
+Target: arm64-apple-macosx27.0.0
+    iPhone 18 Pro (60A4A74A-640F-4600-ABC5-2D85354622DE) (Shutdown) 
+    iPhone 18 Pro Max (F009E434-8C1E-4D9B-B5D1-8995E032D0AB) (Shutdown) 
+    iPhone 17e (FEE5AA99-E41B-40E7-94AA-3E9AAFF2632B) (Shutdown) 
+    iPhone Air (B883A340-82CD-4A04-82B4-3E4F736D7CE5) (Shutdown) 
+    iPhone 17 (67A19394-84B0-410F-B0E3-A58B4380B622) (Shutdown) 
+    iPhone Duo (02705C03-0C87-48E3-9E18-DA670F27CAE9) (Shutdown) 
+    iPhone Duo (76F23A9A-4125-41F1-BB30-303F85A79E46) (Shutdown) 
+    iPhone 18 Pro Max (8032D466-0CD8-413E-84DF-4E303703E126) (Shutdown) 
+    iPhone 17e (E0512A00-C77B-4564-9BF2-EE24E6EBFC23) (Shutdown) 
+    iPhone Air (148FB4DA-67C9-427F-9871-08BCB3F2B4B4) (Shutdown) 
+    iPhone 17 (05C22DCA-6EC8-42A1-8643-809849D2E8EC) (Shutdown) 
+    iPhone 18 Pro (F852F897-E237-4900-A00E-504F5C61EED1) (Shutdown) 
+Beginning asset download...
+Downloading... (42.1 MB of 838.9 MB downloaded)Downloading... (168.1 MB of 838.9 MB downloaded)Downloading... (252.2 MB of 838.9 MB downloaded)Downloading... (378.3 MB of 838.9 MB downloaded)Downloading... (504.7 MB of 838.9 MB downloaded)Downloading... (589.2 MB of 838.9 MB downloaded)Downloading... (673.1 MB of 838.9 MB downloaded)Downloading... (757.4 MB of 838.9 MB downloaded)Downloading... (799.5 MB of 838.9 MB downloaded)Downloading... (799.5 MB of 838.9 MB downloaded)Downloaded asset to: /System/Library/AssetsV2/com_apple_MobileAsset_MetalToolchain/1a650be151348a08b72a7b42ba48eda416932b4c.asset/AssetData/Restore/022-22771-052.dmg
+Done downloading: Metal Toolchain 27C47.

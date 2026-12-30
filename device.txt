@@ -1,0 +1,62 @@
+== device 错误
+== device 我们自己的警告
+/Users/runner/work/newhome/newhome/app/Shared/Sky.swift:69:41: warning: 'CLGeocoder' was deprecated in iOS 26.0: Use MapKit [#DeprecatedDeclaration]
+/Users/runner/work/newhome/newhome/app/Shared/Sky.swift:70:208: warning: 'cancelGeocode()' was deprecated in iOS 26.0: Use MKGeocodingRequest [#DeprecatedDeclaration]
+/Users/runner/work/newhome/newhome/app/Shared/Sky.swift:70:79: warning: 'geocodeAddressString(_:in:preferredLocale:)' was deprecated in iOS 26.0: Use MKGeocodingRequest [#DeprecatedDeclaration]
+/Users/runner/work/newhome/newhome/app/Sources/Client.swift:935:13: warning: variable 'p' was never mutated; consider changing to 'let' constant [#VariableNeverMutated]
+/Users/runner/work/newhome/newhome/app/Sources/Cloud.swift:102:5: warning: 'nonisolated(unsafe)' is unnecessary for a constant with 'Sendable' type 'DateFormatter', consider removing it
+/Users/runner/work/newhome/newhome/app/Sources/Db.swift:90:71: warning: Nul character embedded in middle of file (in target 'Newhome' from project 'Newhome')
+/Users/runner/work/newhome/newhome/app/Sources/Db.swift:90:71: warning: nul character embedded in middle of file
+/Users/runner/work/newhome/newhome/app/Sources/DecorEdit.swift:397:80: warning: main actor-isolated property 'now' can not be referenced from a Sendable closure
+/Users/runner/work/newhome/newhome/app/Sources/Deed.swift:167:34: warning: 'init(placemark:)' was deprecated in iOS 26.0: Use init(location:address:) [#DeprecatedDeclaration]
+/Users/runner/work/newhome/newhome/app/Sources/Deed.swift:167:55: warning: 'MKPlacemark' was deprecated in iOS 26.0: Use MKMapItem's location, address and addressRepresentations properties instead. Use MKAddressRepresentations for formatted address strings for MapKit provided MKMapItems [#DeprecatedDeclaration]
+/Users/runner/work/newhome/newhome/app/Sources/Deed.swift:168:25: warning: 'init(placemark:)' was deprecated in iOS 26.0: Use init(location:address:) [#DeprecatedDeclaration]
+/Users/runner/work/newhome/newhome/app/Sources/Deed.swift:168:46: warning: 'MKPlacemark' was deprecated in iOS 26.0: Use MKMapItem's location, address and addressRepresentations properties instead. Use MKAddressRepresentations for formatted address strings for MapKit provided MKMapItems [#DeprecatedDeclaration]
+/Users/runner/work/newhome/newhome/app/Sources/Home.swift:1339:37: warning: 'weak' ownership of capture 'self' differs from implicitly-captured strong reference in outer scope [#ImplicitStrongCapture]
+/Users/runner/work/newhome/newhome/app/Sources/Locator.swift:79:9: warning: 'nonisolated(unsafe)' is unnecessary for a constant with 'Sendable' type 'CLLocation?', consider removing it
+/Users/runner/work/newhome/newhome/app/Sources/Locator.swift:89:28: warning: 'CLGeocoder' was deprecated in iOS 26.0: Use MapKit [#DeprecatedDeclaration]
+/Users/runner/work/newhome/newhome/app/Sources/Locator.swift:89:41: warning: 'reverseGeocodeLocation(_:preferredLocale:)' was deprecated in iOS 26.0: Use MKReverseGeocodingRequest [#DeprecatedDeclaration]
+/Users/runner/work/newhome/newhome/app/Sources/Mcp.swift:356:58: warning: cannot use struct 'WebAuthenticationSession' in a property declaration member of a type not marked '@_implementationOnly'; '_AuthenticationServices_SwiftUI' was not imported by this file
+/Users/runner/work/newhome/newhome/app/Sources/Mcp.swift:426:58: warning: cannot use struct 'WebAuthenticationSession' in a property declaration member of a type not marked '@_implementationOnly'; '_AuthenticationServices_SwiftUI' was not imported by this file
+/Users/runner/work/newhome/newhome/app/Sources/McpLogin.swift:314:55: warning: 'weak' ownership of capture 'self' differs from implicitly-captured strong reference in outer scope [#ImplicitStrongCapture]
+/Users/runner/work/newhome/newhome/app/Sources/Memes.swift:286:32: warning: main actor-isolated property 'busy' can not be referenced from a nonisolated context
+/Users/runner/work/newhome/newhome/app/Sources/Near.swift:59:23: warning: 'placemark' was deprecated in iOS 26.0: Use location, address and addressRepresentations instead [#DeprecatedDeclaration]
+/Users/runner/work/newhome/newhome/app/Sources/Near.swift:60:133: warning: 'placemark' was deprecated in iOS 26.0: Use location, address and addressRepresentations instead [#DeprecatedDeclaration]
+/Users/runner/work/newhome/newhome/app/Sources/Near.swift:60:64: warning: 'placemark' was deprecated in iOS 26.0: Use location, address and addressRepresentations instead [#DeprecatedDeclaration]
+/Users/runner/work/newhome/newhome/app/Sources/Net.swift:40:26: warning: 'init(cString:)' is deprecated: Use String(decoding: array, as: UTF8.self) instead, after truncating the null termination. [#DeprecatedDeclaration]
+/Users/runner/work/newhome/newhome/app/Sources/Poster.swift:175:9: warning: 'nonisolated(unsafe)' is unnecessary for a constant with 'Sendable' type 'CGImage', consider removing it
+/Users/runner/work/newhome/newhome/app/Sources/Studio.swift:180:27: warning: 'where' only applies to the second pattern match in this 'case'
+/Users/runner/work/newhome/newhome/app/Sources/Tweak.swift:637:28: warning: will never be executed
+/Users/runner/work/newhome/newhome/app/Sources/Vault.swift:299:21: warning: result of call to 'changeIn(_:expect:_:_:quotes:by:reason:at:)' is unused [#NoUsage]
+== device 测试
+== device 末尾
+2026-12-30 10:13:53.859 appintentsnltrainingprocessor[39045:97561] Application name 'Yowo' for zh-Hans
+2026-12-30 10:13:53.879 appintentsnltrainingprocessor[39045:97561] Generated AppIntents SSU YAML files in file:///Users/runner/work/newhome/newhome/app/build/Build/Intermediates.noindex/Newhome.build/Release-iphoneos/Newhome.build/ssu/
+2026-12-30 10:13:53.880 appintentsnltrainingprocessor[39045:97561] Copied AppIntents SSU YAML files to file:///Users/runner/work/newhome/newhome/app/build/Build/Products/Release-iphoneos/Newhome.app/Metadata.appintents/
+Archiving all locales.
+[------------------------------------------------------------] 0% archiving en[🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢------------------------------] 50% archived en[🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢------------------------------
+/Users/runner/work/newhome/newhome/app/build/Build/Products/Release-iphoneos/Newhome.app/en.lproj/nlu.appintents/591bb551d2c7b9382a365735a48ec4fc.version
+/Users/runner/work/newhome/newhome/app/build/Build/Products/Release-iphoneos/Newhome.app/zh-Hans.lproj/nlu.appintents
+/Users/runner/work/newhome/newhome/app/build/Build/Products/Release-iphoneos/Newhome.app/zh-Hans.lproj/nlu.appintents/4a1499a9fab0ae9eeea258ccd206794f.version
+
+
+RegisterExecutionPolicyException /Users/runner/work/newhome/newhome/app/build/Build/Products/Release-iphoneos/Newhome.app (in target 'Newhome' from project 'Newhome')
+    cd /Users/runner/work/newhome/newhome/app
+    builtin-RegisterExecutionPolicyException /Users/runner/work/newhome/newhome/app/build/Build/Products/Release-iphoneos/Newhome.app
+
+Validate /Users/runner/work/newhome/newhome/app/build/Build/Products/Release-iphoneos/Newhome.app (in target 'Newhome' from project 'Newhome')
+    cd /Users/runner/work/newhome/newhome/app
+    builtin-validationUtility /Users/runner/work/newhome/newhome/app/build/Build/Products/Release-iphoneos/Newhome.app -shallow-bundle -infoplist-subpath Info.plist
+
+Touch /Users/runner/work/newhome/newhome/app/build/Build/Products/Release-iphoneos/Newhome.app (in target 'Newhome' from project 'Newhome')
+    cd /Users/runner/work/newhome/newhome/app
+    /usr/bin/touch -c /Users/runner/work/newhome/newhome/app/build/Build/Products/Release-iphoneos/Newhome.app
+
+PruneExplicitPrecompiledModules /Users/runner/work/newhome/newhome/app/build/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules
+
+PruneExplicitPrecompiledModules /Users/runner/work/newhome/newhome/app/build/Build/Intermediates.noindex/ExplicitPrecompiledModules
+
+PruneExplicitPrecompiledModules /Users/runner/work/newhome/newhome/app/build/SDKExplicitPrecompiledModules
+
+** BUILD SUCCEEDED **
+
