@@ -428,32 +428,58 @@ struct SyncTests {
         #expect(b.shelf.tail(c)?.parts == parts && b.said(c).last == "新的" && b.entries[0].title == "周末" && b.entries[0].pinned == true && b.shelf.tail(c)?.name == "周末")
     }
 
-    /// 真的走 Home 那一趟：开着的那段，别的设备上说的自己出来；没变的气泡还是原来那个
-    @MainActor @Test func openTalkGrows() async throws {
-        let wire = SyncFake(), a = try Rig("甲", wire), dir = Self.tmp(), home = Home(shelf: Shelf(dir)), deck = SyncDeck.shared
-        defer { deck.close(); deck.wire = nil; try? FileManager.default.removeItem(at: dir) }
-        deck.wire = wire
-        deck.open()
-        let c = UUID()
-        try a.save(c, [Self.l("问", 10), Self.l("答", mine: false, 11)])
-        try await a.pass()
-        for _ in 0..<30 where home.entries.isEmpty { await home.syncOnce() }
-        #expect(home.entries.first?.id == c && deck.why == nil)
-        home.open(c)
-        #expect(home.bubbles.map(\.text) == ["问", "答"] && home.bubbles.allSatisfy(\.far))
-        let was = home.bubbles[0]
-        try a.save(c, a.lines(c) + [Self.l("又问", 20), Self.l("又答", mine: false, 21)])
-        try await a.pass()
-        for _ in 0..<30 where home.bubbles.count < 4 { await home.syncOnce() }
-        #expect(home.bubbles.map(\.text) == ["问", "答", "又问", "又答"] && home.bubbles[0] === was)
-        home.bubbles[1].marks = [FaceMark(face: "👍")]
-        home.save()
-        for _ in 0..<30 where a.lines(c)[1].marks == nil { await home.syncOnce(); try await a.pass() }
-        #expect(a.lines(c)[1].marks?.first?.face == "👍" && a.lines(c).count == 4)
-        // 换了 Apple 账户：自己停下来，本机的一句不动
-        await wire.set(me: "别人")
-        await home.syncOnce()
-        #expect(!Sync.on && deck.why == .account && home.bubbles.count == 4 && home.entries.count == 1)
+    /// 这两条用的是整个 App 共用的那个同步开关：挨个跑
+    @Suite(.serialized) struct Live {
+        /// 头一回打开：别的设备上的旧对话照时间插进来，不顶到上面；置顶的还在最上面。有新消息的才往上挪
+        @MainActor @Test func oldTalksKeepTheirPlace() async throws {
+            let wire = SyncFake(), a = try Rig("甲", wire), dir = SyncTests.tmp(), shelf = Shelf(dir), deck = SyncDeck.shared
+            defer { deck.close(); deck.wire = nil; try? FileManager.default.removeItem(at: dir) }
+            let mine = [(UUID(), 100.0), (UUID(), 50.0)], theirs = [(UUID(), 70.0), (UUID(), 30.0), (UUID(), 120.0), (UUID(), 10.0)]
+            let list = mine.map { Entry(id: $0.0, title: "本机\(Int($0.1))", date: Date(timeIntervalSince1970: $0.1), who: "claude") }
+            for (c, t) in mine { try shelf.save(Page(id: c, lines: [SyncTests.l("本机\(Int(t))", t)], owner: "claude"), list) }
+            for (c, t) in theirs { try a.save(c, [SyncTests.l("那台\(Int(t))", t)]) }
+            let i = try #require(a.entries.firstIndex { $0.id == theirs[3].0 })
+            a.entries[i].pinned = true
+            try await a.pass()
+            let home = Home(shelf: shelf)
+            deck.wire = wire
+            deck.open()
+            for _ in 0..<30 where home.entries.count < 6 { await home.syncOnce() }
+            let want = [theirs[3].0, theirs[2].0, mine[0].0, theirs[0].0, mine[1].0, theirs[1].0]
+            #expect(home.entries.map(\.id) == want && home.entries[0].pinned == true, "\(home.entries.map(\.title))")
+            try a.save(theirs[1].0, a.lines(theirs[1].0) + [SyncTests.l("又说了一句", 80)])      // 比最近那段早：到该在的地方，不到头上
+            for _ in 0..<30 where home.entries.first(where: { $0.id == theirs[1].0 })?.date.timeIntervalSince1970 != 80 { try await a.pass(); await home.syncOnce() }
+            #expect(home.entries.map(\.id) == [theirs[3].0, theirs[2].0, mine[0].0, theirs[1].0, theirs[0].0, mine[1].0], "\(home.entries.map(\.title))")
+            #expect(home.shelf.entries().map(\.id) == home.entries.map(\.id), "盘上的目录跟着")
+        }
+
+        /// 真的走 Home 那一趟：开着的那段，别的设备上说的自己出来；没变的气泡还是原来那个
+        @MainActor @Test func openTalkGrows() async throws {
+            let wire = SyncFake(), a = try Rig("甲", wire), dir = SyncTests.tmp(), home = Home(shelf: Shelf(dir)), deck = SyncDeck.shared
+            defer { deck.close(); deck.wire = nil; try? FileManager.default.removeItem(at: dir) }
+            deck.wire = wire
+            deck.open()
+            let c = UUID()
+            try a.save(c, [SyncTests.l("问", 10), SyncTests.l("答", mine: false, 11)])
+            try await a.pass()
+            for _ in 0..<30 where home.entries.isEmpty { await home.syncOnce() }
+            #expect(home.entries.first?.id == c && deck.why == nil)
+            home.open(c)
+            #expect(home.bubbles.map(\.text) == ["问", "答"] && home.bubbles.allSatisfy(\.far))
+            let was = home.bubbles[0]
+            try a.save(c, a.lines(c) + [SyncTests.l("又问", 20), SyncTests.l("又答", mine: false, 21)])
+            try await a.pass()
+            for _ in 0..<30 where home.bubbles.count < 4 { await home.syncOnce() }
+            #expect(home.bubbles.map(\.text) == ["问", "答", "又问", "又答"] && home.bubbles[0] === was)
+            home.bubbles[1].marks = [FaceMark(face: "👍")]
+            home.save()
+            for _ in 0..<30 where a.lines(c)[1].marks == nil { await home.syncOnce(); try await a.pass() }
+            #expect(a.lines(c)[1].marks?.first?.face == "👍" && a.lines(c).count == 4)
+            // 换了 Apple 账户：自己停下来，本机的一句不动
+            await wire.set(me: "别人")
+            await home.syncOnce()
+            #expect(!Sync.on && deck.why == .account && home.bubbles.count == 4 && home.entries.count == 1)
+        }
     }
 
     private struct Dice {

@@ -2142,6 +2142,12 @@ import UserNotifications
     nonisolated static func arranged(_ all: [Entry]) -> [Entry] { all.filter { $0.pinned == true } + all.filter { $0.pinned != true } }
     /// 没置顶的从第几个开始
     nonisolated static func top(_ all: [Entry]) -> Int { all.firstIndex { $0.pinned != true } ?? all.count }
+    /// 同步来的一段放第几个：照时间插进该在的地方，别的设备上几十段旧的不顶到上面来。刚在别处置顶的放最上面
+    nonisolated static func slot(_ e: Entry, was: Entry?, _ all: [Entry]) -> Int {
+        if e.pinned == true, was != nil, was?.pinned != true { return 0 }
+        let top = Home.top(all)
+        return e.pinned == true ? all[..<top].firstIndex { $0.date < e.date } ?? top : all[top...].firstIndex { $0.date < e.date } ?? all.count
+    }
 
     /// 置顶、取消置顶。新置顶的放最上面；取消的回到没置顶的里面、照时间该在的地方
     func pin(_ one: UUID, _ on: Bool) {

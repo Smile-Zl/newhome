@@ -30,7 +30,7 @@ actor SyncFake: SyncWire {
     private static func id(_ i: Int) -> UUID { UUID(uuidString: "5E7C0000-0000-4000-8000-00000000000\(i)")! }
     private func say(_ i: Int, _ text: String) {
         var l = Page.Line(id: SyncFake.id(i), mine: i % 2 == 1, text: text)
-        l.at = Date(timeIntervalSince1970: 1_798_600_000 + Double(i))
+        l.at = Date.now.addingTimeInterval(Double(i) - 60)      // 刚说的：列表照时间排，得在最上面
         let o = Sync.Op(kind: .line, chat: SyncFake.talk, id: l.id, tag: SyncFake.tick(i), stamp: SyncFake.tick(i), born: SyncFake.tick(i), parent: i > 1 ? SyncFake.id(i - 1) : nil, body: Sync.write(l))
         guard ops[o.name] == nil else { return }
         ops[o.name] = o

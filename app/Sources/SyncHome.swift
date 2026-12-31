@@ -445,7 +445,7 @@ extension Home {
         let was = entries.first { $0.id == chat }
         guard was.map({ ($0.group ?? []).count < 2 }) ?? true else { return }      // 已经在这台上拉了别的 AI 进来：不动
         if was == nil, !Sync.dropping(chat), !shelf.gone(chat) {      // 文件在、列表上没有：上回刚写好文件就被关掉了。列回来，下一趟照平常的走
-            if let p = shelf.whole(chat), let e = shelf.entry(p) { var all = entries; all.insert(e, at: Home.top(all)); catalog(all, keep: true) }
+            if let p = shelf.whole(chat), let e = shelf.entry(p) { var all = entries; all.insert(e, at: Home.slot(e, was: nil, all)); catalog(all, keep: true) }
             return
         }
         if try await desk.book.talk(chat)?.op.dead == true {      // 别的设备上把整段删了
@@ -458,7 +458,7 @@ extension Home {
                 case .page(let page, let fresh, whole: let whole, sig: let s, into: let into):
                     guard live(), settled(chat), let e = shelf.entry(whole) else { return }
                     var all = entries.filter { $0.id != page.id }
-                    all.insert(e, at: Home.top(all))
+                    all.insert(e, at: Home.slot(e, was: nil, all))
                     guard onDisk({ desk.keep(page, fresh, from: c, sig: s, into: into, forgets: forgot, entries: all) }) else { return }
                     catalog(all)
                     sig = s
@@ -478,8 +478,8 @@ extension Home {
             var all = entries
             let at = all.firstIndex { $0.id == chat }
             if let at { all.remove(at: at) }
-            let stays = at != nil && was?.pinned == e.pinned && e.date <= (was?.date ?? .distantPast)      // 没有新消息的不挪
-            all.insert(e, at: stays ? at! : e.pinned == true ? (was?.pinned == true ? at ?? 0 : 0) : Home.top(all))
+            let stays = at != nil && (was?.pinned == true) == (e.pinned == true) && (e.pinned == true || e.date <= (was?.date ?? .distantPast))      // 没有新消息的、一直置顶的不挪
+            all.insert(e, at: stays ? at! : Home.slot(e, was: at == nil ? nil : was, all))
             return all
         }
         let all = listed(), then = slip(e)
