@@ -34,6 +34,7 @@ nonisolated extension Sync {
         turn(false)
         kept.removeObject(forKey: "sync.stirs")
         kept.removeObject(forKey: "sync.tossed")
+        kept.removeObject(forKey: "sync.shunned")
         self.why = why
         try? FileManager.default.removeItem(at: folder)
     }
@@ -303,6 +304,7 @@ nonisolated struct SyncDesk: Sendable {
     @ObservationIgnored var pulse: Int?       // 上一趟看过以后，记忆库、手记、知识库动过没有
     @ObservationIgnored var jots: [Jot]?
     @ObservationIgnored var lore: String?
+    @ObservationIgnored var apps: [String: String] = [:]
 
     func desk(_ shelf: Shelf) throws -> SyncDesk {
         if let kept { return kept }
@@ -326,7 +328,7 @@ nonisolated struct SyncDesk: Sendable {
         memoryKept = d
         return d
     }
-    private func drop() { (kept, memoryKept, pulse, jots, lore) = (nil, nil, nil, nil, nil) }
+    private func drop() { (kept, memoryKept, pulse, jots, lore, apps) = (nil, nil, nil, nil, nil, [:]) }
 
     func open() {
         turn += 1
@@ -577,7 +579,7 @@ struct SyncSection: View {
         }
     }
     private var note: String {
-        let what = String(localized: "通过你的 iCloud 同步单聊和记忆。首次开启时，各设备的内容会合并。群聊、应用和密钥不同步。")
+        let what = String(localized: "通过你的 iCloud 同步单聊、记忆，以及记账、倒数日、习惯打卡和番茄钟的数据。首次开启时，各设备的内容会合并。群聊、其他应用和密钥不同步。")
         guard !on else { return what }
         return switch deck.why {
         case .account: String(localized: "Apple 账户已更改，同步已关闭。") + what

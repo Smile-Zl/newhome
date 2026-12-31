@@ -794,7 +794,7 @@ struct Cover: View {
         .buttonStyle(Press(depth: 0.97))
         .accessibilityElement(children: .ignore).accessibilityLabel(thing.name).accessibilityAddTraits(.isButton)
         .contextMenu { Button("删除", systemImage: "trash", role: .destructive) { binning = thing } }
-        .askDelete($binning, title: { String(localized: "删除「\($0.name)」？") }, message: { _ in DeleteNote.app }) { home.bin($0) }
+        .askDelete($binning, title: { String(localized: "删除「\($0.name)」？") }, message: { home.deleteNote($0) }) { home.bin($0) }
     }
 }
 
@@ -1057,8 +1057,9 @@ extension Home {
     }
 
     func bin(_ t: Thing) {
-        let gone = things.filter { $0.root == t.root }
+        let gone = things.filter { $0.root == t.root }, stock = Sync.on ? preset(t)?.name : nil
         guard keepThings({ $0.removeAll { $0.root == t.root } }) else { return }
+        if let stock, Sync.apps.contains(stock) { Sync.shunned.append(stock) }      // 别的设备上还有数据：这台不自己装回来
         for one in gone {
             try? FileManager.default.removeItem(at: box.page(one.id))
             try? FileManager.default.removeItem(at: box.shot(one.id))

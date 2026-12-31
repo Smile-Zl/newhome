@@ -89,12 +89,14 @@ extension Home {
         try await noteJots(book, off)
         try await noteLore(book, off)
         try await noteTerms(book, off)
+        try await noteApps(book, off)
         guard !off() else { return true }
 
         try await desk.pullUnits()
         guard !off() else { return true }
         var mine = 0      // 放的时候替别的设备忘掉了几回
         if !writing { try await placeUnits(vault, desk, off, &mine) }      // 正在回话：手上带着的记忆先不动
+        if !writing { try await placeApps(book, off) }
         guard !off(), forgets == forgot + mine else { return true }      // 这一趟里对方又忘掉了什么：账上还是忘掉以前的，不能传
         guard bin.isSuperset(of: Sync.tossed) else { return true }      // 记账的时候又删了哪页：先记下来再传
         let hid = forgets

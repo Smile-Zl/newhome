@@ -11,6 +11,7 @@ struct SyncMemoryTests {
     final class Rig {
         let name: String, dir = SyncMemoryTests.tmp(), vault: Vault, desk: SyncDesk, wire: SyncFake
         var jots: [Jot] = [], lore: [Lore] = [], bin: [Sync.Kind: Set<UUID>] = [:], terms: [String: Companion.Memory] = [:], chosen: [String: Date] = [:]
+        var apps: [String: [String: String]] = [:], roots: [String: Int] = [:], wrote: [String: Date] = [:], open = Set<String>()
         init(_ name: String, _ wire: SyncFake, from other: URL? = nil) throws {
             (self.name, self.wire) = (name, wire)
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -38,6 +39,7 @@ struct SyncMemoryTests {
             var sights: [SyncBook.Sight] = []
             for (ai, m) in terms { let t = Sync.Terms(ai: ai, memory: m); sights.append(.init(kind: .terms, id: t.id, body: Sync.write(t), at: chosen[ai])) }
             try await book.note(sights)
+            for (app, s) in apps { if let u = Sync.split(app, s) { try await book.note(app, root: roots[app] ?? 1, u.units, there: u.there, wrote: wrote[app] ?? .now) } }
             try at()
             try await desk.pullUnits()
             try at()
@@ -65,8 +67,21 @@ struct SyncMemoryTests {
             try at()
             for (n, face) in Sync.fold(.lore, loose, &lore) { try await book.laid(.lore, n.op.id, tag: n.op.tag, face: face) }
             try at()
+            for app in try await book.loosePiles() where !open.contains(app) {
+                let s = apps[app] ?? [:], now = try #require(Sync.split(app, s)), tags = try await book.pile(app).mapValues(\.op.tag)
+                if apps[app] == nil { try await book.set("root." + app, String(roots[app] ?? 1)) }
+                guard let want = try await book.want(app, now: now.units) else { continue }
+                let next = Sync.build(app, want, over: s), then = try #require(Sync.split(app, next))
+                try at()
+                if then.units != now.units { apps[app] = next }
+                try at()
+                try await book.laid(app, tags: tags, now: then.units)
+            }
             try await desk.push { true }
         }
+        /// 应用里的一摞，读成好比的样子
+        func units(_ app: String) -> [String: String] { apps[app].flatMap { Sync.split(app, $0)?.units } ?? [:] }
+        func write(_ app: String, _ json: String, at: Date = .now) { let k = ["记账": "items", "倒数日": "days", "习惯打卡": "habits", "番茄钟": "lens"][app]!; apps[app, default: [:]][k] = json; wrote[app] = at }
         func settle() async throws { for _ in 0..<80 { do { try await pass(); return } catch let s as Sync.Snag where s == .offline {} }; Issue.record("一直没连上") }
 
         /// 现在记着的，每条的每一版（归属改过的时刻、各台自己找到的原话不比）
@@ -372,12 +387,89 @@ struct SyncMemoryTests {
         }
     }
 
+    /// 应用里的数据拆开再拼回去：意思不变，别的键不动；认不出的样子不碰
+    @Test func appDataSplitsAndJoins() throws {
+        let day = #"[{"t":1767200000000.1234,"d":"2026-12-31","k":"out","c":"餐饮","f":3800,"n":"午饭"},{"t":1767100000000,"d":"2026-12-30","k":"in","c":"工资","a":12.5}]"#
+        let a = try #require(Sync.split("记账", ["items": day, "x": "别的"]))
+        #expect(a.there && a.units.count == 2 && Set(a.units.keys) == ["i/1767200000000.1234", "i/1767100000000.0"])
+        let back = Sync.build("记账", a.units, over: ["items": day, "x": "别的"])
+        #expect(back["x"] == "别的" && Sync.split("记账", back)?.units == a.units)
+        let list = try #require(try JSONSerialization.jsonObject(with: Data(back["items"]!.utf8)) as? [[String: Any]])
+        #expect(list.map { ($0["f"] as? NSNumber)?.intValue } == [1250, 3800] && list[0]["a"] == nil && list[1]["n"] as? String == "午饭" && (list[1]["t"] as? NSNumber)?.doubleValue == 1767200000000.1234)
+        // 打卡：一天一条；没编号的、编号重了的，哪台算都一样
+        let h = #"[{"id":5.5,"n":"喝水","days":["2026-12-30","2026-12-31"],"more":3},{"n":"早睡","days":[]},{"id":5.5,"n":"跑步","days":["2026-12-31"]}]"#
+        let b = try #require(Sync.split("习惯打卡", ["habits": h])), again = Sync.build("习惯打卡", b.units, over: [:])
+        #expect(b.units.count == 6 && b.units["d/5.5/2026-12-30"] == "1" && Sync.split("习惯打卡", ["habits": h])?.units == b.units && Sync.split("习惯打卡", again)?.units == b.units)
+        #expect(Sync.split("记账", ["items": "{}"]) == nil && Sync.split("习惯打卡", ["habits": #"[{"id":1,"days":3}]"#]) == nil && Sync.split("番茄钟", ["lens": "[1]"]) == nil)
+        #expect(Sync.split("记账", [:])?.there == false && Sync.split("记账", ["items": "[]"])?.there == true)
+    }
+
+    /// 两台没联网时各记一笔、各打一天卡：都在。改过的听后改的，删掉的没了
+    @Test func bothEntriesSurvive() async throws {
+        let wire = SyncFake(), a = try Rig("甲", wire), b = try Rig("乙", wire), t = Date.now
+        a.write("记账", #"[{"t":1,"d":"2026-12-30","k":"out","c":"餐饮","f":100,"n":"早饭"},{"t":2,"d":"2026-12-30","k":"out","c":"交通","f":200,"n":""}]"#, at: t.addingTimeInterval(-900))
+        a.write("习惯打卡", #"[{"id":7,"n":"喝水","days":["2026-12-29"]}]"#, at: t.addingTimeInterval(-900))
+        a.write("番茄钟", #"{"f":25,"s":5,"l":15}"#, at: t.addingTimeInterval(-900))
+        for r in [a, b] { try await r.settle() }
+        #expect(b.units("记账") == a.units("记账") && b.units("习惯打卡") == a.units("习惯打卡") && b.units("番茄钟") == a.units("番茄钟"))
+        a.write("记账", #"[{"t":1,"d":"2026-12-30","k":"out","c":"餐饮","f":100,"n":"早饭"},{"t":2,"d":"2026-12-30","k":"out","c":"交通","f":250,"n":"打车"},{"t":3,"d":"2026-12-31","k":"out","c":"购物","f":300,"n":"甲记的"}]"#, at: t.addingTimeInterval(-600))
+        b.write("记账", #"[{"t":2,"d":"2026-12-30","k":"out","c":"交通","f":220,"n":"地铁"},{"t":4,"d":"2026-12-31","k":"in","c":"红包","f":400,"n":"乙记的"}]"#, at: t.addingTimeInterval(-300))
+        a.write("习惯打卡", #"[{"id":7,"n":"喝水","days":["2026-12-29","2026-12-30"]}]"#, at: t.addingTimeInterval(-600))
+        b.write("习惯打卡", #"[{"id":7,"n":"喝八杯水","days":["2026-12-29","2026-12-31"]}]"#, at: t.addingTimeInterval(-300))
+        for r in [a, b, a, b] { try await r.settle() }
+        for r in [a, b] {
+            #expect(Set(r.units("记账").keys) == ["i/2.0", "i/3.0", "i/4.0"] && r.units("记账")["i/2.0"]?.contains("地铁") == true)
+            #expect(Set(r.units("习惯打卡").keys) == ["i/7.0", "d/7.0/2026-12-29", "d/7.0/2026-12-30", "d/7.0/2026-12-31"] && r.units("习惯打卡")["i/7.0"]?.contains("喝八杯水") == true)
+        }
+        // 取消打卡、又打上：听最后一下
+        b.write("习惯打卡", #"[{"id":7,"n":"喝八杯水","days":["2026-12-29","2026-12-30"]}]"#)
+        for r in [b, a] { try await r.settle() }
+        #expect(a.units("习惯打卡")["d/7.0/2026-12-31"] == nil)
+        a.write("习惯打卡", #"[{"id":7,"n":"喝八杯水","days":["2026-12-29","2026-12-30","2026-12-31"]}]"#)
+        for r in [a, b] { try await r.settle() }
+        #expect(b.units("习惯打卡")["d/7.0/2026-12-31"] == "1")
+        // 页面正开着：先不放，这台接着记的也不会把别处来的当成删了
+        b.open = ["记账"]
+        a.write("记账", Sync.build("记账", a.units("记账").merging(["i/5.0": #"{"t":5,"d":"2027-01-01","k":"out","c":"餐饮","f":500,"n":"甲又记的"}"#]) { $1 }, over: [:])["items"]!)
+        for r in [a, b] { try await r.settle() }
+        #expect(b.units("记账")["i/5.0"] == nil)
+        b.write("记账", Sync.build("记账", b.units("记账").merging(["i/6.0": #"{"t":6,"d":"2027-01-01","k":"out","c":"餐饮","f":600,"n":"乙又记的"}"#]) { $1 }, over: [:])["items"]!)
+        try await b.settle()
+        b.open = []
+        for r in [b, a, b] { try await r.settle() }
+        for r in [a, b] { #expect(Set(r.units("记账").keys) == ["i/2.0", "i/3.0", "i/4.0", "i/5.0", "i/6.0"]) }
+    }
+
+    /// 应用在这台上删了、重装了、文件丢了：不当成一条条删了。一下少了一大半的，先不信
+    @Test func reinstallingBringsItBack() async throws {
+        let wire = SyncFake(), a = try Rig("甲", wire), b = try Rig("乙", wire)
+        func ledger(_ n: Range<Int>) -> String { "[" + n.map { #"{"t":\#($0),"d":"2026-12-30","k":"out","c":"餐饮","f":100,"n":"第\#($0)笔"}"# }.joined(separator: ",") + "]" }
+        a.write("记账", ledger(1..<41))
+        for r in [a, b] { try await r.settle() }
+        #expect(b.units("记账").count == 40)
+        try await b.desk.book.unplace("记账")      // 在乙上删了应用，又装了一个新的，先记了一笔
+        (b.apps["记账"], b.roots["记账"]) = (nil, 2)
+        b.write("记账", ledger(90..<91))
+        for r in [b, a, b] { try await r.settle() }
+        #expect(b.units("记账").count == 41 && a.units("记账") == b.units("记账"))
+        b.apps["记账"] = [:]      // 文件丢了
+        for r in [b, a, b] { try await r.settle() }
+        #expect(b.units("记账").count == 41 && a.units("记账").count == 41)
+        // 一下只剩三笔：头一趟先不信，再读还是这样才算
+        a.write("记账", ledger(1..<4))
+        try await a.settle()
+        try await b.settle()
+        #expect(b.units("记账").count == 41)
+        for r in [a, b] { try await r.settle() }
+        #expect(b.units("记账").count == 3 && a.units("记账").count == 3)
+    }
+
     /// 随机折腾：记、改、又说起、不算了、忘掉、换地方、手记和知识库增删改、断网、做到一半被关、记号过期。
     /// 最后都连上：几台一样；没忘掉的每一版都在；忘掉、删掉的不回来，也不留在 iCloud 上；没有新东西时谁也不再传
     @Test(arguments: 0..<20) func shaken(_ seed: Int) async throws {
         var g = Dice(UInt64(seed) + 11), n = 0
         let wire = SyncFake(seed: UInt64(seed) + 5), rigs = try (0..<(2 + seed % 2)).map { try Rig("甲乙丙".map(String.init)[$0], wire) }, t0 = Date.now.timeIntervalSince1970 - 90_000
-        var said: [String: Set<String>] = [:], dead = Set<String>(), pages: [UUID: Set<String>] = [:], torn = Set<UUID>()
+        var said: [String: Set<String>] = [:], dead = Set<String>(), pages: [UUID: Set<String>] = [:], torn = Set<UUID>(), entries = Set<String>(), cut = Set<String>()
         func word() -> String { n += 1; return "〔\(n)〕" }
         for _ in 0..<(30 + seed * 2) {
             let r = rigs[g.below(rigs.count)], here = try await r.vault.all(nil), when = Date(timeIntervalSince1970: t0 + Double(n * 60 + g.below(300)))
@@ -403,11 +495,25 @@ struct SyncMemoryTests {
             case 13: let l = Lore(title: word(), keys: ["k"], text: ""); r.lore.append(l); pages[l.id] = [l.title]
             case 14: if !r.lore.isEmpty { let l = r.lore.remove(at: g.below(r.lore.count)); r.bin[.lore, default: []].insert(l.id); torn.insert(l.id) }
             case 17: let ai = ["claude", "gpt"][g.below(2)]; (r.terms[ai], r.chosen[ai]) = ([.own, .split, .shared][g.below(3)], when)
+            case 18, 19 where g.below(2) == 0:      // 记账、打卡：记一笔、改一笔、删一笔
+                let app = g.below(2) == 0 ? "记账" : "习惯打卡"
+                if g.below(3) == 0 { r.open = g.below(2) == 0 ? [app] : [] }
+                var u = r.units(app)
+                let mine = u.keys.filter { $0.hasPrefix("i/") }.sorted(), one = mine.isEmpty ? nil : mine[g.below(mine.count)]
+                switch one == nil ? 0 : g.below(6) {
+                case 0...2: n += 1; let k = "\(Double(1000 + n))"; u["i/" + k] = app == "记账" ? #"{"d":"2026-12-30","f":1,"k":"out","t":\#(k)}"# : #"{"id":\#(k),"n":"\#(n)"}"#; entries.insert(app + k)
+                case 3: n += 1; u[one!] = app == "记账" ? #"{"d":"2026-12-30","f":\#(n),"k":"out","t":\#(one!.dropFirst(2))}"# : #"{"id":\#(one!.dropFirst(2)),"n":"\#(n)"}"#
+                case 4 where app == "习惯打卡": let d = "d/\(one!.dropFirst(2))/2026-12-1\(g.below(9))"; if u[d] == nil { u[d] = "1" } else { u[d] = nil }
+                case 5: u = u.filter { !$0.key.contains(String(one!.dropFirst(2))) }; cut.insert(app + String(one!.dropFirst(2)))
+                default: break
+                }
+                r.write(app, Sync.build(app, u, over: [:])[app == "记账" ? "items" : "habits"]!, at: when)
             case 15: await wire.set(flaky: [0, 0.1, 0.4][g.below(3)], chunk: [3, 7, 400][g.below(3)])
             case 16 where g.below(3) == 0: await wire.expire()
             default: do { try await r.pass(stop: g.below(3) == 0 ? 1 + g.below(8) : .max) } catch is Sync.Snag {}
             }
         }
+        for r in rigs { r.open = [] }
         await wire.set(flaky: 0.05, chunk: 5)
         for _ in 0..<5 { for r in rigs { try await r.settle() } }
         await wire.set(flaky: 0)
@@ -418,12 +524,15 @@ struct SyncMemoryTests {
             #expect(try await r.all() == all, "\(seed)：几台的记忆不一样")
             #expect(Set(r.jots.map(Sync.write)) == Set(first.jots.map(Sync.write)) && Set(r.lore.map(Sync.write)) == Set(first.lore.map(Sync.write)), "\(seed)：几台的手记、知识库不一样")
             #expect(r.terms == first.terms, "\(seed)：分不分记忆不一样")
+            for app in ["记账", "习惯打卡"] { #expect(r.units(app) == first.units(app), "\(seed)：几台的\(app)不一样") }
         }
         #expect(Set(all.keys) == Set(said.keys).subtracting(dead), "\(seed)：多了或少了")
         for (id, s) in all { #expect(Set(s.revs.map(\.text)).isSuperset(of: said[id] ?? []), "\(seed)：丢了一版 \(said[id] ?? [])"); #expect(try await first.vault.memo(id)?.rev == s.revs.count) }
         #expect(Set((first.jots.map(\.id) + first.lore.map(\.id))).isDisjoint(with: torn), "\(seed)：删掉的回来了")
         let kept = Set(first.jots.map(\.title) + first.lore.map(\.title))
         for (id, w) in pages where !torn.contains(id) { #expect(!kept.isDisjoint(with: w), "\(seed)：丢了一页 \(w)") }
+        let left = Set(["记账", "习惯打卡"].flatMap { app in first.units(app).keys.filter { $0.hasPrefix("i/") }.map { app + String($0.dropFirst(2)) } })
+        #expect(left.isSubset(of: entries) && entries.subtracting(cut).isSubset(of: left), "\(seed)：账多了或少了")
         // iCloud 上：每样只剩一条，忘掉的字一个也没有
         let ops = await wire.ops, gone = dead.flatMap { said[$0] ?? [] }
         #expect(Set(ops.values.map { $0.kind.rawValue + $0.id.uuidString }).count == ops.count, "\(seed)：旧的没清干净")
@@ -435,6 +544,7 @@ struct SyncMemoryTests {
         let late = try Rig("丁", wire)
         for _ in 0..<2 { try await late.settle() }
         #expect(try await late.all() == all, "\(seed)：新设备不一样")
+        #expect(["记账", "习惯打卡"].allSatisfy { late.units($0) == first.units($0) }, "\(seed)：新设备的账不一样")
         #expect(Set(late.jots.map(Sync.write)) == Set(first.jots.map(Sync.write)), "\(seed)：新设备的手记不一样")
         now = await wire.ops.keys.sorted()
         #expect(now == ops.keys.sorted(), "\(seed)：新设备只收，不该多传")

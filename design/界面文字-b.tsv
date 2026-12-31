@@ -541,7 +541,8 @@ Sources	同步出错，将自动重试		Sync Error, Retrying
 Sources	正在同步		Syncing
 Sources	正在同步，剩余 %lld 项		one:Syncing, %lld item left|other:Syncing, %lld items left
 Sources	上次同步		Last Synced
-Sources	通过你的 iCloud 同步单聊和记忆。首次开启时，各设备的内容会合并。群聊、应用和密钥不同步。		Syncs one-on-one conversations and memories through your iCloud. Content on your devices is merged the first time you turn this on. Group chats, apps, and keys aren’t synced.
+Sources	通过你的 iCloud 同步单聊、记忆，以及记账、倒数日、习惯打卡和番茄钟的数据。首次开启时，各设备的内容会合并。群聊、其他应用和密钥不同步。		Syncs one-on-one conversations, memories, and data from Budget, Countdown, Habit Tracker, and Pomodoro Timer through your iCloud. Content on your devices is merged the first time you turn this on. Group chats, other apps, and keys aren’t synced.
+Sources	将从此设备移除应用及其中的数据。其他设备和 iCloud 中的数据会保留，再次添加此应用后将恢复。		The app and its data will be removed from this device. Data on your other devices and in iCloud is kept and will be restored if you add this app again.
 Sources	Apple 账户已更改，同步已关闭。		Your Apple Account changed, so sync was turned off. 
 Sources	iCloud 中的同步数据已被删除，同步已关闭。		The synced data in iCloud was deleted, so sync was turned off. 
 Sources	恢复备份后，同步已关闭。		Sync was turned off after you restored a backup. 

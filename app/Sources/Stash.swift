@@ -53,6 +53,15 @@ import WebKit
         return s
     }
 
+    /// 读得准的那份：文件在、却读不出来的回 nil，不当成空的
+    func sure(_ root: Int) -> [String: String]? {
+        if let s = held[root] { return s }
+        guard Backup.exists(box.data(root)) else { return [:] }
+        return (try? Data(contentsOf: box.data(root))).flatMap { try? JSONDecoder().decode([String: String].self, from: $0) }
+    }
+    /// 有没有页面正开着
+    func open(_ root: Int) -> Bool { pages[root]?.contains { $0.plug != nil } == true }
+
     /// 只看不动：试跑用，碰到读不懂的也不挪
     func peek(_ root: Int) -> [String: String] {
         held[root] ?? (try? Data(contentsOf: box.data(root))).flatMap { try? JSONDecoder().decode([String: String].self, from: $0) } ?? [:]

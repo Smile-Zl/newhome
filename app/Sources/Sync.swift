@@ -30,7 +30,7 @@ nonisolated enum Sync {
 
     // MARK: 账上的一行
 
-    enum Kind: String, Codable, Sendable { case line = "L", talk = "T", memo = "M", jot = "J", lore = "K", terms = "W" }      // 一句话；一整段（名字、跟谁聊、置顶）；一条记忆、手记、知识库、一个 AI 的记忆跟别家分不分（SyncUnits.swift）
+    enum Kind: String, Codable, Sendable { case line = "L", talk = "T", memo = "M", jot = "J", lore = "K", terms = "W", entry = "D" }      // 一句话；一整段（名字、跟谁聊、置顶）；一条记忆、手记、知识库、一个 AI 的记忆跟别家分不分（SyncUnits.swift）；自带应用里的一笔（SyncApps.swift）
 
     /// 传出去的一条：某样东西现在是什么样。写好就不再改，变了就另写一条、把旧的那条删掉——两台永远不会抢着改同一条
     struct Op: Sendable, Equatable {

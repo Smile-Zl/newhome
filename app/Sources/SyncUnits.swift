@@ -75,7 +75,7 @@ nonisolated extension Sync {
         let old = o.stamp.hasPrefix("0000000000000-")
         var strict = ""
         if old, o.kind == .terms, let t = try? JSONDecoder().decode(Terms.self, from: Data(o.body.utf8)) { strict = t.memory == .own ? "2" : t.memory == .split ? "1" : "0" }
-        return [o.dead ? "1" : "0", old ? "" : o.stamp, strict, o.stamp, o.body, o.tag]
+        return [o.dead && o.kind != .entry ? "1" : "0", old ? "" : o.stamp, strict, o.stamp, o.body, o.tag]      // 应用里的一笔：删了又加回来的算数，只比谁晚
     }
     /// 真的晚：只比时间，不比是哪台写的（同一份备份来的两台，同一条会各登记一回）
     static func later(_ a: String, _ b: String) -> Bool { a.prefix(19) > b.prefix(19) }
@@ -112,10 +112,10 @@ nonisolated extension Sync {
 extension SyncBook {
     /// 本机的一样东西现在什么样。body 是 nil：忘掉了、删了。at：它是哪一刻改的（以前没记过的空着）
     nonisolated struct Sight: Sendable { var kind: Sync.Kind, id: UUID, body: String?, sig = "", at: Date? = nil }
-    private func stamp(_ d: Date?) -> String { Sync.Clock.pad(Int64((d?.timeIntervalSince1970 ?? 0) * 1000), 13) + "-00000-" + clock.device }
+    func stamp(_ d: Date?) -> String { Sync.Clock.pad(Int64((d?.timeIntervalSince1970 ?? 0) * 1000), 13) + "-00000-" + clock.device }
 
-    private func unit(_ k: Sync.Kind, _ id: UUID) throws -> Sync.Node? {
-        try db.one("SELECT * FROM nodes WHERE kind=? AND chat=? AND id=?", .text(k.rawValue), .text(id.uuidString), .text(id.uuidString)).flatMap(SyncBook.read)
+    private func unit(_ k: Sync.Kind, _ id: UUID, in pile: UUID? = nil) throws -> Sync.Node? {
+        try db.one("SELECT * FROM nodes WHERE kind=? AND chat=? AND id=?", .text(k.rawValue), .text((pile ?? id).uuidString), .text(id.uuidString)).flatMap(SyncBook.read)
     }
     func units(_ k: Sync.Kind) throws -> [Sync.Node] { try db.rows("SELECT * FROM nodes WHERE kind=?", [.text(k.rawValue)]).compactMap(SyncBook.read) }
 
@@ -204,14 +204,14 @@ extension SyncBook {
     /// 收到的一批，跟收到哪儿了一起记下
     func takeUnits(_ ops: [Sync.Op], token: Data?) throws {
         try tx {
-            for r in ops where [.memo, .jot, .lore, .terms].contains(r.kind) {
+            for r in ops where [.memo, .jot, .lore, .terms, .entry].contains(r.kind) {
                 clock.see(r.tag)
                 clock.see(r.stamp)
-                guard let o = try unit(r.kind, r.id) else { try write(Sync.Node(op: r, sent: true, out: true, applied: false)); continue }
+                guard let o = try unit(r.kind, r.id, in: r.chat) else { try write(Sync.Node(op: r, sent: true, out: true, applied: false)); continue }
                 var m = o
                 m.out = true
                 guard o.op.tag != r.tag else { m.sent = true; try write(m); continue }
-                var win = Sync.beats(r, o.op)      // 删掉的永远赢，再比谁后改
+                var win = Sync.beats(r, o.op)      // 删掉的永远赢（应用里的一笔除外），再比谁后改
                 if r.kind == .memo, !r.dead, !o.op.dead, let a = Sync.slip(o.op.body), let b = Sync.slip(r.body) {
                     let both = Sync.write(Sync.Slip.join(a, b))
                     if both != o.op.body, both != r.body {      // 两边各有对方没有的：另写一条
