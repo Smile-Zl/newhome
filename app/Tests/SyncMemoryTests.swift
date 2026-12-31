@@ -441,7 +441,8 @@ struct SyncMemoryTests {
         for (i, order) in [[b, a, c], [c, b, a], [a, c, b], [b, c, a], [c, a, b], [a, b, c]].enumerated() {
             let book = try SyncBook(dir.appending(path: "\(i).sqlite"))
             for o in order { try await book.takeUnits([o], token: nil) }
-            #expect(try await book.units(.face).map(\.op.body) == [a.body] && book.units(.lore).count == 1 && book.units(.lore)[0].op.body.contains("丙写的"), "\(i)")
+            let now = try await book.units(.face).map(\.op.body), left = try await book.units(.lore).map(\.op.body)
+            #expect(now == [a.body] && left.count == 1 && left[0].contains("丙写的"), "\(i)")
         }
         let book = try SyncBook(dir.appending(path: "z.sqlite"))
         for o in [old, a] { try await book.takeUnits([o], token: nil) }      // 跳过了乙那份

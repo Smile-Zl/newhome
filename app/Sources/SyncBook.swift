@@ -119,7 +119,7 @@ actor SyncBook {
                     if t.op.body != body, !t.face.isEmpty || t.applied {
                         let old = t.op.stamp
                         Sync.touch(&t, body, &clock)
-                        if let w = s.wrote, Sync.later(stamp(w), old) { t.op.stamp = stamp(w); clock.see(t.op.stamp) }
+                        if let w = s.turned, Sync.later(stamp(w), old) { t.op.stamp = stamp(w); clock.see(t.op.stamp) }
                     }
                     (t.face, t.placed) = (face, true)
                     try write(t)

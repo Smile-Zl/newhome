@@ -285,6 +285,12 @@ nonisolated enum Backup {
                 try? fm.removeItem(at: committing)
                 return false
             }
+            for n in portraits(defaults) {      // AI 的头像不在备份里，图却跟聊天的图放在一起：换的时候带过来
+                let from = before.appending(path: "pictures/" + n), to = chats.appending(path: "pictures/" + n)
+                guard exists(from), !exists(to) else { continue }
+                try? fm.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try? fm.copyItem(at: from, to: to)
+            }
             if root == .applicationSupportDirectory { Halfway.clear() }      // 编辑到一半没存的字是换之前那份里的
         }
         // 换上的小程序数据就是准的：不再去浏览器里搬（那里可能是这台手机以前别的小程序的）
@@ -316,6 +322,12 @@ nonisolated enum Backup {
         try? fm.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: vault.path(percentEncoded: false))
         try? fm.removeItem(at: ready)
         return true
+    }
+
+    /// 现在接着的、断开了的几家 AI，头像用着哪几张图
+    static func portraits(_ d: UserDefaults) -> [String] {
+        let now = d.data(forKey: "minds").flatMap { try? JSONDecoder().decode([Mind].self, from: $0) } ?? [], past = d.data(forKey: "minds.past").flatMap { try? JSONDecoder().decode([String: Home.Parting].self, from: $0) } ?? [:]
+        return (now.map(\.avatar) + past.values.map(\.avatar)).compactMap { $0 }.filter { $0.hasPrefix("pic:") }.map { String($0.dropFirst(4)) }.filter { $0.hasSuffix(".jpg") && Hold.ok(String($0.dropLast(4))) }
     }
 
     static func lack(_ n: Int) -> String { String(localized: "备份已完成。有 \(n) 段对话的部分内容在此设备上已损坏，未包含在备份中。") }

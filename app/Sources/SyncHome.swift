@@ -28,12 +28,17 @@ nonisolated extension Sync {
         kept.set(all, forKey: "sync.stirs")
     }
 
+    /// 每段上回改名、拉人请人、换跟谁聊、置顶是什么时候
+    static var turns: [String: Double] { kept.dictionary(forKey: "sync.turns") as? [String: Double] ?? [:] }
+    static func turned(_ chat: UUID) { if on { kept.set(turns.merging([chat.uuidString: Date.now.timeIntervalSince1970]) { $1 }, forKey: "sync.turns") } }
+
     static let folder = URL.applicationSupportDirectory.appending(path: "sync")
     /// 关掉并清账：本机的对话、iCloud 上的都不动。再打开就是从头合一遍
     static func reset(_ why: Snag? = nil) {
         turn(false)
         kept.removeObject(forKey: "sync.stirs")
         kept.removeObject(forKey: "sync.tossed")
+        kept.removeObject(forKey: "sync.turns")
         self.why = why
         try? FileManager.default.removeItem(at: folder)
     }
@@ -61,8 +66,8 @@ nonisolated struct SyncDesk: Sendable {
     // MARK: 扫
 
     /// 从文件里抄下来的样子。抄和记分开：抄的这会儿对方可能刚删了一句又撤销，记以前要再核一遍
-    /// wrote：文件上回什么时候写的。改名、拉人算那一刻的，不算扫到的这一刻：没联网的那台晚连上，不能把别处后来改的盖掉
-    struct Shot: Sendable { var chat: UUID, rows: [Sync.Row], files: [UUID: [String]], talk: String, sig: String, wrote: Date? = nil }
+    /// turned：上回改名、拉人、置顶是什么时候。算那一刻的，不算扫到的这一刻：没联网的那台晚连上，不能把别处后来改的盖掉
+    struct Shot: Sendable { var chat: UUID, rows: [Sync.Row], files: [UUID: [String]], talk: String, sig: String, turned: Date? = nil }
     enum Look: Sendable { case same, shot(Shot), no }      // 没变过；变了；这会儿读不了、不归同步管
 
     @concurrent func look(_ c: Chat, had: String?, forgets: Int, masks: [String: [Range<Int>]]) async throws -> Look {
@@ -71,7 +76,7 @@ nonisolated struct SyncDesk: Sendable {
         guard let p = shelf.whole(c.id), sig(c, forgets) == s, had != nil || !p.lines.isEmpty else { return .no }      // 刚建好、还没人说话的群：先不传
         let rows = Sync.rows(p.lines, masks, veiled: Sync.veiled(try await book.nodes(c.id), masks))
         let files = Dictionary(rows.map { ($0.id, Sync.read($0.body).map(Sync.files) ?? []) }, uniquingKeysWith: { a, _ in a })
-        return .shot(Shot(chat: c.id, rows: rows, files: files, talk: Sync.write(talk(p, c)), sig: s, wrote: shelf.wrote(c.id)))
+        return .shot(Shot(chat: c.id, rows: rows, files: files, talk: Sync.write(talk(p, c)), sig: s, turned: Sync.turns[c.id.uuidString].map { Date(timeIntervalSince1970: $0) }))
     }
 
     // MARK: 收
@@ -555,7 +560,7 @@ extension Home {
             if chat == id, !plan.same { refold(plan.page, whole: plan.whole) }
         }
         if plan.lost { typedQuotes[chat] = nil; memoEdits += 1 }      // 挂着的引用可能就是那句
-        if let was, (was.group ?? []) != (e.group ?? []) {      // 在别的设备上拉了谁、请了谁：跟在这台上改成员一样（crowdChanged）
+        if let was, (was.group ?? []) != (e.group ?? []) || was.who != e.who {      // 在别的设备上拉了谁、请了谁、换了跟谁聊：跟在这台上改成员一样（crowdChanged），以前贴的记忆不再贴
             memoEdits += 1
             let new = (e.group ?? []).filter { !(was.group ?? []).contains($0) }
             if let vault, was.group != nil, !new.isEmpty { try? await vault.welcome(chat.uuidString, new) }

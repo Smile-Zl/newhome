@@ -524,6 +524,7 @@ import UserNotifications
         if let i = entries.firstIndex(where: { $0.id == g }) {      // 改名、改成员：排在哪、什么时候的都不动
             entries[i].title = name ?? Crowd.title(ms, minds: minds)
             entries[i].group = ms
+            Sync.turned(g)
         } else { entries.insert(Entry(id: g, title: name ?? Crowd.title(ms, minds: minds), date: .now, group: ms), at: Home.top(entries)) }
         let page = Page(id: g, lines: [], members: ms, name: name)
         disk.sync { [shelf, entries] in try? shelf.save(page, entries) }
@@ -2139,6 +2140,7 @@ import UserNotifications
         page.name = n
         entries[i].title = n
         if one == id { groupName = n; savedName = n }      // 开着的这段：之后照常存的时候带着新名字
+        Sync.turned(one)
         let named = page
         disk.async { [shelf, entries] in try? shelf.save(named, entries) }
     }
@@ -2167,6 +2169,7 @@ import UserNotifications
         if on { all.insert(e, at: 0) }
         else { all.insert(e, at: all.firstIndex { $0.pinned != true && $0.date <= e.date } ?? all.count) }
         entries = all
+        Sync.turned(one)
         if !staged { disk.async { [shelf, entries] in shelf.keep(entries) } }
     }
 
@@ -2246,6 +2249,7 @@ import UserNotifications
             all.insert(entry, at: Home.top(all))
             entries = all
         }
+        if let was, savedMembers != members || savedName != groupName || was.who != entry.who { Sync.turned(id) }
         // 从第几句起跟上次存的不一样：前面没动过的几截不重写
         let same = zip(saved, lines).enumerated().first { $0.element.0 != $0.element.1 }?.offset ?? min(saved.count, lines.count)
         let cut = Page.cut(lines, parts: parts, skip: skip, from: same), old = parts, far = skip

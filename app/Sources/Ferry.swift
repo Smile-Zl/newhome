@@ -71,11 +71,12 @@ nonisolated enum Ferry {
         }
 
         /// 收进对话里是什么样。交了文件的带一张做完的卡，手机上点得开
-        func line(title: String, phone: String) -> Page.Line {
+        /// who：这段是跟哪个 AI 聊的
+        func line(title: String, phone: String, who: String? = nil) -> Page.Line {
             var l = Page.Line(id: id, mine: mine, text: text)
             (l.at, l.when) = (at, Home.stamp(at))
             guard !mine else { return l }
-            l.model = by.nilIfEmpty
+            (l.model, l.who) = (by.nilIfEmpty, who)
             if !trouble.isEmpty { l.trouble = String(localized: "电脑上的回复未完成") }
             if !files.isEmpty {
                 l.acts = [Act(id: Ferry.card + run, name: "hand_off", input: JSON.write(["title": title]), result: "这几句是在电脑上聊的，电脑交了 \(files.count) 个文件：" + files.joined(separator: "、"),
@@ -88,10 +89,10 @@ nonisolated enum Ferry {
     /// 电脑上的一来一回：一起插，不拆开。连着问的两句，中间手机上又说过话的，各归各的位置
     struct Round: Equatable, Sendable { var after: UUID?; var lines: [Page.Line] }
 
-    static func rounds(_ fresh: [Fresh], title: String, phone: String) -> [Round] {
+    static func rounds(_ fresh: [Fresh], title: String, phone: String, who: String? = nil) -> [Round] {
         var out: [Round] = []
         for f in fresh {
-            let l = f.line(title: title, phone: phone)
+            let l = f.line(title: title, phone: phone, who: who)
             if out.isEmpty || f.mine && (out.last?.lines.last?.mine == false || f.after != out.last?.lines.last?.id) { out.append(Round(after: f.after, lines: [l])) } else { out[out.count - 1].lines.append(l) }
         }
         return out
@@ -228,7 +229,7 @@ extension Home {
         for x in back["held"] as? [[String]] ?? [] where x.count == 2 { if let id = UUID(uuidString: x[0]) { held[id] = x[1] } }
         let fresh = (back["lines"] as? [[String: Any]] ?? []).compactMap(Ferry.Fresh.init)
         for (chat, some) in Dictionary(grouping: fresh, by: \.chat) {
-            guard let e = entries.first(where: { $0.id == chat }), await bring(Ferry.rounds(some, title: e.title, phone: link.phone), to: chat) else { continue }      // 正写着的那段下回再放
+            guard let e = entries.first(where: { $0.id == chat }), await bring(Ferry.rounds(some, title: e.title, phone: link.phone, who: e.who), to: chat) else { continue }      // 正写着的那段下回再放
             guard !off() else { return }
             Ferry.got += some.map(\.id.uuidString)
         }

@@ -167,9 +167,6 @@ nonisolated struct Shelf: Sendable {
         return ([main] + names.map { $0 + ":" + (sig(dir.appending(path: $0)) ?? "") }).joined(separator: "|")
     }
 
-    /// 这段上回什么时候写的
-    func wrote(_ id: UUID) -> Date? { (try? FileManager.default.attributesOfItem(atPath: file(id).path(percentEncoded: false)))?[.modificationDate] as? Date }
-
     /// 这段聊天存成了哪几个文件、各是什么时候写的（最后一截叫空名字）：没变过的不用重读。had：上回看到的
     /// 早的几截以主文件里列的为准：写到一半断了、还没算数的不认
     func units(_ id: UUID, had: [String: String] = [:]) -> [(name: String, sig: String)] {
