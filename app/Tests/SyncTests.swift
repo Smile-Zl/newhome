@@ -520,6 +520,53 @@ struct SyncTests {
             let ops = await wire.ops
             #expect(!ops.values.contains { $0.body.contains("怕黑") || $0.body.contains("下雨") }, "忘掉的不留在 iCloud 上")
         }
+
+        /// 自带应用走 Home 那一趟：别处记过账的，这台自己装上、放进去；这台记的过去；这台删了不再自己装，装回来数据就回来；AI 清空的不会又补回来
+        @MainActor @Test func builtInAppsTravel() async throws {
+            let wire = SyncFake(), a = try SyncMemoryTests.Rig("甲", wire), dir = SyncTests.tmp(), home = Home(shelf: Shelf(dir)), deck = SyncDeck.shared
+            defer { deck.close(); Sync.shunned = []; (deck.wire, deck.memoryWire) = (nil, nil); try? FileManager.default.removeItem(at: dir) }
+            (deck.wire, deck.memoryWire) = (SyncFake(), wire)
+            Sync.shunned = []
+            deck.open()
+            let book = try #require(Preset.all.first { $0.name == "记账" })
+            func one(_ t: Int, _ n: String) -> String { #"{"t":\#(t),"d":"2026-12-30","k":"out","c":"餐饮","f":\#(t * 100),"n":"\#(n)"}"# }
+            func here() -> [String: String] { home.apps.first.flatMap { Sync.split("记账", home.stash.state($0.root))?.units } ?? [:] }
+            a.write("记账", "[" + one(1, "早饭") + "]")
+            a.write("番茄钟", #"{"f":30,"s":5,"l":15}"#)
+            try await a.pass()
+            for _ in 0..<10 where here().isEmpty { await home.syncOnce() }
+            #expect(deck.why == nil && home.apps.map(\.root).count == 1 && here() == a.units("记账"), "只装记账；光有番茄钟的时长不装")
+            // 这台上记一笔
+            let t = try #require(home.apps.first)
+            let more = try #require(Stash.append(home.stash.state(t.root)["items"], one(2, "午饭")))
+            #expect(home.stash.change(t.root, set: ["items": more], remove: [], clear: false).hasPrefix("改好了"))
+            for _ in 0..<10 where a.units("记账").count < 2 { await home.syncOnce(); try await a.pass() }
+            #expect(a.units("记账").count == 2 && here() == a.units("记账"))
+            // 在这台上删掉：那台的还在，这台不自己装回来
+            home.bin(t)
+            a.write("记账", "[" + [one(1, "早饭"), one(2, "午饭"), one(3, "晚饭")].joined(separator: ",") + "]")
+            for _ in 0..<3 { try await a.pass(); await home.syncOnce() }
+            #expect(home.apps.isEmpty && a.units("记账").count == 3)
+            // 装回来：数据也回来
+            #expect(await home.install(book).hasPrefix("做好了"))
+            for _ in 0..<10 where here().count < 3 { await home.syncOnce() }
+            #expect(here() == a.units("记账") && here().count == 3)
+            // AI 看过以后又记了一笔：照旧的整份写回去要拦下；重新看过再清空，清得掉，那台也清掉
+            let now = try #require(home.apps.first), b = Bubble(mine: false)
+            home.grant("data", "\(now.root)", name: now.name, to: home.whoAsks)
+            func call(_ name: String, _ d: [String: Any]) async -> String { await home.act(Act(id: UUID().uuidString, name: name, input: JSON.write(d.merging(["name": now.name]) { x, _ in x })), in: b) }
+            #expect(await call("read_data", [:]).contains("晚饭"))
+            let four = try #require(Stash.append(home.stash.state(now.root)["items"], one(4, "夜宵")))
+            #expect(home.stash.change(now.root, set: ["items": four], remove: [], clear: false).hasPrefix("改好了"))
+            #expect(await call("change_data", ["set": ["items": "[]"]]).hasPrefix("没改："))
+            #expect(await call("change_data", ["clear": true]).hasPrefix("没改："))
+            #expect(here().count == 4)
+            #expect(await call("read_data", [:]).contains("夜宵"))
+            #expect(await call("change_data", ["clear": true]).hasPrefix("改好了"))
+            for _ in 0..<10 where !a.units("记账").isEmpty { await home.syncOnce(); try await a.pass() }
+            for _ in 0..<2 { try await a.pass(); await home.syncOnce() }
+            #expect(a.units("记账").isEmpty && here().isEmpty && home.stash.state(now.root)["items"] == "[]")
+        }
     }
 
     private struct Dice {
