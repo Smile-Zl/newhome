@@ -54,7 +54,7 @@ struct SyncMemoryTests {
                 let seen = Sync.slip(n.face), look = await desk.spots(far.cites, .init())
                 let r = try await vault.graft(id, far, held: seen?.place, spots: look.found)
                 try at()
-                if r.fate != .gone { try await book.laid(.memo, n.op.id, tag: n.op.tag, face: r.now.map(Sync.write)) }
+                if r.fate != .gone { try await book.laid(.memo, n.op.id, tag: n.op.tag, face: r.now.map { Sync.write($0) }, lack: max(0, far.cites.count - (r.now?.cites.count ?? 0))) }
             }
             for n in loose where n.op.kind == .terms {
                 let t = try JSONDecoder().decode(Sync.Terms.self, from: Data(n.op.body.utf8))
@@ -95,8 +95,11 @@ struct SyncMemoryTests {
         let b = Sync.Slip(made: 10, place: .init(ai: "gpt", heard: ["gpt"]), moved: "1", warm: nil, times: 4, revs: [one, rev("乙", 15, 2), rev("丙", 40, 3)], cites: [])
         let ab = Sync.Slip.join(a, b)
         #expect(ab == Sync.Slip.join(b, a) && Sync.Slip.join(ab, a) == ab && Sync.Slip.join(b, ab) == ab)
-        #expect(ab.revs.map(\.text) == ["原来", "乙", "甲", "丙"] && ab.place.ai == "claude" && ab.times == 4 && ab.warm == 30 && ab.cites.count == 1)
+        #expect(ab.revs.map(\.text) == ["原来", "乙", "甲", "丙"] && ab.place.ai == "gpt" && ab.times == 4 && ab.warm == 30 && ab.cites.count == 1)
         #expect(Sync.slip(Sync.write(ab)) == ab)
+        var c = a
+        (c.moved, c.place.ai) = ("3", "kimi")
+        #expect(Sync.Slip.join(a, c).place.ai == "kimi" && Sync.Slip.join(c, a) == Sync.Slip.join(a, c), "同一版的，后改的赢")
     }
 
     /// 这台只是又说起一次，时间还更晚：那台刚改对的字不能被盖回去
@@ -271,6 +274,39 @@ struct SyncMemoryTests {
         try await b.vault.hear(m.id, room: "群", ["claude", "gpt"])
         for r in [b, a] { try await r.settle() }
         #expect(try await a.vault.memo(m.id)?.heard.sorted() == ["claude", "gpt"])
+    }
+
+    /// 没联网时改的，连上才看见：照改的那一刻算，不照看见的那一刻。早改的那台晚上线，盖不掉后改的
+    @Test func lateArrivalsKeepTheirTime() async throws {
+        let wire = SyncFake(), a = try Rig("甲", wire), b = try Rig("乙", wire), t = Date.now
+        a.jots = [Jot(ai: "claude", title: "在读", text: "三体", at: t.addingTimeInterval(-900))]
+        (a.terms, a.chosen) = (["claude": .split], ["claude": t.addingTimeInterval(-900)])
+        for r in [a, b] { try await r.settle() }
+        (a.jots[0].text, a.jots[0].at) = ("三体二", t.addingTimeInterval(-600))
+        (a.terms, a.chosen) = (["claude": .shared], ["claude": t.addingTimeInterval(-600)])
+        (b.jots[0].text, b.jots[0].at) = ("三体三", t.addingTimeInterval(-300))
+        (b.terms, b.chosen) = (["claude": .own], ["claude": t.addingTimeInterval(-300)])
+        for r in [b, a, b] { try await r.settle() }
+        for r in [a, b] { #expect(r.jots.map(\.text) == ["三体三"] && r.terms == ["claude": .own]) }
+    }
+
+    /// 对话比记忆晚到：到了以后把原话对上，在这台上忘掉才盖得住
+    @Test func lateTalksGetTheirQuotes() async throws {
+        let wire = SyncFake(), a = try Rig("甲", wire), b = try Rig("乙", wire), chat = UUID(), line = Page.Line(id: UUID(), mine: true, text: "我怕黑，怕黑")
+        try a.talk(chat, [line])
+        let m = try await a.vault.add(Self.f("怕黑"), ai: "claude", project: nil, quotes: [Quote(source: "chat", chat: chat.uuidString, message: line.id.uuidString, start: 3, end: 9)], by: "ai")
+        for r in [a, b] { try await r.settle() }
+        #expect(try await b.vault.cites(m.id).isEmpty)
+        try b.talk(chat, [line])
+        try await b.desk.book.relook([chat.uuidString])
+        try await b.settle()
+        #expect(try await b.vault.cites(m.id).count == 2, "一句里说了两遍的，两处都算")
+        let ops = await wire.ops.keys.sorted()
+        for r in [a, b] { try await r.settle() }
+        let now = await wire.ops.keys.sorted()
+        #expect(now == ops, "只是找到了原话，不用再传")
+        try await b.vault.forget(m.id, expect: 1, purge: true, by: "user")
+        #expect(Vault.cover(line.text, try await b.vault.chatMasks()[line.id.uuidString] ?? []) == "我…，…")
     }
 
     /// 记忆跟别家分不分：跟着一起走，后选的算；说不准哪台新的，挑严的

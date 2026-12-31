@@ -219,29 +219,29 @@ nonisolated struct SyncDesk: Sendable {
 
     /// ok：每发一批以前问一声（关掉了、刚又忘掉了什么：手上这批作废）。先说话、再传图：几千张图不挡着字
     @concurrent func push(_ ok: @Sendable () async -> Bool) async throws {
-        guard try await sweep(ok) else { return }      // 删了、忘掉了的先拿掉：后面传不上去也不留着
-        var short = false
-        while !short {
+        var short = false      // 有几条没成：不急着重来，做完能做的再说
+        guard try await sweep(ok, &short) else { return }      // 忘掉了的先拿掉：后面传不上去也不留着
+        while true {
             let ops = try await book.outbox(200, bytes: 900_000)
             if ops.isEmpty { break }
             guard await ok() else { return }
             let kept = try await wire.put(ops)
             try await book.sent(ops.filter { kept.contains($0.name) })
-            short = kept.count < ops.count      // 有几条没成：不急着重来，先把成了的那几条顶替的旧记录清掉
+            if kept.count < ops.count { short = true; break }
         }
-        guard try await sweep(ok) else { return }
+        guard try await sweep(ok, &short) else { return }
         if short { throw Sync.Snag.offline }
     }
 
     /// 清掉 iCloud 上的旧记录。回 false：手上这批不作数了
-    private func sweep(_ ok: @Sendable () async -> Bool) async throws -> Bool {
+    private func sweep(_ ok: @Sendable () async -> Bool, _ short: inout Bool) async throws -> Bool {
         while true {
             let old = try await book.stale(200)
             if old.isEmpty { return true }
             guard await ok() else { return false }
             let gone = try await wire.drop(old)
             try await book.swept(Array(gone))
-            guard gone.count == old.count else { throw Sync.Snag.offline }
+            if gone.count < old.count { short = true; return true }
         }
     }
 
@@ -437,7 +437,8 @@ extension Home {
             guard live() else { return }
 
             try await desk.pull()
-            for chat in try await book.loose() {
+            let landed = try await book.loose()
+            for chat in landed {
                 guard live() else { return }
                 try await place(chat, desk, forgot, masks, live)
                 await Task.yield()      // 头一次几百段：中间让一让，界面不卡
@@ -457,7 +458,9 @@ extension Home {
                 if try await desk.ferryFiles(ok) > 0 { filesVersion += 1 }
             } catch { bad = error }
             guard !off() else { return }
-            try await syncMemory(me, fresh: fresh, off)      // 对话放好了再对记忆：原话才找得到
+            do { try await syncMemory(me, landed: Set((fresh ? entries.map(\.id) : landed).map(\.uuidString)), off) } catch {      // 对话放好了再对记忆：原话才找得到
+                if bad == nil || [.account, .gone].contains(SyncCloud.why(error)) { bad = error }
+            }
             if let bad { throw bad }
             let left = try await book.left(), ready = try await book.rising(1).count + book.wanted(1).count
             guard !off() else { return }

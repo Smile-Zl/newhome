@@ -86,8 +86,9 @@ nonisolated extension Sync {
         var done: [(Node, String?)] = []
         for n in loose where n.op.kind == k {
             let i = all.firstIndex { $0.id == n.op.id }
+            if n.op.dead, i == nil { done.append((n, nil)); continue }      // 已经没有了（上回写完文件、还没记账就被关掉）
             guard (i.map { write(all[$0]) } ?? "") == n.face else { continue }
-            if n.op.dead { if let i { all.remove(at: i) }; done.append((n, nil)); continue }
+            if n.op.dead, let i { all.remove(at: i); done.append((n, nil)); continue }
             guard let one = try? JSONDecoder().decode(T.self, from: Data(n.op.body.utf8)), one.id == n.op.id else { continue }
             if let i { all[i] = one } else { all.append(one) }
             done.append((n, write(one)))
@@ -107,8 +108,9 @@ nonisolated extension Sync {
 // MARK: 账本
 
 extension SyncBook {
-    /// 本机的一样东西现在什么样。body 是 nil：忘掉了、删了
-    nonisolated struct Sight: Sendable { var kind: Sync.Kind, id: UUID, body: String?, sig = "", at: Date? = nil }
+    /// 本机的一样东西现在什么样。body 是 nil：忘掉了、删了。at：头一回登记时，它是哪一刻的（不知道就空着）；wrote：后来改的话，是哪一刻改的
+    nonisolated struct Sight: Sendable { var kind: Sync.Kind, id: UUID, body: String?, sig = "", at: Date? = nil, wrote: Date? = nil }
+    private func stamp(_ d: Date?) -> String { Sync.Clock.pad(Int64((d?.timeIntervalSince1970 ?? 0) * 1000), 13) + "-00000-" + clock.device }
 
     private func unit(_ k: Sync.Kind, _ id: UUID) throws -> Sync.Node? {
         try db.one("SELECT * FROM nodes WHERE kind=? AND chat=? AND id=?", .text(k.rawValue), .text(id.uuidString), .text(id.uuidString)).flatMap(SyncBook.read)
@@ -141,8 +143,8 @@ extension SyncBook {
                 guard var n = had else {
                     let t = clock.tick()
                     // 开同步以前就有的：手记照它自己记着的时间，两台从同一份备份来、各改过的，才分得出谁新
-                    let stamp = s.kind == .memo ? t : Sync.Clock.pad(Int64((s.at?.timeIntervalSince1970 ?? 0) * 1000), 13) + "-00000-" + clock.device
-                    try write(Sync.Node(op: Sync.Op(kind: s.kind, chat: s.id, id: s.id, tag: t, stamp: stamp, born: t, body: body), face: body, mask: s.sig, placed: true))
+                    let when = s.kind == .memo ? t : stamp(s.at)
+                    try write(Sync.Node(op: Sync.Op(kind: s.kind, chat: s.id, id: s.id, tag: t, stamp: when, born: t, body: body), face: body, mask: s.sig, placed: true))
                     continue
                 }
                 if n.op.dead {
@@ -158,10 +160,15 @@ extension SyncBook {
                     let now = Sync.write(Sync.Slip.join(book, mine))
                     if now != n.op.body { Sync.touch(&n, now, &clock) }
                 } else if body != n.face, body != n.op.body {
-                    if n.placed { Sync.touch(&n, body, &clock) } else {      // 头一回看见本机这份，账上已经有别处来的
+                    let old = n.op.stamp
+                    if n.placed, n.applied {      // 照着账上这份改的：记改的那一刻，不记发现的这一刻（没联网时改的，连上才看见）
+                        let when = stamp(s.wrote ?? s.at)
+                        Sync.touch(&n, body, &clock)
+                        if when > old { n.op.stamp = when; clock.see(when) }
+                    } else {      // 账上已经有别处来的、还没放进来：比谁后改
                         var mine = n.op
-                        (mine.stamp, mine.body) = (Sync.Clock.pad(Int64((s.at?.timeIntervalSince1970 ?? 0) * 1000), 13) + "-00000-" + clock.device, body)
-                        if s.kind == .lore { try spare(body) }      // 说不准谁新：账上的留在原来的编号上，本机这份也留着
+                        (mine.stamp, mine.body) = (stamp(n.placed ? s.wrote ?? s.at : s.at), body)
+                        if s.kind == .lore, !n.placed { try spare(.lore, body, quiet: true) }      // 头一回看见，说不准谁新：账上的留在原来的编号上，本机这份也留着
                         else if Sync.beats(mine, n.op) { Sync.touch(&n, body, &clock); n.op.stamp = mine.stamp }
                     }
                 }
@@ -172,10 +179,10 @@ extension SyncBook {
         }
     }
 
-    /// 手记、知识库现在的整份清单，gone 是点过删除的。at：这一条自己记着的时间
-    func note<T: Codable & Identifiable & Sendable>(_ k: Sync.Kind, _ all: [T], gone: Set<UUID>, at: @Sendable (T) -> Date?) throws -> [UUID: UUID] where T.ID == UUID {
+    /// 手记、知识库现在的整份清单，gone 是点过删除的。at：这一条自己记着的时间；没有的，改了就按 wrote（文件上回写的时候）算
+    func note<T: Codable & Identifiable & Sendable>(_ k: Sync.Kind, _ all: [T], gone: Set<UUID>, wrote: Date? = nil, at: @Sendable (T) -> Date?) throws -> [UUID: UUID] where T.ID == UUID {
         let here = Set(all.map(\.id))
-        let again = try note(all.map { Sight(kind: k, id: $0.id, body: Sync.write($0), at: at($0)) } + gone.subtracting(here).map { Sight(kind: k, id: $0, body: nil) })
+        let again = try note(all.map { Sight(kind: k, id: $0.id, body: Sync.write($0), at: at($0), wrote: wrote) } + gone.subtracting(here).map { Sight(kind: k, id: $0, body: nil) })
         try missing(k, here: here)
         return again
     }
@@ -212,8 +219,9 @@ extension SyncBook {
                     }
                     win = both == r.body && (both != o.op.body || r.tag > o.op.tag)
                 } else if r.kind == .lore, !r.dead, !o.op.dead, r.body != o.op.body, r.stamp.hasPrefix("0000000000000-"), o.op.stamp.hasPrefix("0000000000000-") {
-                    try spare(win ? o.op.body : r.body)      // 两台从同一份备份来、各改过，同时打开的：说不准谁新，另一份也留着
+                    try spare(.lore, win ? o.op.body : r.body, quiet: true)      // 两台从同一份备份来、各改过，同时打开的：说不准谁新，另一份也留着
                 }
+                if win, r.dead, !o.op.dead, o.placed, o.out, !o.sent { try spare(r.kind, o.op.body, quiet: false) }      // 别处删了它，这台没联网时又改过：改好的这份换个编号留着
                 if win { m.was.append(o.op.tag); m.op = r; m.sent = true } else { m.was.append(r.tag) }
                 if m.op.dead != o.op.dead || m.op.body != o.op.body { m.applied = false }
                 try write(m)
@@ -222,33 +230,41 @@ extension SyncBook {
         }
     }
 
-    /// 知识库里换个编号另留一份，先停用着：说不准是不是旧的，不自己拿给 AI。编号是算出来的：几台各留一回也还是同一条
-    private func spare(_ body: String) throws {
-        guard var l = try? JSONDecoder().decode(Lore.self, from: Data(body.utf8)) else { return }
-        l.id = Sync.derive(l.id, Sync.print(body))
-        l.on = false
-        guard try unit(.lore, l.id) == nil else { return }
+    /// 手记、知识库里换个编号另留一份。编号是算出来的：几台各留一回也还是同一条
+    /// quiet：先停用着。说不准是不是旧的，不自己拿给 AI
+    private func spare(_ k: Sync.Kind, _ body: String, quiet: Bool) throws {
+        let salt = Sync.print(body), id: UUID, now: String
+        if k == .jot, var j = try? JSONDecoder().decode(Jot.self, from: Data(body.utf8)) {
+            j.id = Sync.derive(j.id, salt)
+            (id, now) = (j.id, Sync.write(j))
+        } else if k == .lore, var l = try? JSONDecoder().decode(Lore.self, from: Data(body.utf8)) {
+            l.id = Sync.derive(l.id, salt)
+            if quiet { l.on = false }
+            (id, now) = (l.id, Sync.write(l))
+        } else { return }
+        guard try unit(k, id) == nil else { return }
         let t = clock.tick()
-        try write(Sync.Node(op: Sync.Op(kind: .lore, chat: l.id, id: l.id, tag: t, stamp: t, born: t, body: Sync.write(l)), applied: false))
+        try write(Sync.Node(op: Sync.Op(kind: k, chat: id, id: id, tag: t, stamp: t, born: t, body: now), applied: false))
     }
 
     /// 收来的、还没放进本机的
     func looseUnits() throws -> [Sync.Node] { try db.rows("SELECT * FROM nodes WHERE applied=0 AND kind IN ('M','J','K','W')").compactMap(SyncBook.read) }
 
-    /// 放好了。face：放好以后本机那份的样子。放的这会儿账又变了的不算，下一趟再放
-    func laid(_ k: Sync.Kind, _ id: UUID, tag: String, face: String?) throws {
+    /// 放好了。face：放好以后本机那份的样子；lack：还有几处原话没找到。放的这会儿账又变了的不算，下一趟再放
+    func laid(_ k: Sync.Kind, _ id: UUID, tag: String, face: String?, lack: Int = 0) throws {
         try tx {
             guard var n = try unit(k, id), n.op.tag == tag else { return }
-            (n.applied, n.placed, n.face, n.mask) = (true, face != nil, face ?? "", "")
+            (n.applied, n.placed, n.face, n.mask, n.hush) = (true, face != nil, face ?? "", "", lack)
             try write(n)
         }
     }
 
-    /// 还没在这台上找全原话的那几条，再放一回（对话可能后来才收到）
-    func relook() throws {
+    /// 原话还没在这台上找全的那几条：它们的对话刚收到，再放一回
+    func relook(_ chats: Set<String>) throws {
+        guard !chats.isEmpty else { return }
         try tx {
-            for var n in try units(.memo) where n.applied && n.placed && !n.op.dead {
-                guard let all = Sync.slip(n.op.body), let here = Sync.slip(n.face), all.cites.count > here.cites.count else { continue }
+            for var n in try db.rows("SELECT * FROM nodes WHERE kind='M' AND dead=0 AND applied=1 AND hush>0").compactMap(SyncBook.read) {
+                guard let all = Sync.slip(n.op.body), all.cites.contains(where: { chats.contains($0.chat) }) else { continue }
                 n.applied = false
                 try write(n)
             }
@@ -348,7 +364,9 @@ extension Vault {
                 try raw.run("UPDATE items SET head=? WHERE id=?", Val(want.count), .text(id))
                 if vecs { try raw.run("DELETE FROM memo_vec WHERE item=?", .text(id)) }
             }
-            if mine == nil || mine?.place == held && far.place != held && want.last == far.revs.last?.tick {
+            // 现在这一版是别处来的：归属跟着它走，哪怕这会儿在这台上刚挪过（那是照旧的那版挪的）。还是同一版：这台没挪过才换
+            let shift = want.last != far.revs.last?.tick ? false : want.last != had.last ? true : mine?.place == held && far.place != held
+            if shift {
                 changed = true
                 try raw.run("UPDATE items SET ai=?, scope=?, path=?, room=? WHERE id=?", .text(far.place.ai), .text(try scopeIn(far.place.project)), Val(far.place.path), Val(far.place.room), .text(id))
                 try raw.run("DELETE FROM heard WHERE item=?", .text(id))
@@ -368,7 +386,7 @@ extension Vault {
             }
             try index(id)
             var now = try slipIn(id)
-            if let mine, let held, mine.place != held { now?.place = held }      // 这台上刚挪过归属、还没记进账：下一趟照样看得出来
+            if let mine, let held, !shift, mine.place != held { now?.place = held }      // 这台上刚挪过归属、还没记进账：下一趟照样看得出来
             return (mine == nil ? .added : changed ? .changed : .same, now, veiled)
         }
     }

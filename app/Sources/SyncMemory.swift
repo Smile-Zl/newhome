@@ -65,19 +65,20 @@ nonisolated extension SyncDesk {
 
 extension Home {
     /// 记忆的一趟：看本机改了什么、收、放、发
-    func syncMemory(_ me: String, fresh: Bool, _ off: () -> Bool) async throws {
+    /// landed：刚收到的是哪几段对话（刚打开时是全部）
+    func syncMemory(_ me: String, landed: Set<String>, _ off: () -> Bool) async throws {
         guard let vault, UIApplication.shared.isProtectedDataAvailable else { return }      // 锁着屏：记忆库和它的账都读不了，下一趟再来
         let deck = SyncDeck.shared, turn = deck.turn, desk = try deck.memoryDesk(shelf), book = desk.book
-        if let was = try await book.meta("me") { guard was == me else { throw Sync.Snag.account } } else {
-            _ = try await desk.wire.ready(fresh: true)
-            try await book.set("me", me)
-        }
+        let was = try await book.meta("me"), now = try await desk.wire.ready(fresh: was == nil)      // 对话那一趟过后可能刚换了账户：再问一遍
+        guard !off() else { return }
+        guard now == me, was == nil || was == me else { throw Sync.Snag.account }
+        if was == nil { try await book.set("me", me) }
         if try await book.meta("primed") == nil {      // 头一回先收：早就忘掉、删掉的，才不会从旧备份里又传回去
             try await desk.pullUnits()
             try await book.set("primed", "1")
         }
         guard !off() else { return }
-        if fresh { try await book.relook() }
+        try await book.relook(landed)
 
         let forgot = forgets, pulse = try await vault.pulse()
         if pulse != deck.pulse {
@@ -95,10 +96,11 @@ extension Home {
         var mine = 0      // 放的时候替别的设备忘掉了几回
         if !writing { try await placeUnits(vault, desk, off, &mine) }      // 正在回话：手上带着的记忆先不动
         guard !off(), forgets == forgot + mine else { return }      // 这一趟里对方又忘掉了什么：账上还是忘掉以前的，不能传
-        let now = forgets, bin = Sync.tossed
+        guard Sync.tossed.isEmpty else { return }      // 记完账以后又删了哪页：先记下来再传
+        let hid = forgets
         try await desk.push { [weak self] in      // 这会儿又忘掉、删掉了什么：手上这批不作数
             guard let self else { return false }
-            return await MainActor.run { turn == deck.turn && !Task.isCancelled && self.forgets == now && Sync.tossed == bin }
+            return await MainActor.run { turn == deck.turn && !Task.isCancelled && self.forgets == hid && Sync.tossed.isEmpty }
         }
     }
 
@@ -121,7 +123,7 @@ extension Home {
     private func noteLore(_ book: SyncBook, _ off: () -> Bool) async throws {
         let deck = SyncDeck.shared, trace = loreTrace, bin = binned(.lore)
         guard !off(), deck.lore != trace || !bin.isEmpty, let all = loreSure else { return }
-        let again = try await book.note(.lore, all, gone: bin) { _ in nil }
+        let again = try await book.note(.lore, all, gone: bin, wrote: trace.split(separator: "|").first.flatMap { Double($0) }.map { Date(timeIntervalSince1970: $0) }) { _ in nil }
         deck.lore = trace
         emptied(.lore, bin)
         guard !again.isEmpty, let now = loreSure else { return }
@@ -175,7 +177,7 @@ extension Home {
             case .added: added = true
             case .changed: changed = true
             }
-            try await book.laid(.memo, n.op.id, tag: n.op.tag, face: r.now.map(Sync.write))
+            try await book.laid(.memo, n.op.id, tag: n.op.tag, face: r.now.map { Sync.write($0) }, lack: max(0, far.cites.count - (r.now?.cites.count ?? 0)))
         }
         guard !off() else { return }
 
@@ -186,6 +188,7 @@ extension Home {
             if c.memory != t.memory {
                 c.memory = t.memory
                 Companion.save(t.ai, c, told: true)
+                if var p = Home.partings[t.ai] { p.me.memory = t.memory; Home.partings[t.ai] = p }      // 断开着的那家：接回来时照这个
                 memorySharingChanged()
             }
             try await book.laid(.terms, n.op.id, tag: n.op.tag, face: Sync.write(t))
