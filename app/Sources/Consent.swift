@@ -163,7 +163,7 @@ extension Home {
         guard await stash.prepare(root, first: first(root)) || !stash.state(root).isEmpty else { undoNote = String(localized: "此应用的数据暂时无法读取，请稍后重试"); return }
         guard stash.state(root) == after else { undoNote = String(localized: "此后数据又被修改过（在应用中使用过或再次修改），撤销会覆盖之后的更改，因此未执行撤销"); return }
         var back = before
-        if let t = things.last(where: { $0.root == root }), let p = preset(t), !p.whole, let key = p.key, back[key] == nil { back[key] = "[]" }      // 原来一条都没有：写成空的，不是没有这个键（见 SyncApps）
+        if let t = things.last(where: { $0.root == root }), let p = preset(t), let key = p.key, back[key] == nil, after[key] != nil { back[key] = p.blank }      // 原来一条都没有：写成空的，不是没有这个键（见 SyncApps）
         guard stash.restore(root, back) else { undoNote = String(localized: "无法写入本机存储，撤销失败"); return }
         reshoot(root)
         if let i = b.acts.firstIndex(where: { $0.id == a.id }) { b.acts[i].result += "（对方撤销了，已经换回改之前的）" }

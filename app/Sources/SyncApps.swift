@@ -21,12 +21,14 @@ nonisolated extension Sync {
         guard let raw = state[k] else { return ([:], false) }
         guard let id = name[app] else { return object(raw) is [String: Any] ? (["lens": raw], true) : nil }
         guard let all = object(raw) as? [[String: Any]] else { return nil }
-        var out: [String: String] = [:], seen = Set<Double>()
+        var out: [String: String] = [:], seen = Set<Double>(), owner: [Double: String] = [:]
+        for o in all { if let n = (o[id] as? NSNumber)?.doubleValue, n.isFinite { let s = json(o); owner[n] = min(owner[n] ?? s, s) } }      // 编号重了的，谁留着原来的号：照内容定，跟排第几没关系
+        seen = Set(owner.keys)
         for one in all {
             var o = one
             if app == "记账", o["f"] == nil, let a = (o["a"] as? NSNumber)?.doubleValue, a.isFinite, abs(a) < 1e12 { o["f"] = Int((a * 100).rounded()); o["a"] = nil }      // 早先按元存的
             var n = (o[id] as? NSNumber)?.doubleValue ?? .nan
-            if !n.isFinite || seen.contains(n) {      // 没编号的、重了的（AI 以前写的）：照内容算一个，哪台算都一样
+            if n.isFinite, let mine = owner[n], mine == json(one) { owner[n] = nil } else {      // 没编号的、重了的（AI 以前写的）：照内容算一个，哪台算都一样
                 o[id] = nil
                 n = 1e12 + Double(Int(print(json(o)).prefix(9), radix: 16) ?? 0)
                 while seen.contains(n) { n += 1 }
@@ -193,6 +195,7 @@ extension Home {
     /// 本机改了什么，记进账
     func noteApps(_ book: SyncBook, _ off: () -> Bool) async throws {
         let deck = SyncDeck.shared
+        deck.sampled = true
         for app in Sync.apps {
             guard let t = stocked(app) else {
                 if deck.apps[app] != "" { try await book.unplace(app); deck.apps[app] = "" }      // 这台上删了、没装：账上的留着
@@ -222,7 +225,7 @@ extension Home {
             let tags = try await book.pile(app).mapValues(\.op.tag)
             guard let want = try await book.want(app, now: now.units) else { continue }
             let next = Sync.build(app, want, over: s)
-            guard let then = Sync.split(app, next), !off(), !writing, !stash.open(t.root), stash.sure(t.root) == s, stocked(app)?.id == t.id else { continue }      // 算的这会儿又打开了、又改了、换了一版
+            guard let then = Sync.split(app, next), !off(), !writing, !stash.open(t.root), stash.sure(t.root) == s, stocked(app)?.id == t.id, drifting == 0 else { continue }      // 算的这会儿又打开了、又改了、换了一版
             if then.units != now.units {
                 guard Stash.size(next) <= Stash.limit, stash.restore(t.root, next) else { continue }
                 reshoot(t.root)
@@ -234,7 +237,7 @@ extension Home {
 
     /// 没联网的时候也看一眼：改了什么、哪一刻改的先记下来，不等连上才算到那一刻
     func noteAppsOffline() async {
-        guard vault != nil, UIApplication.shared.isProtectedDataAvailable, let book = try? SyncDeck.shared.memoryDesk(shelf).book, (try? await book.meta("primed")) != nil else { return }
+        guard !SyncDeck.shared.sampled, vault != nil, UIApplication.shared.isProtectedDataAvailable, let book = try? SyncDeck.shared.memoryDesk(shelf).book, (try? await book.meta("primed")) != nil else { return }
         let turn = SyncDeck.shared.turn
         try? await noteApps(book) { turn != SyncDeck.shared.turn || Task.isCancelled }
     }

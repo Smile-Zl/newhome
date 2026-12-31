@@ -14,6 +14,8 @@ struct Preset: Identifiable, Sendable {
     @MainActor var called: String { Plug.lang == "en" ? Preset.english[name] ?? name : name }
     /// 现成应用的另一个名字（「记账」和 Budget 是同一个）
     static func other(_ n: String) -> String? { english[n] ?? english.first { $0.value == n }?.key }
+    /// 里面一条都没有时写什么：番茄钟是默认的时长
+    var blank: String { whole ? "{\"f\":25,\"s\":5,\"l\":15}" : "[]" }
     /// 存在哪个键里
     var key: String? { data.split(separator: " ").dropFirst().first.map(String.init) }
 

@@ -1101,14 +1101,15 @@ extension Home {
             }
             var remove = d["remove"] as? [String] ?? []
             let clear = d["clear"] as? Bool ?? false
-            if let was = dataRead["\(t.root)|\(whoAsks)"], was != stash.state(t.root).hashValue, !(d["set"] as? [String: Any] ?? [:]).isEmpty { return "没改：这份数据在你看过以后又变了（对方在应用里用过，或者别的设备同步过来了），照旧的写回去会盖掉新的。先 read_data 看现在的，再改" }
+            let fresh = dataRead["\(t.root)|\(whoAsks)"].map { $0 == stash.state(t.root).hashValue }      // 看过以后没再变过；没看过的是 nil
+            if fresh == false, clear || !remove.isEmpty || !(d["set"] as? [String: Any] ?? [:]).isEmpty { return "没改：这份数据在你看过以后又变了（对方在应用里用过，或者别的设备同步过来了），照旧的写回去会盖掉新的。先 read_data 看现在的，再改" }
             if let p = preset(t), let key = p.key, set[key] == nil, clear || remove.contains(key) {      // 自带应用清空：写成空的，不是没有这个键（同步会当成丢了，又从别的设备上补回来）
-                set[key] = p.whole ? "{\"f\":25,\"s\":5,\"l\":15}" : "[]"
+                set[key] = p.blank
                 remove.removeAll { $0 == key }
             }
             if set.isEmpty, remove.isEmpty, !clear { return "没写要改什么" }
             let r = stash.change(t.root, set: set, remove: remove, clear: clear)
-            if r.hasPrefix("改好了") { reshoot(t.root); if dataRead["\(t.root)|\(whoAsks)"] != nil { dataRead["\(t.root)|\(whoAsks)"] = stash.state(t.root).hashValue } }
+            if r.hasPrefix("改好了") { reshoot(t.root); if fresh == true { dataRead["\(t.root)|\(whoAsks)"] = stash.state(t.root).hashValue } }
             return r
         case "look_at_file":
             return await lookAtFile(one, d, in: b)

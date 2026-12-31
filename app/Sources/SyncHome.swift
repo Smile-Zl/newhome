@@ -304,6 +304,7 @@ nonisolated struct SyncDesk: Sendable {
     @ObservationIgnored var jots: [Jot]?
     @ObservationIgnored var lore: String?
     @ObservationIgnored var apps: [String: String] = [:]
+    @ObservationIgnored var sampled = false      // 这一趟看过应用里的数据了：一趟只看一回，「少了一大半」才真是隔了一趟
 
     func desk(_ shelf: Shelf) throws -> SyncDesk {
         if let kept { return kept }
@@ -346,7 +347,7 @@ nonisolated struct SyncDesk: Sendable {
         why = reason
     }
 
-    func begin() -> Bool { if busy { return false }; busy = true; return true }
+    func begin() -> Bool { if busy { return false }; (busy, sampled) = (true, false); return true }
     func end() { busy = false }
     func done() {
         (why, at) = (nil, .now)

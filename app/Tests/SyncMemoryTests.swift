@@ -400,6 +400,8 @@ struct SyncMemoryTests {
         let h = #"[{"id":5.5,"n":"喝水","days":["2026-12-30","2026-12-31"],"more":3},{"n":"早睡","days":[]},{"id":5.5,"n":"跑步","days":["2026-12-31"]}]"#
         let b = try #require(Sync.split("习惯打卡", ["habits": h])), again = Sync.build("习惯打卡", b.units, over: [:])
         #expect(b.units.count == 6 && b.units["d/5.5/2026-12-30"] == "1" && Sync.split("习惯打卡", ["habits": h])?.units == b.units && Sync.split("习惯打卡", again)?.units == b.units)
+        let turned = #"[{"id":5.5,"n":"跑步","days":["2026-12-31"]},{"id":5.5,"n":"喝水","days":["2026-12-30","2026-12-31"],"more":3},{"n":"早睡","days":[]}]"#
+        #expect(Sync.split("习惯打卡", ["habits": turned])?.units == b.units, "谁留着原来的号，跟排第几没关系")
         #expect(Sync.split("记账", ["items": "{}"]) == nil && Sync.split("习惯打卡", ["habits": #"[{"id":1,"days":3}]"#]) == nil && Sync.split("番茄钟", ["lens": "[1]"]) == nil)
         #expect(Sync.split("记账", [:])?.there == false && Sync.split("记账", ["items": "[]"])?.there == true)
     }
