@@ -263,6 +263,28 @@ struct SyncMemoryTests {
         b.jots.removeAll { $0.id == late }
         for r in [b, a, b] { try await r.settle() }
         for r in [a, b] { #expect(r.jots.map(\.text) == ["一，又补了半句"]) }
+        // 收到了改好的、还没放进清单就被关掉，这时删的是眼前的旧样子：改好的留着
+        (a.jots[0].text, a.jots[0].at) = ("改了第三回", .now.addingTimeInterval(5))
+        try await a.settle()
+        do { try await b.pass(stop: 4) } catch is Sync.Snag {}      // 刚收进账里就停
+        #expect(b.jots.map(\.text) == ["一，又补了半句"])
+        b.bin = [.jot: [b.jots[0].id]]
+        b.jots = []
+        for r in [b, a, b, a] { try await r.settle() }
+        for r in [a, b] { #expect(r.jots.map(\.text) == ["改了第三回"]) }
+        // 三台里两台各留了一份、第三台把它删了：不会换个编号又回来
+        let e = try Rig("戊", wire)
+        try await e.settle()
+        (a.jots[0].text, a.jots[0].at) = ("改了第四回", .now.addingTimeInterval(10))
+        try await a.settle()
+        e.bin = [.jot: [e.jots[0].id]]
+        e.jots = []
+        for r in [e, b, a, e] { try await r.settle() }
+        #expect(e.jots.map(\.text) == ["改了第四回"])
+        e.bin = [.jot: [try #require(e.jots.first).id]]
+        e.jots = []
+        for r in [e, a, b, e, a, b] { try await r.settle() }
+        for r in [a, b, e] { #expect(r.jots.isEmpty) }
         // 知识库没记时间：两台从同一份来、各改过的，两份都留着
         let c = try Rig("丙", SyncFake()), d = try Rig("丁", c.wire)
         (c.lore, d.lore) = (a.lore, a.lore)

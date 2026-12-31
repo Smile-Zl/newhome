@@ -170,6 +170,7 @@ extension Home {
             let seen = Sync.slip(n.face), known = Set(seen?.cites ?? [])
             let look = await desk.spots(far.cites.filter { !known.contains($0) }, texts)
             texts = look.texts
+            guard !off() else { return }      // 找的这会儿换了账户、关掉了
             let r = try await vault.graft(id, far, held: seen?.place, spots: look.found)
             if r.veiled { forgets += 1; hid += 1; changed = true }
             switch r.fate {
@@ -183,6 +184,7 @@ extension Home {
         guard !off() else { return }
 
         for n in loose where n.op.kind == .terms {
+            guard !off() else { return }
             guard let t = try? JSONDecoder().decode(Sync.Terms.self, from: Data(n.op.body.utf8)) else { continue }
             var c = Companion.of(t.ai)
             guard n.face.isEmpty || !minds.contains(where: { $0.id == t.ai }) || Sync.write(Sync.Terms(ai: t.ai, memory: c.memory)) == n.face else { continue }      // 这台刚又改了：下一趟先记下来
@@ -194,12 +196,13 @@ extension Home {
             if var p = Home.partings[t.ai], p.me.memory != t.memory { p.me.memory = t.memory; Home.partings[t.ai] = p }      // 断开着的那家：接回来时照这个
             try await book.laid(.terms, n.op.id, tag: n.op.tag, face: Sync.write(t))
         }
+        guard !off() else { return }
         if !jotStuck {
             var all = jots
             let done = Sync.fold(.jot, loose, &all)
             if all == jots || keepJots(all, told: true) { for (n, face) in done { try await book.laid(.jot, n.op.id, tag: n.op.tag, face: face) } }
         }
-        if loose.contains(where: { $0.op.kind == .lore }), let was = loreSure {
+        if !off(), loose.contains(where: { $0.op.kind == .lore }), let was = loreSure {
             var all = was
             let done = Sync.fold(.lore, loose, &all)
             if all == was || keepLore(all, told: true) { for (n, face) in done { try await book.laid(.lore, n.op.id, tag: n.op.tag, face: face) } }

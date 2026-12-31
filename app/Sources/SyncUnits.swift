@@ -139,7 +139,7 @@ extension SyncBook {
                     let t = clock.tick()
                     var n = Sync.bury(had ?? Sync.Node(op: Sync.Op(kind: s.kind, chat: s.id, id: s.id, tag: t, stamp: t, born: t)), &clock)
                     n.mask = s.sig
-                    if s.kind != .memo, let had { n.op.born = had.op.stamp }      // 带上删的时候见过的是哪一刻的：别处后来又改过、这台还没看见的，那份要留着
+                    if s.kind != .memo, let had { n.op.born = had.mask.isEmpty ? had.op.stamp : had.mask }      // 带上删的时候见过的是哪一刻的：别处后来又改过、这台还没看见的，那份要留着
                     try write(n)
                     continue
                 }
@@ -147,7 +147,7 @@ extension SyncBook {
                     let t = clock.tick()
                     // 开同步以前就有的：手记照它自己记着的时间，两台从同一份备份来、各改过的，才分得出谁新
                     let when = s.kind == .memo ? t : stamp(s.at)
-                    try write(Sync.Node(op: Sync.Op(kind: s.kind, chat: s.id, id: s.id, tag: t, stamp: when, born: t, body: body), face: body, mask: s.sig, placed: true))
+                    try write(Sync.Node(op: Sync.Op(kind: s.kind, chat: s.id, id: s.id, tag: t, stamp: when, born: t, body: body), face: body, mask: s.kind == .memo ? s.sig : when, placed: true))
                     continue
                 }
                 if n.op.dead {
@@ -171,11 +171,12 @@ extension SyncBook {
                     } else {      // 账上已经有别处来的、还没放进来：比谁后改
                         var mine = n.op
                         (mine.stamp, mine.body) = (stamp(s.at), body)
-                        if s.kind == .lore, !n.placed { try spare(.lore, body, quiet: true) }      // 头一回看见，说不准谁新：账上的留在原来的编号上，本机这份也留着
+                        if s.kind == .lore, !n.placed, s.at == nil || Sync.ms(n.op.stamp) == 0 { try spare(.lore, body, mine.stamp, quiet: true) }      // 头一回看见，说不准谁新：账上的留在原来的编号上，本机这份也留着
                         else if Sync.beats(mine, n.op) { Sync.touch(&n, body, &clock); n.op.stamp = mine.stamp }
                     }
                 }
-                (n.face, n.mask, n.placed) = (body, s.sig, true)
+                (n.face, n.placed) = (body, true)
+                if s.kind == .memo { n.mask = s.sig } else if n.applied { n.mask = n.op.stamp }      // 手记那几样：这台上看得见的是哪一刻的那份
                 if n != had { try write(n) }
             }
             return again
@@ -222,11 +223,11 @@ extension SyncBook {
                     }
                     win = both == r.body && (both != o.op.body || r.tag > o.op.tag)
                 } else if r.kind == .lore, !r.dead, !o.op.dead, r.body != o.op.body, r.stamp.hasPrefix("0000000000000-"), o.op.stamp.hasPrefix("0000000000000-") {
-                    try spare(.lore, win ? o.op.body : r.body, quiet: true)      // 两台从同一份备份来、各改过，同时打开的：说不准谁新，另一份也留着
+                    try spare(.lore, win ? o.op.body : r.body, win ? o.op.stamp : r.stamp, quiet: true)      // 两台从同一份备份来、各改过，同时打开的：说不准谁新，另一份也留着
                 }
                 if r.kind == .jot || r.kind == .lore, r.dead != o.op.dead {      // 一边删了、一边改过，删的那边没见过改好的：改好的换个编号留着。两台各留一回也是同一条
                     let (gone, kept) = r.dead ? (r, o.op) : (o.op, r)
-                    if Sync.later(kept.stamp, gone.born) { try spare(r.kind, kept.body, quiet: false) }
+                    if Sync.later(kept.stamp, gone.born) { try spare(r.kind, kept.body, kept.stamp, quiet: false) }
                 }
                 if win { m.was.append(o.op.tag); m.op = r; m.sent = true } else { m.was.append(r.tag) }
                 if m.op.dead != o.op.dead || m.op.body != o.op.body { m.applied = false }
@@ -236,9 +237,9 @@ extension SyncBook {
         }
     }
 
-    /// 手记、知识库里换个编号另留一份。编号是算出来的：几台各留一回也还是同一条
+    /// 手记、知识库里换个编号另留一份。编号是算出来的、时间照原来那份：几台各留一回也还是同一条
     /// quiet：先停用着。说不准是不是旧的，不自己拿给 AI
-    private func spare(_ k: Sync.Kind, _ body: String, quiet: Bool) throws {
+    private func spare(_ k: Sync.Kind, _ body: String, _ when: String, quiet: Bool) throws {
         let salt = Sync.print(body), id: UUID, now: String
         if k == .jot, var j = try? JSONDecoder().decode(Jot.self, from: Data(body.utf8)) {
             j.id = Sync.derive(j.id, salt)
@@ -250,7 +251,7 @@ extension SyncBook {
         } else { return }
         guard try unit(k, id) == nil else { return }
         let t = clock.tick()
-        try write(Sync.Node(op: Sync.Op(kind: k, chat: id, id: id, tag: t, stamp: t, born: t, body: now), applied: false))
+        try write(Sync.Node(op: Sync.Op(kind: k, chat: id, id: id, tag: t, stamp: when, born: t, body: now), applied: false))
     }
 
     /// 收来的、还没放进本机的
@@ -260,7 +261,7 @@ extension SyncBook {
     func laid(_ k: Sync.Kind, _ id: UUID, tag: String, face: String?, lack: Int = 0) throws {
         try tx {
             guard var n = try unit(k, id), n.op.tag == tag else { return }
-            (n.applied, n.placed, n.face, n.mask, n.hush) = (true, face != nil, face ?? "", "", lack)
+            (n.applied, n.placed, n.face, n.mask, n.hush) = (true, face != nil, face ?? "", k == .memo || face == nil ? "" : n.op.stamp, lack)
             try write(n)
         }
     }
