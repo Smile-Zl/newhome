@@ -96,7 +96,18 @@ jobs:
                 sleep 20
               fi
             done ) & watch=$!
-          walk() { xcodebuild test -project Newhome.xcodeproj -scheme Newhome -destination "id=$UDID" -derivedDataPath build $SKIP -test-timeouts-enabled YES -default-test-execution-time-allowance 1200 -maximum-test-execution-time-allowance 1500 -resultBundlePath "$1" >> ../out/full.log 2>&1; }
+          # 偶尔编译工具看不见模拟器（12-31：明明开着，说没有这台，一条没跑就退了）：重开模拟器再来，最多三回
+          walk() {
+            for t in 1 2 3; do
+              n=$(cat ../out/full.log 2>/dev/null | wc -l)
+              xcodebuild test -project Newhome.xcodeproj -scheme Newhome -destination "id=$UDID" -derivedDataPath build $SKIP -test-timeouts-enabled YES -default-test-execution-time-allowance 1200 -maximum-test-execution-time-allowance 1500 -resultBundlePath "$1" >> ../out/full.log 2>&1; c=$?
+              [ $c != 0 ] && tail -n +$((n + 1)) ../out/full.log | grep -q 'Unable to find a device matching' || return $c
+              echo "第 $t 回没看见模拟器，重开再来" >> ../out/full.log
+              rm -rf "$1"; killall -9 com.apple.CoreSimulator.CoreSimulatorService 2>/dev/null; sleep 20
+              xcrun simctl boot "$UDID" 2>/dev/null; xcrun simctl bootstatus "$UDID" -b > /dev/null
+            done
+            return $c
+          }
           if [ "$SHOP" = 1 ]; then      # 商店图：中文那半，模拟器的系统也换成中文（iPad 顶上的日期、网页里的日期框跟着系统走）
             TEST_RUNNER_YOWO_SHOP=en walk en.xcresult; code=$?
             xcrun simctl spawn "$UDID" defaults write "Apple Global Domain" AppleLanguages -array zh-Hans; xcrun simctl spawn "$UDID" defaults write "Apple Global Domain" AppleLocale -string zh_CN
