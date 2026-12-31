@@ -581,7 +581,7 @@ struct SyncSection: View {
         }
     }
     private var note: String {
-        let what = String(localized: "通过你的 iCloud 同步单聊、记忆，以及记账、倒数日、习惯打卡和番茄钟的数据。首次开启时，各设备的内容会合并。群聊、其他应用和密钥不同步。")
+        let what = String(localized: "通过 iCloud 同步单聊、记忆和自带应用的数据，首次开启时会合并。群聊、其他应用和密钥不同步。")
         guard !on else { return what }
         return switch deck.why {
         case .account: String(localized: "Apple 账户已更改，同步已关闭。") + what

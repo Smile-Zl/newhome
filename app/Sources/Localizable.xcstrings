@@ -28897,18 +28897,18 @@
         }
       }
     },
-    "通过你的 iCloud 同步单聊、记忆，以及记账、倒数日、习惯打卡和番茄钟的数据。首次开启时，各设备的内容会合并。群聊、其他应用和密钥不同步。": {
+    "通过 iCloud 同步单聊、记忆和自带应用的数据，首次开启时会合并。群聊、其他应用和密钥不同步。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Syncs one-on-one conversations, memories, and data from Budget, Countdown, Habit Tracker, and Pomodoro Timer through your iCloud. Content on your devices is merged the first time you turn this on. Group chats, other apps, and keys aren’t synced."
+            "value": "Syncs one-on-one conversations, memories, and built-in app data through iCloud, merging them the first time you turn this on. Group chats, other apps, and keys aren’t synced."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "通过你的 iCloud 同步单聊、记忆，以及记账、倒数日、习惯打卡和番茄钟的数据。首次开启时，各设备的内容会合并。群聊、其他应用和密钥不同步。"
+            "value": "通过 iCloud 同步单聊、记忆和自带应用的数据，首次开启时会合并。群聊、其他应用和密钥不同步。"
           }
         }
       }
