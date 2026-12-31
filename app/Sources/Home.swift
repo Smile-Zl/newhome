@@ -1376,6 +1376,16 @@ import UserNotifications
         (recap, prompt, promptModel) = (page.recap, page.prompt, page.promptModel)
         savedRecap = (recap, prompt)
         (groupName, savedName) = (page.name, page.name)
+        let there = page.members ?? []
+        if there != members {      // 在别的设备上拉了谁进来、请了谁出去
+            members = there
+            memoEdits += 1      // 以前贴的记忆里可能有只在那时候能看的
+            if there.count > 1 { orphan = false; settleRoom() } else if let o = page.owner {
+                orphan = !minds.contains { $0.id == o }
+                if !orphan, using != o { using = o; keep() }
+            }
+        }
+        savedMembers = there
         withAnimation(Motion.pick(Motion.layout)) {
             bubbles = now
             top = topID.flatMap { t in now.firstIndex { $0.id == t } } ?? max(0, now.count - Home.page)
@@ -2725,8 +2735,13 @@ import UserNotifications
         keep()
     }
 
+    /// 没接在这台上的那家叫什么：断开的、只在别的设备上接着的
+    nonisolated static func pastName(_ id: String) -> String? {
+        UserDefaults.standard.data(forKey: "minds.past").flatMap { try? JSONDecoder().decode([String: Parting].self, from: $0) }?[id]?.name ?? Mind.plain(id, "")
+    }
+
     /// 断开的那几家：名字、头像、Prompt 和记忆怎么分，接回来接着用。断着的时候不算数
-    struct Parting: Codable { var name: String; var avatar: String?; var base: String; var key: String; var me: Companion; var model: String? }
+    nonisolated struct Parting: Codable { var name: String; var avatar: String?; var base: String; var key: String; var me: Companion; var model: String? }
     private static var partingsRead: [String: Parting]?      // 每个气泡都要问：读过一次就记着
     static var partings: [String: Parting] {
         get {

@@ -121,7 +121,7 @@ nonisolated enum Crowd {
     /// 这句是哪一家说的（以前没记的，算这段最早的那家）
     @MainActor static func author(_ b: Bubble, members: [String]) -> String { b.who.isEmpty ? (members.first ?? "") : b.who }
 
-    static func name(_ id: String, minds: [Mind]) -> String { minds.first { $0.id == id }?.name ?? String(localized: "另一个 AI") }
+    static func name(_ id: String, minds: [Mind]) -> String { minds.first { $0.id == id }?.name ?? Home.pastName(id) ?? String(localized: "另一个 AI") }
 
     /// 群聊在列表里叫什么
     static func title(_ members: [String], minds: [Mind]) -> String {

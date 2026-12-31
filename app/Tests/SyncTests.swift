@@ -136,6 +136,16 @@ struct SyncTests {
         deinit { try? FileManager.default.removeItem(at: dir) }
         func lines(_ c: UUID) -> [Page.Line] { shelf.whole(c)?.lines ?? [] }
         func said(_ c: UUID) -> [String] { lines(c).map { Vault.cover($0.text, Sync.mask($0, masks)) + (($0.marks ?? []).isEmpty ? "" : "*") } }
+        /// 每句是谁说的：没记的算头一个成员
+        func by(_ c: UUID) -> [String] { let p = shelf.whole(c), base = p?.members?.first ?? p?.owner; return (p?.lines ?? []).map { $0.mine ? ($0.ears ?? []).joined(separator: "+") : $0.who ?? base ?? "?" } }
+        func crew(_ c: UUID) -> [String] { let p = shelf.tail(c); return p?.members ?? [p?.owner ?? "?"] }
+        /// 拉人、请人。剩一家就变回单聊
+        func gather(_ c: UUID, _ who: [String], name: String? = nil) throws {
+            guard var p = shelf.tail(c), let i = entries.firstIndex(where: { $0.id == c }) else { return }
+            (p.members, p.owner, p.name) = who.count > 1 ? (who, nil, name) : (nil, who[0], name)
+            (entries[i].group, entries[i].who) = (p.members, p.owner)
+            try shelf.save(p, entries)
+        }
         func save(_ c: UUID, _ all: [Page.Line]) throws {
             var p = shelf.tail(c) ?? Page(id: c, lines: [], owner: "claude")
             let old = shelf.whole(c)?.lines ?? [], same = zip(old, all).enumerated().first { $0.element.0 != $0.element.1 }?.offset ?? min(old.count, all.count)
@@ -211,8 +221,15 @@ struct SyncTests {
     @Test(arguments: 0..<24) func shaken(_ seed: Int) async throws {
         var g = Dice(UInt64(seed) + 7)
         let wire = SyncFake(seed: UInt64(seed) + 3), rigs = try (0..<(2 + seed % 2)).map { try Rig("甲乙丙".map(String.init)[$0], wire) }
-        var said: [String: UUID] = [:], gone = Set<String>(), hidden = Set<String>(), chats: [UUID] = [], dead = Set<UUID>(), n = 0
-        func word(_ r: Rig, _ c: UUID, mine: Bool) -> Page.Line { n += 1; let w = "〔\(r.name)\(n)〕"; said[w] = c; return Self.l(w, mine: mine, Double(n)) }
+        var said: [String: UUID] = [:], gone = Set<String>(), hidden = Set<String>(), chats: [UUID] = [], dead = Set<UUID>(), n = 0, spoke: [String: String] = [:]
+        func word(_ r: Rig, _ c: UUID, mine: Bool) -> Page.Line {
+            n += 1
+            let w = "〔\(r.name)\(n)〕", crew = r.crew(c)
+            said[w] = c
+            var l = Self.l(w, mine: mine, Double(n))
+            if mine { l.ears = crew.count > 1 ? crew : nil } else { l.who = crew[0] == "?" ? "claude" : crew[g.below(crew.count)]; spoke[w] = l.who }
+            return l
+        }
         for _ in 0..<(26 + seed) {
             let r = rigs[g.below(rigs.count)], mine = r.entries.map(\.id).filter { chats.contains($0) }
             let c = mine.isEmpty || g.below(12) == 0 ? UUID() : mine[g.below(mine.count)]
@@ -237,6 +254,7 @@ struct SyncTests {
             case 14 where g.below(3) == 0: try r.drop(c); dead.insert(c)
             case 15: await wire.set(flaky: [0, 0.1, 0.4][g.below(3)], chunk: [3, 7, 400][g.below(3)])
             case 16 where g.below(3) == 0: await wire.expire()
+            case 17 where g.below(2) == 0: try r.gather(c, [["claude", "gpt"], ["gpt", "kimi", "claude"], ["claude"], ["kimi"]][g.below(4)], name: g.below(2) == 0 ? "群\(n)" : nil)
             default: do { try await r.pass(stop: g.below(3) == 0 ? 1 + g.below(6) : .max) } catch is Sync.Snag {}
             }
         }
@@ -248,7 +266,7 @@ struct SyncTests {
         let first = rigs[0], ids = Set(first.entries.map(\.id))
         for r in rigs.dropFirst() {
             #expect(Set(r.entries.map(\.id)) == ids, "\(seed)：几台的对话不一样多")
-            for c in ids { #expect(r.said(c) == first.said(c), "\(seed)：同一段两台不一样") }
+            for c in ids { #expect(r.said(c) == first.said(c), "\(seed)：同一段两台不一样"); #expect(r.crew(c) == first.crew(c) && r.by(c) == first.by(c), "\(seed)：成员、谁说的不一样 \(r.crew(c)) \(first.crew(c))") }
         }
         let left = ids.flatMap { first.lines($0) }, words = Set(left.map(\.text))
         #expect(words.isDisjoint(with: gone.subtracting(hidden)), "\(seed)：删掉的回来了 \(words.intersection(gone))")
@@ -256,6 +274,7 @@ struct SyncTests {
         let lost = said.filter { w, c in !dead.contains(c) && !gone.contains(w) && !hidden.contains(w) && !words.contains(w) }.map(\.key)
         #expect(lost.isEmpty, "\(seed)：丢了 \(lost)")
         #expect(Set(left.map(\.id)).count == left.count, "\(seed)：重复")
+        for c in ids { for (l, w) in zip(first.lines(c), first.by(c)) where !l.mine { if let s = spoke[l.text] { #expect(w == s, "\(seed)：\(l.text) 是 \(s) 说的，写成了 \(w)") } } }
         // iCloud 上：每样只剩最新的一条，忘掉的字一个也没有
         let ops = await wire.ops
         #expect(Set(ops.values.map { $0.kind.rawValue + $0.chat.uuidString + $0.id.uuidString }).count == ops.count, "\(seed)：旧的没清干净")
@@ -286,6 +305,51 @@ struct SyncTests {
         Sync.take(one, &c, &cc)
         _ = Sync.scan(Sync.rows([x], [key: [(3 * w)..<(4 * w)]]), &c, chat: chat, &cc)
         for w in ["乙", "丙", "丁"] { #expect(!c[x.id]!.op.body.contains(w)) }
+    }
+
+    /// 群聊：成员、谁说的、在场的有谁都带过去；单聊拉人变成群，以前的不重传；头一个成员请出去，以前那几句还是它说的；旧版本看得懂的照旧标 1
+    @Test func groupsTravel() async throws {
+        let wire = SyncFake(), a = try Rig("甲", wire), b = try Rig("乙", wire), c = UUID()
+        func said(_ t: String, _ who: String, _ at: Double) -> Page.Line { var l = Self.l(t, mine: false, at); l.who = who; return l }
+        func asked(_ t: String, _ ears: [String]?, _ at: Double) -> Page.Line { var l = Self.l(t, at); l.ears = ears; return l }
+        try a.save(c, [asked("一", nil, 1), said("二", "claude", 2)])
+        for r in [a, b] { try await r.pass() }
+        #expect(b.crew(c) == ["claude"] && b.by(c) == ["", "claude"])
+        let old = await wire.ops
+        #expect(old.values.allSatisfy { $0.v == 1 && !$0.body.contains("who\":\"claude") || $0.kind == .talk }, "跟它单聊的，不写是谁说的")
+        try a.gather(c, ["claude", "gpt"], name: "两个人")
+        try a.save(c, a.lines(c) + [asked("三", ["claude", "gpt"], 3), said("四", "gpt", 4), said("五", "claude", 5)])
+        for r in [a, b] { try await r.pass() }
+        #expect(b.crew(c) == ["claude", "gpt"] && b.by(c) == ["", "claude", "claude+gpt", "gpt", "claude"] && b.shelf.tail(c)?.name == "两个人" && b.entries.first?.group == ["claude", "gpt"] && b.entries.first?.who == nil)
+        let now = await wire.ops
+        #expect(old.keys.filter { $0.hasPrefix("L") }.allSatisfy { now[$0] != nil }, "以前说的不重传")
+        #expect(now.values.filter { $0.v == 2 }.count == 3, "整段、在场的有谁、另一家说的：三条")
+        // 那台接着说，把头一个请出去
+        try b.save(c, b.lines(c) + [asked("六", ["claude", "gpt"], 6), said("七", "gpt", 7)])
+        try b.gather(c, ["gpt", "kimi"])
+        for r in [b, a, b, a] { try await r.pass() }
+        for r in [a, b] { #expect(r.crew(c) == ["gpt", "kimi"] && r.by(c) == ["", "claude", "claude+gpt", "gpt", "claude", "claude+gpt", "gpt"], "\(r.name)：\(r.by(c))") }
+        // 剩一家：变回单聊，记在它名下
+        try a.gather(c, ["kimi"])
+        for r in [a, b, a, b] { try await r.pass() }
+        for r in [a, b] { #expect(r.crew(c) == ["kimi"] && r.entries.first?.who == "kimi" && r.entries.first?.group == nil && r.by(c)[1] == "claude" && r.by(c)[6] == "gpt", "\(r.name)：\(r.by(c))") }
+        let last = await wire.ops
+        for r in [a, b, a] { try await r.pass() }
+        #expect(await wire.ops == last, "没有新东西就不再传")
+        // 刚建好、还没人说话的群不传
+        let g = UUID()
+        a.entries.insert(Entry(id: g, title: "", date: .now, group: ["gpt", "kimi"]), at: 0)
+        try a.shelf.save(Page(id: g, lines: [], members: ["gpt", "kimi"]), a.entries)
+        for r in [a, b] { try await r.pass() }
+        #expect(await wire.ops == last)
+        // 说了话就过去；在那台上整段删掉、这台又说了一句：另开的那段还是群
+        try a.save(g, [asked("在吗", ["gpt", "kimi"], 10), said("在", "kimi", 11)])
+        for r in [a, b] { try await r.pass() }
+        #expect(b.crew(g) == ["gpt", "kimi"] && b.by(g) == ["gpt+kimi", "kimi"])
+        try b.drop(g)
+        try a.save(g, a.lines(g) + [asked("还有", ["gpt", "kimi"], 12), said("嗯", "kimi", 13)])
+        for r in [b, a, a, b] { try await r.pass() }
+        for r in [a, b] { let x = try #require(r.entries.first { $0.id != c }); #expect(x.id != g && r.crew(x.id) == ["gpt", "kimi"] && r.by(x.id) == ["gpt+kimi", "kimi"], "\(r.name)") }
     }
 
     /// 只是位置合到一起，不把旧内容抬成最新的
@@ -480,6 +544,38 @@ struct SyncTests {
             await wire.set(me: "别人")
             await home.syncOnce()
             #expect(!Sync.on && deck.why == .account && home.bubbles.count == 4 && home.entries.count == 1)
+        }
+
+        /// 群聊走 Home 那一趟：开着的那段在别处拉了人进来，成员、标题当场换；这台再存一遍也不会改回去；没接的那家写得出名字
+        @MainActor @Test func openGroupGrows() async throws {
+            let wire = SyncFake(), a = try Rig("甲", wire), dir = SyncTests.tmp(), home = Home(shelf: Shelf(dir)), deck = SyncDeck.shared, c = UUID()
+            defer { deck.close(); (deck.wire, deck.memoryWire) = (nil, nil); try? FileManager.default.removeItem(at: dir) }
+            (deck.wire, deck.memoryWire) = (wire, SyncFake())
+            func mind(_ id: String, _ name: String) -> Mind { Mind(id: id, name: name, base: "https://x.test", style: .openai, models: ["m"], model: "m") }
+            home.seat([mind("claude", "Claude"), mind("gpt", "GPT")], using: "claude")
+            deck.open()
+            try a.save(c, [SyncTests.l("问", 10), SyncTests.l("答", mine: false, 11)])
+            try await a.pass()
+            for _ in 0..<10 where home.entries.isEmpty { await home.syncOnce() }
+            home.open(c)
+            #expect(home.members.isEmpty && home.bubbles.count == 2)
+            try a.gather(c, ["claude", "gpt", "glm"])
+            var q = SyncTests.l("你们看呢", 20), x = SyncTests.l("我看行", mine: false, 21)
+            (q.ears, x.who) = (["claude", "gpt", "glm"], "glm")
+            try a.save(c, a.lines(c) + [q, x])
+            try await a.pass()
+            for _ in 0..<10 where home.bubbles.count < 4 { await home.syncOnce() }
+            #expect(home.members == ["claude", "gpt", "glm"] && home.isGroup && !home.orphan && home.bubbles.map(\.who) == ["", "", "", "glm"] && home.bubbles[2].ears == ["claude", "gpt", "glm"])
+            #expect(home.entries.first?.group == ["claude", "gpt", "glm"] && home.entries.first?.title.contains("GLM") == true, "\(home.entries.first?.title ?? "")")
+            home.bubbles[3].marks = [FaceMark(face: "👍")]
+            home.save()
+            for _ in 0..<10 where a.lines(c).last?.marks == nil { await home.syncOnce(); try await a.pass() }
+            #expect(a.lines(c).last?.marks?.first?.face == "👍" && a.crew(c) == ["claude", "gpt", "glm"] && a.by(c).last == "glm")
+            // 只剩一家：当场变回单聊，跟那一家聊
+            try a.gather(c, ["gpt"])
+            try await a.pass()
+            for _ in 0..<10 where home.isGroup { await home.syncOnce() }
+            #expect(home.members.isEmpty && home.mind?.id == "gpt" && !home.orphan && home.entries.first?.who == "gpt" && home.entries.first?.group == nil)
         }
 
         /// 记忆也走 Home 那一趟：别的设备上记的、写的、删的都过来，这台上改的、删的也过去
