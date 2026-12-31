@@ -980,7 +980,7 @@ extension Home {
         how(&f)
         if writing { stop() }
         defer { bump() }
-        do { _ = try await vault.change(m.id, expect: m.rev, .edit, f, by: "user"); memoEdits += 1; return nil }
+        do { _ = try await vault.change(m.id, expect: m.rev, .edit, f, by: "user"); memoEdits += 1; syncSoon(); return nil }
         catch { return Home.missed(error) }
     }
 
@@ -1082,7 +1082,7 @@ extension Home {
         defer { bump() }
         let was = await recollect(m)
         forgets += 1      // 先记上：正在压的、还没发出去的提要里可能有它；盖好了再记一次，盖之前刚读走的也作废
-        do { try await vault.forget(m.id, expect: m.rev, purge: true, by: "user"); forgets += 1; await spare(was); return nil }
+        do { try await vault.forget(m.id, expect: m.rev, purge: true, by: "user"); forgets += 1; await spare(was); syncSoon(); return nil }
         catch { return Home.missed(error) }
     }
 }
@@ -1364,6 +1364,7 @@ extension Home {
         do {
             _ = try await vault.add(.init(text: t, subject: about, mode: .real, proof: .edited, review: .accepted), ai: owner, project: nil, by: "user")
             bump()
+            syncSoon()
             return nil
         } catch { return Home.missed(error) }
     }

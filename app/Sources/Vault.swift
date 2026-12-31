@@ -202,6 +202,14 @@ actor Vault {
                 try db.exec("PRAGMA user_version=4")
             }
         }
+        if at < 5 {      // 27-01-01：几台设备对得上。tick：这一版的先后号；mark：原话那几个字的指纹（都等第一次要同步时才写）
+            try db.tx {
+                for (t, c) in [("versions", "tick"), ("quotes", "mark")] {
+                    if try db.one("SELECT 1 AS y FROM pragma_table_info('\(t)') WHERE name='\(c)'") == nil { try db.exec("ALTER TABLE \(t) ADD COLUMN \(c) TEXT") }
+                }
+                try db.exec("CREATE INDEX IF NOT EXISTS quotes_item ON quotes(item, rev); PRAGMA user_version=5")
+            }
+        }
         // 检索表能整个重建，机器不支持就不建
         if search {
             let had = try db.rows("PRAGMA table_info(memo_fts)").compactMap { $0["name"].s }
@@ -943,7 +951,7 @@ actor Vault {
              path: r["path"].s, legacy: r["legacy"].i, head: readVersion(r), room: r["room"].s, warm: r["warm"].d.map { Date(timeIntervalSince1970: $0) }, times: r["times"].i ?? 0, heard: (r["ears"].s ?? "").split(separator: "\u{1F}").map(String.init))
     }
 
-    nonisolated private static func readVersion(_ r: DbRow) -> Memo.Version {
+    nonisolated static func readVersion(_ r: DbRow) -> Memo.Version {
         func e<T: RawRepresentable>(_ k: String, _ d: T) -> T where T.RawValue == String { r[k].s.flatMap(T.init) ?? d }
         let f = Facts(text: r["text"].s ?? "", subject: e("subject", .unknown), kind: e("kind", .unknown), mode: e("mode", .unknown),
                       lasting: e("lasting", .unknown), condition: r["condition"].s, proof: e("proof", .inferred), review: e("review", .pending),

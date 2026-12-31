@@ -32,21 +32,24 @@ nonisolated extension Sync {
     }
 }
 
-/// 对方自己的 iCloud 私有库，单独一个区。什么时候收、什么时候发由我们定，不用苹果的自动那套：进度要跟内容一起提交
+/// 对方自己的 iCloud 私有库，对话一个区、记忆一个区。什么时候收、什么时候发由我们定，不用苹果的自动那套：进度要跟内容一起提交
 nonisolated struct SyncCloud: SyncWire {
-    static let zone = CKRecordZone.ID(zoneName: "Chats", ownerName: CKCurrentUserDefaultName)
+    let zone: CKRecordZone.ID
     private static let fields = ["v", "k", "i", "c", "g", "t", "n", "d", "p", "m", "h", "b", "a"]      // 不写 f：收的时候不把图和录音一起拖下来，要哪个再取
     static let heavy = 400_000      // 一条记录最多一兆，字太多的另放一个文件
 
     private let box: CKContainer
     private var db: CKDatabase { box.privateCloudDatabase }
-    init() { box = CKContainer(identifier: "iCloud.app.newhome") }
+    init(_ name: String = "Chats") {
+        box = CKContainer(identifier: "iCloud.app.newhome")
+        zone = CKRecordZone.ID(zoneName: name, ownerName: CKCurrentUserDefaultName)
+    }
 
     func ready(fresh: Bool) async throws -> String {
         do {
             guard try await box.accountStatus() == .available else { throw Sync.Snag.signedOut }
             let me = try await box.userRecordID().recordName
-            if fresh { _ = try await db.save(CKRecordZone(zoneID: SyncCloud.zone)) }
+            if fresh { _ = try await db.save(CKRecordZone(zoneID: zone)) }
             return me
         } catch { throw SyncCloud.why(error) }
     }
@@ -54,7 +57,7 @@ nonisolated struct SyncCloud: SyncWire {
     func changes(since token: Data?) async throws -> (ops: [Sync.Op], token: Data?, more: Bool) {
         do {
             let from = try token.flatMap { try NSKeyedUnarchiver.unarchivedObject(ofClass: CKServerChangeToken.self, from: $0) }
-            let r = try await db.recordZoneChanges(inZoneWith: SyncCloud.zone, since: from, desiredKeys: SyncCloud.fields)
+            let r = try await db.recordZoneChanges(inZoneWith: zone, since: from, desiredKeys: SyncCloud.fields)
             var ops: [Sync.Op] = []
             for (id, one) in r.modificationResultsByID {
                 let rec: CKRecord
@@ -73,7 +76,7 @@ nonisolated struct SyncCloud: SyncWire {
         guard !ops.isEmpty else { return [] }
         var spare: [URL] = []
         defer { for u in spare { try? FileManager.default.removeItem(at: u) } }
-        let all = try ops.map { try SyncCloud.write($0, &spare) }
+        let all = try ops.map { try SyncCloud.write($0, zone, &spare) }
         do {
             let r = try await db.modifyRecords(saving: all, deleting: [], savePolicy: .ifServerRecordUnchanged, atomically: false)
             var kept = Set<String>(), worst: Error?
@@ -99,7 +102,7 @@ nonisolated struct SyncCloud: SyncWire {
     func drop(_ names: [String]) async throws -> Set<String> {
         guard !names.isEmpty else { return [] }
         do {
-            let r = try await db.modifyRecords(saving: [], deleting: names.map { CKRecord.ID(recordName: $0, zoneID: SyncCloud.zone) }, savePolicy: .ifServerRecordUnchanged, atomically: false)
+            let r = try await db.modifyRecords(saving: [], deleting: names.map { CKRecord.ID(recordName: $0, zoneID: zone) }, savePolicy: .ifServerRecordUnchanged, atomically: false)
             return Set(r.deleteResults.compactMap { id, one in
                 switch one {
                 case .success: return id.recordName
@@ -111,7 +114,7 @@ nonisolated struct SyncCloud: SyncWire {
 
     func rise(_ files: [String: URL]) async throws -> Set<String> {
         let all = files.map { name, file in
-            let r = CKRecord(recordType: "Blob", recordID: CKRecord.ID(recordName: "F" + name, zoneID: SyncCloud.zone))
+            let r = CKRecord(recordType: "Blob", recordID: CKRecord.ID(recordName: "F" + name, zoneID: zone))
             r["f"] = CKAsset(fileURL: file)
             return r
         }
@@ -132,7 +135,7 @@ nonisolated struct SyncCloud: SyncWire {
 
     func fetch(_ names: [String]) async throws -> [String: URL] {
         do {
-            let r = try await db.records(for: names.map { CKRecord.ID(recordName: "F" + $0, zoneID: SyncCloud.zone) }, desiredKeys: ["f"])
+            let r = try await db.records(for: names.map { CKRecord.ID(recordName: "F" + $0, zoneID: zone) }, desiredKeys: ["f"])
             var out: [String: URL] = [:]
             for (id, one) in r { if case .success(let rec) = one, let u = (rec["f"] as? CKAsset)?.fileURL { out[String(id.recordName.dropFirst())] = u } }
             return out
@@ -142,7 +145,7 @@ nonisolated struct SyncCloud: SyncWire {
     // MARK: 一条记录
 
     /// 编号、时间戳明着写（里面没有内容），说了什么放在加密的那一格
-    private static func write(_ o: Sync.Op, _ spare: inout [URL]) throws -> CKRecord {
+    private static func write(_ o: Sync.Op, _ zone: CKRecordZone.ID, _ spare: inout [URL]) throws -> CKRecord {
         let r = CKRecord(recordType: "Op", recordID: CKRecord.ID(recordName: o.name, zoneID: zone))
         r["v"] = Sync.version
         (r["k"], r["i"], r["c"]) = (o.kind.rawValue, o.id.uuidString, o.chat.uuidString)

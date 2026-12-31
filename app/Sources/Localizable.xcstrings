@@ -1869,18 +1869,18 @@
         }
       }
     },
-    "iCloud 中的对话已被删除，同步已关闭。": {
+    "iCloud 中的同步数据已被删除，同步已关闭。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The conversations in iCloud were deleted, so sync was turned off. "
+            "value": "The synced data in iCloud was deleted, so sync was turned off. "
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "iCloud 中的对话已被删除，同步已关闭。"
+            "value": "iCloud 中的同步数据已被删除，同步已关闭。"
           }
         }
       }
@@ -8865,18 +8865,18 @@
         }
       }
     },
-    "在设备间同步对话": {
+    "在设备间同步": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sync Conversations Across Devices"
+            "value": "Sync Across Devices"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在设备间同步对话"
+            "value": "在设备间同步"
           }
         }
       }
@@ -28881,18 +28881,18 @@
         }
       }
     },
-    "通过你的 iCloud 同步单聊。首次开启时，各设备的对话会合并。群聊、记忆、应用和密钥不同步。": {
+    "通过你的 iCloud 同步单聊和记忆。首次开启时，各设备的内容会合并。群聊、应用和密钥不同步。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Syncs one-on-one conversations through your iCloud. Conversations on your devices are merged the first time you turn this on. Group chats, memories, apps, and keys aren’t synced."
+            "value": "Syncs one-on-one conversations and memories through your iCloud. Content on your devices is merged the first time you turn this on. Group chats, apps, and keys aren’t synced."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "通过你的 iCloud 同步单聊。首次开启时，各设备的对话会合并。群聊、记忆、应用和密钥不同步。"
+            "value": "通过你的 iCloud 同步单聊和记忆。首次开启时，各设备的内容会合并。群聊、应用和密钥不同步。"
           }
         }
       }

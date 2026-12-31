@@ -3,12 +3,13 @@ import Foundation
 /// 同步的账本：每句话、每段对话现在算哪一版，传没传、放没放，收到哪儿了。一个小 SQLite，放在 chats 外面：不进备份，也不跟着备份换。
 /// 内容、待传的、收到哪儿了一起提交：半路被关掉，要么都算，要么都不算。
 actor SyncBook {
-    private let db: Db
-    private var clock: Sync.Clock
+    let db: Db      // SyncUnits 里也用
+    var clock: Sync.Clock
 
-    init(_ file: URL) throws {
+    /// protect：里面有记忆的那本，跟记忆库一样只在解锁时能读
+    init(_ file: URL, protect: Bool = false) throws {
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let db = try Db(path: file.path(percentEncoded: false), protect: false)
+        let db = try Db(path: file.path(percentEncoded: false), protect: protect)
         try db.exec("PRAGMA journal_mode=WAL; PRAGMA secure_delete=ON;")      // 盖住、删掉的字不留在空页里
         if try db.one("PRAGMA user_version")?["user_version"].i != 1 {      // 发出去以前的样子：扔掉。以后账本再变，要一列列搬过来，不能扔：待删的、账户都在里面
             for t in ["nodes", "trash", "chats", "files", "held", "meta"] { try db.exec("DROP TABLE IF EXISTS " + t) }
@@ -37,12 +38,12 @@ actor SyncBook {
 
     func meta(_ k: String) throws -> String? { try db.one("SELECT v FROM meta WHERE k=?", .text(k))?["v"].s }
     func set(_ k: String, _ v: String?) throws { try put(k, v) }
-    private func put(_ k: String, _ v: String?) throws {
+    func put(_ k: String, _ v: String?) throws {
         if let v { try db.run("INSERT INTO meta VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", .text(k), .text(v)) } else { try db.run("DELETE FROM meta WHERE k=?", .text(k)) }
     }
 
     /// 一整件事，连同走到哪儿的钟
-    private func tx<T>(_ body: () throws -> T) throws -> T {
+    func tx<T>(_ body: () throws -> T) throws -> T {
         let was = clock
         do {
             return try db.tx {
@@ -55,12 +56,12 @@ actor SyncBook {
 
     // MARK: 读写一行
 
-    private static func read(_ r: DbRow) -> Sync.Node? {
+    static func read(_ r: DbRow) -> Sync.Node? {
         guard let k = r["kind"].s.flatMap(Sync.Kind.init), let c = r["chat"].s.flatMap(UUID.init(uuidString:)), let i = r["id"].s.flatMap(UUID.init(uuidString:)) else { return nil }
         let op = Sync.Op(kind: k, chat: c, id: i, tag: r["tag"].s ?? "", stamp: r["stamp"].s ?? "", born: r["born"].s ?? "", dead: r["dead"].on, veil: r["veil"].i ?? 0, parent: r["parent"].s.flatMap(UUID.init(uuidString:)), mid: r["mid"].on, body: r["body"].s ?? "")
         return Sync.Node(op: op, face: r["face"].s ?? "", mask: r["mask"].s ?? "", hush: r["hush"].i ?? 0, sent: r["sent"].on, out: r["out"].on, applied: r["applied"].on, placed: r["placed"].on)
     }
-    private func write(_ n: Sync.Node) throws {
+    func write(_ n: Sync.Node) throws {
         let o = n.op
         try db.rows("INSERT INTO nodes VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(kind,chat,id) DO UPDATE SET tag=excluded.tag, stamp=excluded.stamp, born=excluded.born, dead=excluded.dead, veil=excluded.veil, parent=excluded.parent, mid=excluded.mid, body=excluded.body, face=excluded.face, mask=excluded.mask, hush=excluded.hush, sent=excluded.sent, out=excluded.out, applied=excluded.applied, placed=excluded.placed",
                     [.text(o.kind.rawValue), .text(o.chat.uuidString), .text(o.id.uuidString), .text(o.tag), .text(o.stamp), .text(o.born), Val(o.dead), Val(o.veil), Val(o.parent?.uuidString), Val(o.mid), .text(o.body), .text(n.face), .text(n.mask), Val(n.hush), Val(n.sent), Val(n.out), Val(n.applied), Val(n.placed)])
@@ -264,9 +265,9 @@ actor SyncBook {
     func sent(_ ops: [Sync.Op]) throws {
         try tx { for o in ops { try db.rows("UPDATE nodes SET sent=1, out=1 WHERE kind=? AND chat=? AND id=? AND tag=?", [.text(o.kind.rawValue), .text(o.chat.uuidString), .text(o.id.uuidString), .text(o.tag)]) } }
     }
-    /// 可以从 iCloud 上删的旧记录：顶替它的那条已经传稳了
+    /// 可以从 iCloud 上删的旧记录：顶替它的那条已经传稳了；删了、忘掉了的不等，iCloud 满了传不上去也先拿掉
     func stale(_ most: Int) throws -> [String] {
-        try db.rows("SELECT t.name AS name FROM trash t LEFT JOIN nodes n ON n.kind=t.kind AND n.chat=t.chat AND n.id=t.id WHERE n.sent IS NULL OR n.sent=1 LIMIT ?", [Val(most)]).compactMap { $0["name"].s }
+        try db.rows("SELECT t.name AS name FROM trash t LEFT JOIN nodes n ON n.kind=t.kind AND n.chat=t.chat AND n.id=t.id WHERE n.sent IS NULL OR n.sent=1 OR n.dead=1 LIMIT ?", [Val(most)]).compactMap { $0["name"].s }
     }
     func swept(_ names: [String]) throws { try tx { for n in names { try db.run("DELETE FROM trash WHERE name=?", .text(n)) } } }
 

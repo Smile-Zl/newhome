@@ -6,7 +6,7 @@ import html, re, sys
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 MAIL = "yowoapp@outlook.com"
-DATE = ("2026 年 12 月 31 日", "December 31, 2026")
+DATE = ("2027 年 1 月 1 日", "January 1, 2027")
 
 def rows(text, en):
     out, head = [], False

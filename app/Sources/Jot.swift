@@ -34,12 +34,14 @@ extension Home {
         jotStuck = (try? FileManager.default.moveItem(at: jotURL, to: shelf.home.appending(path: "jots.broken-\(Int(Date.now.timeIntervalSince1970)).json"))) == nil
     }
 
-    /// 存好了才算
-    @discardableResult func keepJots(_ all: [Jot]) -> Bool {
+    /// 存好了才算。told：别的设备上改的，不用再告诉它们
+    @discardableResult func keepJots(_ all: [Jot], told: Bool = false) -> Bool {
         guard !jotStuck else { return false }
+        if !told { Sync.toss(.jot, jots.map(\.id).filter { id in !all.contains { $0.id == id } }) }      // 先记下是删的，再写文件
         try? FileManager.default.createDirectory(at: shelf.home, withIntermediateDirectories: true)
         guard let d = try? JSONEncoder().encode(all), (try? d.write(to: jotURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])) != nil else { return false }
         jots = all
+        if !told { syncSoon() }
         return true
     }
 

@@ -16,6 +16,18 @@ actor SyncFake: SyncWire {
     // MARK: 模拟点屏幕用的：里面已经有另一台 iPad 说过的一段，看了几眼以后 iPad 那头又说一句
 
     static let demo: SyncFake = { let f = SyncFake(); Task { await f.play() }; return f }()
+    /// 另一台上记着的一件事
+    static let mind: SyncFake = { let f = SyncFake(); Task { await f.fill() }; return f }()
+    private func fill() {
+        n = Int(Date.now.timeIntervalSince1970)
+        var v = Sync.Slip.Rev(action: "create", status: "active", by: "ai", at: Date.now.timeIntervalSince1970 - 3600, text: "对方出门喜欢住在车站附近", subject: "user", kind: "preference", mode: "real", lasting: "ongoing", proof: "self_said", review: "accepted", proactive: true, pinned: false)
+        v.tick = Sync.tick(SyncFake.memo.uuidString.lowercased(), 1, v, after: 0)
+        let s = Sync.Slip(made: v.at, place: .init(ai: "deepseek", heard: []), revs: [v], cites: [])
+        let o = Sync.Op(kind: .memo, chat: SyncFake.memo, id: SyncFake.memo, tag: SyncFake.tick(0), stamp: SyncFake.tick(0), born: SyncFake.tick(0), body: Sync.write(s))
+        ops[o.name] = o
+        note(o.name)
+    }
+    static let memo = UUID(uuidString: "5E7C0000-0000-4000-8000-0000000000BB")!
     private var acting = false, looks = 0
     static let talk = UUID(uuidString: "5E7C0000-0000-4000-8000-0000000000AA")!
     private func play() {

@@ -32,6 +32,7 @@ nonisolated extension Sync {
     static func reset(_ why: Snag? = nil) {
         turn(false)
         kept.removeObject(forKey: "sync.stirs")
+        kept.removeObject(forKey: "sync.tossed")
         self.why = why
         try? FileManager.default.removeItem(at: folder)
     }
@@ -218,18 +219,26 @@ nonisolated struct SyncDesk: Sendable {
 
     /// ok：每发一批以前问一声（关掉了、刚又忘掉了什么：手上这批作废）。先说话、再传图：几千张图不挡着字
     @concurrent func push(_ ok: @Sendable () async -> Bool) async throws {
-        while true {
+        guard try await sweep(ok) else { return }      // 删了、忘掉了的先拿掉：后面传不上去也不留着
+        var short = false
+        while !short {
             let ops = try await book.outbox(200, bytes: 900_000)
             if ops.isEmpty { break }
             guard await ok() else { return }
             let kept = try await wire.put(ops)
             try await book.sent(ops.filter { kept.contains($0.name) })
-            guard kept.count == ops.count else { throw Sync.Snag.offline }      // 有几条没成：不急着重来
+            short = kept.count < ops.count      // 有几条没成：不急着重来，先把成了的那几条顶替的旧记录清掉
         }
+        guard try await sweep(ok) else { return }
+        if short { throw Sync.Snag.offline }
+    }
+
+    /// 清掉 iCloud 上的旧记录。回 false：手上这批不作数了
+    private func sweep(_ ok: @Sendable () async -> Bool) async throws -> Bool {
         while true {
             let old = try await book.stale(200)
-            if old.isEmpty { break }
-            guard await ok() else { return }
+            if old.isEmpty { return true }
+            guard await ok() else { return false }
             let gone = try await wire.drop(old)
             try await book.swept(Array(gone))
             guard gone.count == old.count else { throw Sync.Snag.offline }
@@ -286,11 +295,16 @@ nonisolated struct SyncDesk: Sendable {
     @ObservationIgnored private var kept: SyncDesk?
     @ObservationIgnored var fresh = true      // 刚打开：以前没取到的图再试一遍
     @ObservationIgnored var wire: (any SyncWire)?      // 测试换成假的
+    @ObservationIgnored var memoryWire: (any SyncWire)?
+    @ObservationIgnored private var memoryKept: SyncDesk?
+    @ObservationIgnored var pulse: Int?       // 上一趟看过以后，记忆库、手记、知识库动过没有
+    @ObservationIgnored var jots: [Jot]?
+    @ObservationIgnored var lore: String?
 
     func desk(_ shelf: Shelf) throws -> SyncDesk {
         if let kept { return kept }
 #if DEBUG
-        if wire == nil, CommandLine.arguments.contains("-syncFake") { wire = SyncFake.demo }
+        if wire == nil, CommandLine.arguments.contains("-syncFake") { (wire, memoryWire) = (SyncFake.demo, SyncFake.mind) }
 #endif
 #if targetEnvironment(simulator)
         guard wire != nil else { throw Sync.Snag.signedOut }      // 模拟器里没有 iCloud 的权限，一碰就闪退
@@ -299,10 +313,21 @@ nonisolated struct SyncDesk: Sendable {
         kept = d
         return d
     }
+    /// 记忆那一份：iCloud 里另一个区，本机另一本账
+    func memoryDesk(_ shelf: Shelf) throws -> SyncDesk {
+        if let memoryKept { return memoryKept }
+#if targetEnvironment(simulator)
+        guard memoryWire != nil else { throw Sync.Snag.signedOut }
+#endif
+        let d = SyncDesk(book: try SyncBook(Sync.folder.appending(path: "memory.sqlite"), protect: true), shelf: shelf, wire: memoryWire ?? SyncCloud("Memory"))
+        memoryKept = d
+        return d
+    }
+    private func drop() { (kept, memoryKept, pulse, jots, lore) = (nil, nil, nil, nil, nil) }
 
     func open() {
         turn += 1
-        kept = nil
+        drop()
         Sync.reset()
         Sync.turn(true)
         (why, at) = (nil, nil)
@@ -311,7 +336,8 @@ nonisolated struct SyncDesk: Sendable {
         turn += 1
         loop?.cancel()
         nudge?.cancel()
-        (loop, nudge, kept) = (nil, nil, nil)
+        (loop, nudge) = (nil, nil)
+        drop()
         Sync.reset(reason)
         why = reason
     }
@@ -373,7 +399,8 @@ extension Home {
             if let was, was != me { throw Sync.Snag.account }
             if was == nil { try await book.set("me", me) }
 
-            if deck.fresh { try await book.retry(); deck.fresh = false }
+            let fresh = deck.fresh
+            if fresh { try await book.retry(); deck.fresh = false }
             for one in Sync.dropped {
                 try await book.kill(one, seen: Sync.seen(dropped: one))
                 Sync.recorded(one)
@@ -423,15 +450,22 @@ extension Home {
                 guard let self else { return false }
                 return await MainActor.run { turn == deck.turn && !Task.isCancelled && self.forgets == forgot && self.maskMoving == moving && Sync.dropped == drops }
             }
-            try await desk.push(ok)
+            var bad: Error?      // 图太大、iCloud 满了传不上去：不挡着记忆那边忘掉的
+            do {
+                try await desk.push(ok)
+                guard !off() else { return }
+                if try await desk.ferryFiles(ok) > 0 { filesVersion += 1 }
+            } catch { bad = error }
             guard !off() else { return }
-            if try await desk.ferryFiles(ok) > 0 { filesVersion += 1 }
+            try await syncMemory(me, fresh: fresh, off)      // 对话放好了再对记忆：原话才找得到
+            if let bad { throw bad }
             let left = try await book.left(), ready = try await book.rising(1).count + book.wanted(1).count
             guard !off() else { return }
             (deck.left, deck.was) = (left, ready > 0 ? 0 : left)
             deck.done()
         } catch {
             guard !off() else { return }
+            if error is DbError, !UIApplication.shared.isProtectedDataAvailable { return }      // 做到一半锁了屏，记忆库读不了：不算出错，回来接着做
             let why = SyncCloud.why(error)
             if why == .account || why == .gone { deck.close(why) } else { (deck.why, Sync.why) = (why, why) }      // 换了账户、iCloud 上的被删了：停下来，本机的不动，等对方自己再开
         }
@@ -508,7 +542,7 @@ struct SyncSection: View {
 
     var body: some View {
         Section {
-            Toggle("在设备间同步对话", isOn: $on)
+            Toggle("在设备间同步", isOn: $on)
                 .onChange(of: on) { _, v in
                     guard v != Sync.on else { return }
                     if v { deck.open(); home.syncing(true) } else { deck.close() }
@@ -533,11 +567,11 @@ struct SyncSection: View {
         }
     }
     private var note: String {
-        let what = String(localized: "通过你的 iCloud 同步单聊。首次开启时，各设备的对话会合并。群聊、记忆、应用和密钥不同步。")
+        let what = String(localized: "通过你的 iCloud 同步单聊和记忆。首次开启时，各设备的内容会合并。群聊、应用和密钥不同步。")
         guard !on else { return what }
         return switch deck.why {
         case .account: String(localized: "Apple 账户已更改，同步已关闭。") + what
-        case .gone: String(localized: "iCloud 中的对话已被删除，同步已关闭。") + what
+        case .gone: String(localized: "iCloud 中的同步数据已被删除，同步已关闭。") + what
         case .restored: String(localized: "恢复备份后，同步已关闭。") + what
         default: what
         }

@@ -2622,7 +2622,7 @@ import UserNotifications
             if let old = all[p.id] != nil ? p.id : all.keys.sorted().first, let was = all[old] {
                 (fresh.id, fresh.link, fresh.name, fresh.avatar) = (old, old == p.id ? nil : p.id, was.name, was.avatar)
                 if let m = was.model, models.contains(m) { fresh.model = m }      // 以前选的那个模型还在：接着用，不悄悄换成别的
-                Companion.save(old, was.me)
+                Companion.save(old, was.me, told: true)
                 Home.partings[old] = nil
                 Home.unlook(old)
             } else if minds.contains(where: { $0.id == p.id }) {      // 这个编号被一个换了大脑的它占着：新的另起一个（不重名）

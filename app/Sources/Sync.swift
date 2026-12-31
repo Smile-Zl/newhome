@@ -25,12 +25,12 @@ nonisolated enum Sync {
             guard p.count == 3, let m = Int64(p[0]), let c = Int(p[1]), m > ms || m == ms && c > n else { return }
             (ms, n) = (m, c)
         }
-        private static func pad(_ v: Int64, _ w: Int) -> String { let s = String(v); return String(repeating: "0", count: max(0, w - s.count)) + s }
+        static func pad(_ v: Int64, _ w: Int) -> String { let s = String(v); return String(repeating: "0", count: max(0, w - s.count)) + s }
     }
 
     // MARK: 账上的一行
 
-    enum Kind: String, Codable, Sendable { case line = "L", talk = "T" }      // 一句话；一整段（名字、跟谁聊、置顶）
+    enum Kind: String, Codable, Sendable { case line = "L", talk = "T", memo = "M", jot = "J", lore = "K", terms = "W" }      // 一句话；一整段（名字、跟谁聊、置顶）；一条记忆、手记、知识库、一个 AI 的记忆跟别家分不分（SyncUnits.swift）
 
     /// 传出去的一条：某样东西现在是什么样。写好就不再改，变了就另写一条、把旧的那条删掉——两台永远不会抢着改同一条
     struct Op: Sendable, Equatable {

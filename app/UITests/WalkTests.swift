@@ -1747,8 +1747,8 @@ final class WalkTests: XCTestCase {
             row.tap()
         }
         toPage()
-        let sw = app.switches["在设备间同步对话"].firstMatch
-        XCTAssert(sw.waitForExistence(timeout: 10), "没有「在设备间同步对话」")
+        let sw = app.switches["在设备间同步"].firstMatch
+        XCTAssert(sw.waitForExistence(timeout: 10), "没有「在设备间同步」")
         XCTAssertEqual(sw.value as? String, "0", "没问过就开着")
         shot("同步1-关着")
         (sw.switches.firstMatch.exists ? sw.switches.firstMatch : sw).tap()
@@ -1768,6 +1768,17 @@ final class WalkTests: XCTestCase {
         XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '入住时间'")).firstMatch.waitForExistence(timeout: 90), "开着的时候，那头又说的没出来")
         sleep(1)
         shot("同步4-又说了一句")
+        app.terminate()
+
+        // 那台上记着的，这台的记忆页里也有
+        start(app)
+        XCTAssert(app.buttons["更多"].firstMatch.waitForExistence(timeout: 15))
+        app.buttons["更多"].firstMatch.tap()
+        XCTAssert(app.buttons["记忆"].firstMatch.waitForExistence(timeout: 6))
+        app.buttons["记忆"].firstMatch.tap()
+        XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '住在车站附近'")).firstMatch.waitForExistence(timeout: 30), "别的设备上记着的没过来")
+        sleep(1)
+        shot("同步5-记忆")
         app.terminate()
 
         // 关掉：后面几段测试不带着它；本机的那段还在

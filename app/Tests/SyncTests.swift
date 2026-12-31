@@ -433,7 +433,7 @@ struct SyncTests {
         /// 头一回打开：别的设备上的旧对话照时间插进来，不顶到上面；置顶的还在最上面。有新消息的才往上挪
         @MainActor @Test func oldTalksKeepTheirPlace() async throws {
             let wire = SyncFake(), a = try Rig("甲", wire), dir = SyncTests.tmp(), shelf = Shelf(dir), deck = SyncDeck.shared
-            defer { deck.close(); deck.wire = nil; try? FileManager.default.removeItem(at: dir) }
+            defer { deck.close(); (deck.wire, deck.memoryWire) = (nil, nil); try? FileManager.default.removeItem(at: dir) }
             let mine = [(UUID(), 100.0), (UUID(), 50.0)], theirs = [(UUID(), 70.0), (UUID(), 30.0), (UUID(), 120.0), (UUID(), 10.0)]
             let list = mine.map { Entry(id: $0.0, title: "本机\(Int($0.1))", date: Date(timeIntervalSince1970: $0.1), who: "claude") }
             for (c, t) in mine { try shelf.save(Page(id: c, lines: [SyncTests.l("本机\(Int(t))", t)], owner: "claude"), list) }
@@ -442,7 +442,7 @@ struct SyncTests {
             a.entries[i].pinned = true
             try await a.pass()
             let home = Home(shelf: shelf)
-            deck.wire = wire
+            (deck.wire, deck.memoryWire) = (wire, SyncFake())
             deck.open()
             for _ in 0..<30 where home.entries.count < 6 { await home.syncOnce() }
             let want = [theirs[3].0, theirs[2].0, mine[0].0, theirs[0].0, mine[1].0, theirs[1].0]
@@ -456,8 +456,8 @@ struct SyncTests {
         /// 真的走 Home 那一趟：开着的那段，别的设备上说的自己出来；没变的气泡还是原来那个
         @MainActor @Test func openTalkGrows() async throws {
             let wire = SyncFake(), a = try Rig("甲", wire), dir = SyncTests.tmp(), home = Home(shelf: Shelf(dir)), deck = SyncDeck.shared
-            defer { deck.close(); deck.wire = nil; try? FileManager.default.removeItem(at: dir) }
-            deck.wire = wire
+            defer { deck.close(); (deck.wire, deck.memoryWire) = (nil, nil); try? FileManager.default.removeItem(at: dir) }
+            (deck.wire, deck.memoryWire) = (wire, SyncFake())
             deck.open()
             let c = UUID()
             try a.save(c, [SyncTests.l("问", 10), SyncTests.l("答", mine: false, 11)])
@@ -479,6 +479,46 @@ struct SyncTests {
             await wire.set(me: "别人")
             await home.syncOnce()
             #expect(!Sync.on && deck.why == .account && home.bubbles.count == 4 && home.entries.count == 1)
+        }
+
+        /// 记忆也走 Home 那一趟：别的设备上记的、写的、删的都过来，这台上改的、删的也过去
+        @MainActor @Test func memoriesTravel() async throws {
+            let wire = SyncFake(), a = try SyncMemoryTests.Rig("甲", wire), dir = SyncTests.tmp(), home = Home(shelf: Shelf(dir)), deck = SyncDeck.shared
+            defer { deck.close(); (deck.wire, deck.memoryWire) = (nil, nil); try? FileManager.default.removeItem(at: dir) }
+            (deck.wire, deck.memoryWire) = (SyncFake(), wire)
+            deck.open()
+            let m = try await a.vault.add(.init(text: "对方怕黑", subject: .user, proof: .selfSaid), ai: "claude", project: nil, by: "ai")
+            a.jots = [Jot(ai: "claude", title: "约定", text: "周五看电影")]
+            a.lore = [Lore(title: "菜单", keys: ["吃饭"], text: "周一鱼")]
+            try await a.pass()
+            let vault = try #require(home.vault), was = home.memoryVersion
+            for _ in 0..<30 where home.jots.isEmpty { await home.syncOnce() }
+            #expect(deck.why == nil && home.memoryVersion > was && home.lore == a.lore && home.jots == a.jots)
+            let got = try #require(try await vault.memo(m.id))
+            #expect(got.text == "对方怕黑" && got.ai == "claude")
+            // 在这台上改、写、删
+            #expect(await home.touch(got) { $0.text = "对方怕黑，睡觉留灯" } == nil)
+            #expect(home.keepJots(home.jots + [Jot(ai: "claude", title: "在读", text: "三体")]))
+            home.lore.removeAll()
+            #expect(Sync.tossed.contains("K" + a.lore[0].id.uuidString))
+            for _ in 0..<30 where a.jots.count < 2 { await home.syncOnce(); try await a.pass() }
+            #expect(!Sync.tossed.contains { $0.hasPrefix("K") } && a.lore.isEmpty && a.jots.count == 2)
+            #expect(try await a.vault.memo(m.id)?.text == "对方怕黑，睡觉留灯")
+            // 那台忘掉：这台上没了，写着它的提要作废
+            let hid = home.forgets
+            try await a.vault.forget(m.id, expect: 2, purge: true, by: "user")
+            for _ in 0..<30 { if try await vault.count() == 0 { break }; try await a.pass(); await home.syncOnce() }
+            #expect(try await vault.count() == 0)
+            #expect(home.forgets >= hid + 2)
+            // 这台忘掉：那台上也没了
+            #expect(await home.write("喜欢下雨天") == nil)
+            for _ in 0..<30 { if try await a.vault.count() == 1 { break }; await home.syncOnce(); try await a.pass() }
+            let mine = try #require(try await vault.all(nil).first)
+            #expect(await home.forget(mine) == nil)
+            for _ in 0..<30 { if try await a.vault.count() == 0 { break }; await home.syncOnce(); try await a.pass() }
+            #expect(try await a.vault.count() == 0)
+            let ops = await wire.ops
+            #expect(!ops.values.contains { $0.body.contains("怕黑") || $0.body.contains("下雨") }, "忘掉的不留在 iCloud 上")
         }
     }
 

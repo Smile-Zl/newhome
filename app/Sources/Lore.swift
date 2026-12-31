@@ -35,18 +35,24 @@ nonisolated struct Lore: Codable, Identifiable, Equatable, Sendable {
 
 extension Home {
     private var loreURL: URL { shelf.home.appending(path: "lore.json") }
+    /// 文件上回什么时候写的、多大：没变就不用再读
+    var loreTrace: String { (try? FileManager.default.attributesOfItem(atPath: loreURL.path(percentEncoded: false))).map { "\(($0[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0)|\($0[.size] ?? 0)" } ?? "" }
+    /// 读不出来的回 nil：跟「一条都没有」分开
+    var loreSure: [Lore]? { Backup.exists(loreURL) ? try? JSONDecoder().decode([Lore].self, from: Data(contentsOf: loreURL)) : [] }
 
     var lore: [Lore] {
         get { (try? JSONDecoder().decode([Lore].self, from: Data(contentsOf: loreURL))) ?? [] }
         set { _ = keepLore(newValue) }
     }
 
-    /// 存好了才算
-    func keepLore(_ all: [Lore]) -> Bool {
+    /// 存好了才算。told：别的设备上改的，不用再告诉它们
+    func keepLore(_ all: [Lore], told: Bool = false) -> Bool {
+        if !told { Sync.toss(.lore, lore.map(\.id).filter { id in !all.contains { $0.id == id } }) }
         try? FileManager.default.createDirectory(at: shelf.home, withIntermediateDirectories: true)
         guard let d = try? JSONEncoder().encode(all), (try? d.write(to: loreURL, options: [.atomic, .completeFileProtection])) != nil else { return false }
         loreVersion += 1
         memoEdits += 1      // 以前贴在她那句上的资料可能是旧的：都不再贴
+        if !told { syncSoon() }
         return true
     }
 }

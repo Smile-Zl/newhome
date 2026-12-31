@@ -49,8 +49,12 @@ nonisolated struct Companion: Codable, Equatable, Sendable {
 
     static func of(_ id: String) -> Companion { all[id] ?? Companion() }
 
-    static func save(_ id: String, _ c: Companion) {
+    /// 每家的记忆分不分，是哪一刻选的（几台设备对的时候，后选的算）。told：别的设备上选的、接回来恢复的，不算这台刚选
+    static var chosen: [String: Double] { UserDefaults.standard.dictionary(forKey: "companion.chosen") as? [String: Double] ?? [:] }
+
+    static func save(_ id: String, _ c: Companion, told: Bool = false) {
         var a = all
+        if !told, (a[id] ?? Companion()).memory != c.memory { UserDefaults.standard.set(chosen.merging([id: Date.now.timeIntervalSince1970]) { $1 }, forKey: "companion.chosen") }
         a[id] = c == Companion() ? nil : c
         all = a
     }
