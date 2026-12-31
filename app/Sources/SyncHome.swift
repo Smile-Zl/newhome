@@ -1,3 +1,4 @@
+import CloudKit
 import SwiftUI
 
 nonisolated extension Sync {
@@ -284,6 +285,8 @@ nonisolated struct SyncDesk: Sendable {
 /// 设置里看的、几趟之间记着的
 @Observable final class SyncDeck {
     static let shared = SyncDeck()
+    /// 换了 Apple 账户：手上这一趟马上作废，下一趟重新认人
+    private init() { NotificationCenter.default.addObserver(forName: .CKAccountChanged, object: nil, queue: .main) { _ in MainActor.assumeIsolated { SyncDeck.shared.turn += 1 } } }
     private(set) var busy = false
     var why: Sync.Snag? = Sync.why
     var left = 0      // 还有几样没对完
@@ -437,8 +440,10 @@ extension Home {
             guard live() else { return }
 
             try await desk.pull()
-            let landed = try await book.loose()
-            for chat in landed {
+            let loose = try await book.loose()
+            let landed = Set((try await book.meta("landed") ?? "").split(separator: ",").map(String.init)).union(loose.map(\.uuidString))      // 记忆那一趟还没照着找过原话的几段
+            if !loose.isEmpty { try await book.set("landed", landed.joined(separator: ",")) }
+            for chat in loose {
                 guard live() else { return }
                 try await place(chat, desk, forgot, masks, live)
                 await Task.yield()      // 头一次几百段：中间让一让，界面不卡
@@ -458,7 +463,9 @@ extension Home {
                 if try await desk.ferryFiles(ok) > 0 { filesVersion += 1 }
             } catch { bad = error }
             guard !off() else { return }
-            do { try await syncMemory(me, landed: Set((fresh ? entries.map(\.id) : landed).map(\.uuidString)), off) } catch {      // 对话放好了再对记忆：原话才找得到
+            do {      // 对话放好了再对记忆：原话才找得到
+                if try await syncMemory(me, landed: fresh ? landed.union(entries.map(\.id.uuidString)) : landed, off), !landed.isEmpty { try await book.set("landed", nil) }
+            } catch {
                 if bad == nil || [.account, .gone].contains(SyncCloud.why(error)) { bad = error }
             }
             if let bad { throw bad }

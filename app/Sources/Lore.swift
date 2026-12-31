@@ -7,6 +7,7 @@ nonisolated struct Lore: Codable, Identifiable, Equatable, Sendable {
     var keys: [String]          // 出现其中一个就带上
     var text: String
     var on = true
+    var at: Date?               // 最近一次改是什么时候（27-01-01 起才记）：几台设备对的时候，后改的算
 
     /// 她这几句里有没有提到它
     func hit(_ said: String) -> Bool {
@@ -47,7 +48,12 @@ extension Home {
 
     /// 存好了才算。told：别的设备上改的，不用再告诉它们
     func keepLore(_ all: [Lore], told: Bool = false) -> Bool {
-        if !told { Sync.toss(.lore, lore.map(\.id).filter { id in !all.contains { $0.id == id } }) }
+        var all = all
+        if !told {
+            let was = Dictionary(lore.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            for i in all.indices where was[all[i].id] != all[i] { all[i].at = .now }
+            Sync.toss(.lore, was.keys.filter { id in !all.contains { $0.id == id } })
+        }
         try? FileManager.default.createDirectory(at: shelf.home, withIntermediateDirectories: true)
         guard let d = try? JSONEncoder().encode(all), (try? d.write(to: loreURL, options: [.atomic, .completeFileProtection])) != nil else { return false }
         loreVersion += 1

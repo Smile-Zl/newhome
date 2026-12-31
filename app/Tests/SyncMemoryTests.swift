@@ -31,7 +31,7 @@ struct SyncMemoryTests {
             try at()
             try await desk.noteMemos(vault)
             try at()
-            let j = try await book.note(.jot, jots, gone: bin[.jot] ?? []) { $0.at }, l = try await book.note(.lore, lore, gone: bin[.lore] ?? []) { _ in nil }
+            let j = try await book.note(.jot, jots, gone: bin[.jot] ?? []) { $0.at }, l = try await book.note(.lore, lore, gone: bin[.lore] ?? []) { $0.at }
             bin = [:]
             for i in jots.indices { jots[i].id = j[jots[i].id] ?? jots[i].id }
             for i in lore.indices { lore[i].id = l[lore[i].id] ?? lore[i].id }
@@ -249,6 +249,20 @@ struct SyncMemoryTests {
         b.jots[i].text = "一，又补了半句"
         for r in [b, a, b, a] { try await r.settle() }
         for r in [a, b] { #expect(Set(r.jots.map(\.text)) == ["一，又补了半句", "二"] && !r.jots.contains { $0.id == id }) }
+        // 改好的先传上去了，那台还没看见、把它删了：两台都留着改好的那份，只有一份
+        let k = try #require(b.jots.firstIndex { $0.text == "二" }), two = b.jots[k].id
+        (b.jots[k].text, b.jots[k].at) = ("二，改过", .now)
+        try await b.settle()
+        a.bin = [.jot: [two]]
+        a.jots.removeAll { $0.id == two }
+        for r in [a, b, a, b] { try await r.settle() }
+        for r in [a, b] { #expect(r.jots.map(\.text).sorted() == ["一，又补了半句", "二，改过"].sorted() && !r.jots.contains { $0.id == two }) }
+        // 删的时候已经看见改好的了：就是删了
+        let late = try #require(a.jots.first { $0.text == "二，改过" }).id
+        b.bin = [.jot: [late]]
+        b.jots.removeAll { $0.id == late }
+        for r in [b, a, b] { try await r.settle() }
+        for r in [a, b] { #expect(r.jots.map(\.text) == ["一，又补了半句"]) }
         // 知识库没记时间：两台从同一份来、各改过的，两份都留着
         let c = try Rig("丙", SyncFake()), d = try Rig("丁", c.wire)
         (c.lore, d.lore) = (a.lore, a.lore)
