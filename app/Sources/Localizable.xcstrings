@@ -317,6 +317,22 @@
         }
       }
     },
+    "%@ 的 Prompt（冲突副本）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Prompt (Conflicted Copy)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 的 Prompt（冲突副本）"
+          }
+        }
+      }
+    },
     "%@ 的条目数量不符，迁移包可能不完整": {
       "localizations": {
         "en": {
@@ -28897,18 +28913,18 @@
         }
       }
     },
-    "通过 iCloud 同步单聊、记忆和自带应用的数据，首次开启时会合并。群聊、其他应用和密钥不同步。": {
+    "通过 iCloud 同步单聊、记忆、AI 资料和自带应用的数据，首次开启时会合并。群聊、其他应用和密钥不同步。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Syncs one-on-one conversations, memories, and built-in app data through iCloud, merging them the first time you turn this on. Group chats, other apps, and keys aren’t synced."
+            "value": "Syncs one-on-one conversations, memories, AI profiles, and built-in app data through iCloud, merging them the first time you turn this on. Group chats, other apps, and keys aren’t synced."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "通过 iCloud 同步单聊、记忆和自带应用的数据，首次开启时会合并。群聊、其他应用和密钥不同步。"
+            "value": "通过 iCloud 同步单聊、记忆、AI 资料和自带应用的数据，首次开启时会合并。群聊、其他应用和密钥不同步。"
           }
         }
       }

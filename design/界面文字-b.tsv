@@ -541,7 +541,8 @@ Sources	同步出错，将自动重试		Sync Error, Retrying
 Sources	正在同步		Syncing
 Sources	正在同步，剩余 %lld 项		one:Syncing, %lld item left|other:Syncing, %lld items left
 Sources	上次同步		Last Synced
-Sources	通过 iCloud 同步单聊、记忆和自带应用的数据，首次开启时会合并。群聊、其他应用和密钥不同步。		Syncs one-on-one conversations, memories, and built-in app data through iCloud, merging them the first time you turn this on. Group chats, other apps, and keys aren’t synced.
+Sources	通过 iCloud 同步单聊、记忆、AI 资料和自带应用的数据，首次开启时会合并。群聊、其他应用和密钥不同步。		Syncs one-on-one conversations, memories, AI profiles, and built-in app data through iCloud, merging them the first time you turn this on. Group chats, other apps, and keys aren’t synced.
+Sources	%@ 的 Prompt（冲突副本）		%@ Prompt (Conflicted Copy)
 Sources	将从此设备移除应用及其中的数据。其他设备和 iCloud 中的数据会保留，再次添加此应用后将恢复。		The app and its data will be removed from this device. Data on your other devices and in iCloud is kept and will be restored if you add this app again.
 Sources	Apple 账户已更改，同步已关闭。		Your Apple Account changed, so sync was turned off. 
 Sources	iCloud 中的同步数据已被删除，同步已关闭。		The synced data in iCloud was deleted, so sync was turned off. 

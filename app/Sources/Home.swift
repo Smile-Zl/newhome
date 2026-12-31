@@ -415,6 +415,7 @@ import UserNotifications
     var dropTurn = 0
     var browsing = false      // 内置浏览器开着
     var profile: String?      // 聊天页点了顶上的名字：看哪个 AI 的那一页
+    @ObservationIgnored var tending: String?      // 正开着哪个 AI 的资料页：别的设备上改的名字、Prompt 等关了再放
     @ObservationIgnored var browserOver = false      // 浏览器是升起来盖住聊天的（iPad 宽屏放在旁边，不算盖）
     /// 盖在上面的页。从通知、小组件、灵动岛、Siri 带去别处时先收起来，不然看着还是原来那一页，约好的电话、小应用也弹不上去。
     /// 正填着东西的（接 AI、改消息）不收
@@ -2630,7 +2631,7 @@ import UserNotifications
                 var n = p.id + "-" + String(UUID().uuidString.prefix(6)).lowercased()
                 while minds.contains(where: { $0.id == n }) { n = p.id + "-" + String(UUID().uuidString.prefix(6)).lowercased() }
                 (fresh.id, fresh.link) = (n, p.id)
-            }
+            } else { Companion.unchoose(fresh.id) }
             minds.append(fresh)
         }
         for j in minds.indices { minds[j].spares?.removeAll { $0.key == p.id } }      // 这家又正经接上了：留着的旧连接不要了
@@ -2675,19 +2676,22 @@ import UserNotifications
     }
 
     /// 换头像（她换，或者 AI 换）。nil 是回到默认的
-    func setAvatar(_ mind: Mind, _ a: String?) {
+    /// told：别的设备上换的
+    func setAvatar(_ mind: Mind, _ a: String?, told: Bool = false) {
         guard let i = minds.firstIndex(where: { $0.id == mind.id }) else { return }
         minds[i].avatar = a
         keep()
+        if !told { Companion.choose(mind.id + "|mark"); syncSoon() }
     }
 
     /// 改名字（她改，或者 AI 自己改）
-    func rename(_ mind: Mind, _ name: String) {
+    func rename(_ mind: Mind, _ name: String, told: Bool = false) {
         let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !n.isEmpty, let i = minds.firstIndex(where: { $0.id == mind.id }) else { return }
         let was = minds[i].name, titles = entries.map { e in e.group.map { Crowd.title($0, minds: minds) } }
         minds[i].name = String(n.prefix(20))
         keep()
+        if !told, minds[i].name != was { Companion.choose(mind.id + "|name"); syncSoon() }
         // 没起过名字的群，列表上写的是成员的名字：跟着换
         let old = entries
         for (k, t) in titles.enumerated() where t != nil && entries[k].title == t { entries[k].title = Crowd.title(entries[k].group ?? [], minds: minds) }

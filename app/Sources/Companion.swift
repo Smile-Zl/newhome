@@ -54,10 +54,19 @@ nonisolated struct Companion: Codable, Equatable, Sendable {
 
     static func save(_ id: String, _ c: Companion, told: Bool = false) {
         var a = all
-        if !told, (a[id] ?? Companion()).memory != c.memory { UserDefaults.standard.set(chosen.merging([id: Date.now.timeIntervalSince1970]) { $1 }, forKey: "companion.chosen") }
+        let was = a[id] ?? Companion()
+        if !told, was.memory != c.memory { choose(id) }
+        if !told, was.prompt != c.prompt { choose(id + "|prompt") }
         a[id] = c == Companion() ? nil : c
         all = a
     }
+
+    /// 名字、头像、Prompt 也记在这一份里：「编号|哪一样」
+    static func choose(_ key: String, at: Date = .now) { UserDefaults.standard.set(chosen.merging([key: at.timeIntervalSince1970]) { $1 }, forKey: "companion.chosen") }
+    /// 换了个地方新接上的：名字、头像、Prompt 是默认的，不是对方改回去的
+    /// 不写编号：换回了备份，名字、Prompt 都是以前的，哪一刻改的对不上，全算说不准
+    static func unchoose() { UserDefaults.standard.removeObject(forKey: "companion.chosen") }
+    static func unchoose(_ id: String) { UserDefaults.standard.set(chosen.filter { !$0.key.hasPrefix(id + "|") }, forKey: "companion.chosen") }
 
     static func forget(_ id: String) { var a = all; a[id] = nil; all = a }
 }

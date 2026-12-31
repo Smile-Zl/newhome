@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UIKit
 @testable import Newhome
 
 /// 几台设备同步（Sync、SyncBook、SyncHome）：规矩本身，和几台假设备连着一个假 iCloud 随机折腾
@@ -519,6 +520,57 @@ struct SyncTests {
             #expect(try await a.vault.count() == 0)
             let ops = await wire.ops
             #expect(!ops.values.contains { $0.body.contains("怕黑") || $0.body.contains("下雨") }, "忘掉的不留在 iCloud 上")
+        }
+
+        /// 名字、头像、Prompt 走 Home 那一趟：别处写的过来，这台没接过的先记着；这台改的过去；资料页开着的等关了再放，两边各写的都不丢
+        @MainActor @Test func profilesTravel() async throws {
+            let wire = SyncFake(), a = try SyncMemoryTests.Rig("甲", wire), dir = SyncTests.tmp(), home = Home(shelf: Shelf(dir)), deck = SyncDeck.shared, d = UserDefaults.standard, nick = d.string(forKey: "myName")
+            func clean() { for x in ["kimi", "glm"] { Companion.forget(x); Companion.unchoose(x); Home.partings[x] = nil }; Companion.unchoose("") }
+            clean()
+            d.removeObject(forKey: "myName")
+            defer { deck.close(); clean(); d.set(nick, forKey: "myName"); (deck.wire, deck.memoryWire) = (nil, nil); try? FileManager.default.removeItem(at: dir) }
+            (deck.wire, deck.memoryWire) = (SyncFake(), wire)
+            home.seat([Mind(id: "kimi", name: "Kimi", base: "https://api.moonshot.cn/v1", style: .openai, models: ["m"], model: "m")], using: "kimi")
+            deck.open()
+            let photo = try #require(UIGraphicsImageRenderer(size: CGSize(width: 40, height: 40)).image { UIColor.red.setFill(); $0.fill(CGRect(x: 0, y: 0, width: 40, height: 40)) }.jpegData(compressionQuality: 0.8)), red = "pic:" + photo.base64EncodedString()
+            for (k, v) in ["kimi|name": "小满", "kimi|mark": red, "kimi|prompt": "说话短一点", "glm|name": "阿智", "glm|prompt": "只说要点", "|name": "小树"] { a.set(k, v) }
+            try await a.pass()
+            for _ in 0..<10 where home.minds[0].name != "小满" { await home.syncOnce() }
+            #expect(deck.why == nil && home.minds[0].name == "小满" && Companion.of("kimi").prompt == "说话短一点" && d.string(forKey: "myName") == "小树")
+            let mark = try #require(home.minds[0].avatar)
+            #expect(home.picture(String(mark.dropFirst(4))) == photo, "头像那张图也过来了")
+            #expect(home.parted("glm")?.name == "阿智" && Home.partings["glm"]?.me.prompt == "只说要点", "没接过的先记着")
+            for _ in 0..<2 { await home.syncOnce(); try await a.pass() }
+            #expect(a.faces["kimi|name"] == "小满" && a.faces["kimi|mark"] == red, "刚接上的默认样子不传回去")
+            // 这台上改
+            home.rename(home.minds[0], "满满")
+            home.setAvatar(home.minds[0], "🌙")
+            var c = Companion.of("kimi")
+            c.prompt = "说话短一点，叫我小树"
+            Companion.save("kimi", c)
+            for _ in 0..<10 where a.faces["kimi|prompt"] != c.prompt { await home.syncOnce(); try await a.pass() }
+            #expect(a.faces["kimi|name"] == "满满" && a.faces["kimi|mark"] == "🌙" && a.faces["kimi|prompt"] == c.prompt && a.lore.isEmpty)
+            // 资料页开着的时候别处也改了：先不放；这台接着写完，两份都在
+            home.tending = "kimi"
+            a.set("kimi|prompt", "那台写的")
+            try await a.pass()
+            for _ in 0..<2 { await home.syncOnce() }
+            #expect(Companion.of("kimi").prompt == c.prompt)
+            c.prompt = "这台写的"
+            Companion.save("kimi", c)
+            home.tending = nil
+            for _ in 0..<10 where a.faces["kimi|prompt"] != "这台写的" { await home.syncOnce(); try await a.pass() }
+            await home.syncOnce()
+            #expect(Companion.of("kimi").prompt == "这台写的" && a.faces["kimi|prompt"] == "这台写的")
+            #expect(home.lore.map(\.text) == ["那台写的"] && home.lore[0].on == false && home.lore[0].title.hasPrefix("满满") && a.lore == home.lore)
+            // 断开、换个地址新接上的，是默认样子：不当成对方改回了默认
+            home.seat([], using: "")
+            Companion.forget("kimi")
+            await home.syncOnce()
+            Companion.unchoose("kimi")
+            home.seat([Mind(id: "kimi", name: "Kimi", base: "https://api.moonshot.cn/v1", style: .openai, models: ["m"], model: "m")], using: "kimi")
+            for _ in 0..<10 where home.minds[0].name != "满满" { await home.syncOnce(); try await a.pass() }
+            #expect(home.minds[0].name == "满满" && Companion.of("kimi").prompt == "这台写的" && a.faces["kimi|name"] == "满满")
         }
 
         /// 自带应用走 Home 那一趟：别处记过账的，这台自己装上、放进去；这台记的过去；这台删了不再自己装，装回来数据就回来；AI 清空的不会又补回来

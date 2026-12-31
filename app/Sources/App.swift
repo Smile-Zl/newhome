@@ -623,7 +623,7 @@ struct ChatSettings: View {
         List {
           Group {
             Section {
-                TextField("你的昵称", text: $myName)
+                TextField("你的昵称", text: $myName).onChange(of: myName) { Companion.choose("|name") }
                 Toggle("回车键发送", isOn: $returnSends)
                 Toggle("显示 Token 用量", isOn: $showUsage)
                 Toggle("显示思考过程", isOn: Binding { !home.off.contains(.thought) } set: { home.flip(.thought, $0) })

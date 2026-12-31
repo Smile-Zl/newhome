@@ -53,9 +53,9 @@ struct MindPage: View {
             .navigationTitle(one.name).navigationBarTitleDisplayMode(.inline)
             .askDelete($cutting, title: { String(localized: "断开「\($0.name)」？") }, message: { _ in String(localized: "与它的单独对话将无法继续，授权也会撤销。对话记录和记忆会保留，重新连接后可继续使用。") }, button: String(localized: "断开连接")) { dismiss(); home.cut($0) }
             .onChange(of: naming) { _, on in if !on { settle(one) } }
-            .onDisappear { settle(one) }
-            .onChange(of: id) { take() }
-            .onAppear { take(); home.freshenModels(force: true) }      // 点进来就去问一次有没有新模型
+            .onDisappear { settle(one); if home.tending == one.id { home.tending = nil }; home.syncSoon() }
+            .onChange(of: id) { take(); home.tending = id }
+            .onAppear { take(); home.tending = id; home.freshenModels(force: true) }      // 点进来就去问一次有没有新模型
             .task(id: id) {
                 let c = Companion.of(id)
                 (prompt, reach, loaded) = (c.prompt, c.reach != .off, true)

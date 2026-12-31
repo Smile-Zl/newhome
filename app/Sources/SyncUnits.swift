@@ -147,7 +147,7 @@ extension SyncBook {
                     let t = clock.tick()
                     // 开同步以前就有的：手记照它自己记着的时间，两台从同一份备份来、各改过的，才分得出谁新
                     let when = s.kind == .memo ? t : stamp(s.at)
-                    try write(Sync.Node(op: Sync.Op(kind: s.kind, chat: s.id, id: s.id, tag: t, stamp: when, born: t, body: body), face: body, mask: s.kind == .memo ? s.sig : when, placed: true))
+                    try write(Sync.Node(op: Sync.Op(kind: s.kind, chat: s.id, id: s.id, tag: t, stamp: when, born: s.kind == .face ? stamp(nil) : t, body: body), face: body, mask: s.kind == .memo ? s.sig : when, placed: true))
                     continue
                 }
                 if n.op.dead {
@@ -163,16 +163,22 @@ extension SyncBook {
                     let now = Sync.write(Sync.Slip.join(book, mine))
                     if now != n.op.body { Sync.touch(&n, now, &clock) }
                 } else if body != n.face, body != n.op.body {
-                    let old = n.op.stamp
+                    let old = n.op.stamp, seen = n.mask.isEmpty ? stamp(nil) : n.mask
                     if n.placed, n.applied {      // 照着账上这份改的：记改的那一刻，不记发现的这一刻（没联网时改的，连上才看见）
                         let when = stamp(s.at)
                         Sync.touch(&n, body, &clock)
                         if Sync.later(when, old) { n.op.stamp = when; clock.see(when) }
+                        if s.kind == .face, Sync.author(seen) != clock.device { n.op.born = seen }      // 照着别处来的哪一份改的：两台各改各的，认得出。接着自己的往下改，这个不变
                     } else {      // 账上已经有别处来的、还没放进来：比谁后改
                         var mine = n.op
                         (mine.stamp, mine.body) = (stamp(s.at), body)
                         if s.kind == .lore, !n.placed, s.at == nil || Sync.ms(n.op.stamp) == 0 { try spare(.lore, body, mine.stamp, quiet: true) }      // 头一回看见，说不准谁新：账上的留在原来的编号上，本机这份也留着
-                        else if Sync.beats(mine, n.op) { Sync.touch(&n, body, &clock); n.op.stamp = mine.stamp }
+                        else if Sync.beats(mine, n.op) {
+                            let lost = n.op
+                            Sync.touch(&n, body, &clock)
+                            n.op.stamp = mine.stamp
+                            if s.kind == .face { n.op.born = seen; try sparePrompt(n.op, lost) }
+                        } else if s.kind == .face { try sparePrompt(n.op, mine) }
                     }
                 }
                 (n.face, n.placed) = (body, true)
@@ -204,7 +210,7 @@ extension SyncBook {
     /// 收到的一批，跟收到哪儿了一起记下
     func takeUnits(_ ops: [Sync.Op], token: Data?) throws {
         try tx {
-            for r in ops where [.memo, .jot, .lore, .terms, .entry].contains(r.kind) {
+            for r in ops where [.memo, .jot, .lore, .terms, .entry, .face].contains(r.kind) {
                 clock.see(r.tag)
                 clock.see(r.stamp)
                 guard let o = try unit(r.kind, r.id, in: r.chat) else { try write(Sync.Node(op: r, sent: true, out: true, applied: false)); continue }
@@ -229,6 +235,7 @@ extension SyncBook {
                     let (gone, kept) = r.dead ? (r, o.op) : (o.op, r)
                     if Sync.later(kept.stamp, gone.born) { try spare(r.kind, kept.body, kept.stamp, quiet: false) }
                 }
+                if r.kind == .face { try sparePrompt(win ? r : o.op, win ? o.op : r) }
                 if win { m.was.append(o.op.tag); m.op = r; m.sent = true } else { m.was.append(r.tag) }
                 if m.op.dead != o.op.dead || m.op.body != o.op.body { m.applied = false }
                 try write(m)
@@ -255,7 +262,7 @@ extension SyncBook {
     }
 
     /// 收来的、还没放进本机的
-    func looseUnits() throws -> [Sync.Node] { try db.rows("SELECT * FROM nodes WHERE applied=0 AND kind IN ('M','J','K','W')").compactMap(SyncBook.read) }
+    func looseUnits() throws -> [Sync.Node] { try db.rows("SELECT * FROM nodes WHERE applied=0 AND kind IN ('M','J','K','W','P')").compactMap(SyncBook.read) }
 
     /// 放好了。face：放好以后本机那份的样子；lack：还有几处原话没找到。放的这会儿账又变了的不算，下一趟再放
     func laid(_ k: Sync.Kind, _ id: UUID, tag: String, face: String?, lack: Int = 0) throws {

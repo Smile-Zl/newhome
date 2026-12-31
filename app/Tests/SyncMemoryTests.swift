@@ -11,6 +11,7 @@ struct SyncMemoryTests {
     final class Rig {
         let name: String, dir = SyncMemoryTests.tmp(), vault: Vault, desk: SyncDesk, wire: SyncFake
         var jots: [Jot] = [], lore: [Lore] = [], bin: [Sync.Kind: Set<UUID>] = [:], terms: [String: Companion.Memory] = [:], chosen: [String: Date] = [:]
+        var faces: [String: String] = [:], faced: [String: Date] = [:]      // 「编号|哪一样」
         var apps: [String: [String: String]] = [:], roots: [String: Int] = [:], wrote: [String: Date] = [:], open = Set<String>()
         init(_ name: String, _ wire: SyncFake, from other: URL? = nil) throws {
             (self.name, self.wire) = (name, wire)
@@ -38,6 +39,7 @@ struct SyncMemoryTests {
             for i in lore.indices { lore[i].id = l[lore[i].id] ?? lore[i].id }
             var sights: [SyncBook.Sight] = []
             for (ai, m) in terms { let t = Sync.Terms(ai: ai, memory: m); sights.append(.init(kind: .terms, id: t.id, body: Sync.write(t), at: chosen[ai])) }
+            for (key, v) in faces { let f = Self.face(key, v); sights.append(.init(kind: .face, id: f.id, body: Sync.write(f), at: faced[key])) }
             try await book.note(sights)
             for (app, s) in apps { if let u = Sync.split(app, s) { try await book.note(app, root: roots[app] ?? 1, u.units, there: u.there, wrote: wrote[app] ?? .now) } }
             try at()
@@ -63,6 +65,11 @@ struct SyncMemoryTests {
                 terms[t.ai] = t.memory
                 try await book.laid(.terms, n.op.id, tag: n.op.tag, face: Sync.write(t))
             }
+            for n in loose where n.op.kind == .face {
+                let f = try #require(Sync.face(n.op.body)), key = f.ai + "|" + f.k.rawValue
+                (faces[key], faced[key]) = (f.v, Date(timeIntervalSince1970: Double(Sync.ms(n.op.stamp)) / 1000))
+                try await book.laid(.face, n.op.id, tag: n.op.tag, face: n.op.body)
+            }
             for (n, face) in Sync.fold(.jot, loose, &jots) { try await book.laid(.jot, n.op.id, tag: n.op.tag, face: face) }
             try at()
             for (n, face) in Sync.fold(.lore, loose, &lore) { try await book.laid(.lore, n.op.id, tag: n.op.tag, face: face) }
@@ -79,6 +86,8 @@ struct SyncMemoryTests {
             }
             try await desk.push { true }
         }
+        static func face(_ key: String, _ v: String) -> Sync.Face { let p = key.split(separator: "|", omittingEmptySubsequences: false); return .init(ai: String(p[0]), k: .init(rawValue: String(p[1]))!, v: v) }
+        func set(_ key: String, _ v: String, at: Date = .now) { (faces[key], faced[key]) = (v, at) }
         /// 应用里的一摞，读成好比的样子
         func units(_ app: String) -> [String: String] { apps[app].flatMap { Sync.split(app, $0)?.units } ?? [:] }
         func write(_ app: String, _ json: String, at: Date = .now) { let k = ["记账": "items", "倒数日": "days", "习惯打卡": "habits", "番茄钟": "lens"][app]!; apps[app, default: [:]][k] = json; wrote[app] = at }
@@ -374,6 +383,54 @@ struct SyncMemoryTests {
         #expect(b.terms["claude"] == .split)
     }
 
+    /// 名字、头像、Prompt：后改的算。两台各写了一份 Prompt 的，另一份进知识库、停用着，几台都只有一条；接着往下改的不算两份
+    @Test func promptsAreNotLost() async throws {
+        let wire = SyncFake(), a = try Rig("甲", wire), b = try Rig("乙", wire), c = try Rig("丙", wire), t = Date.now, p = "claude|prompt"
+        func at(_ m: Double) -> Date { t.addingTimeInterval(m * 60 - 3600) }
+        a.set("claude|name", "小满", at: at(1))
+        a.set(p, "说话短一点", at: at(1))
+        for r in [a, b, c, a] { try await r.settle() }
+        for r in [a, b, c] { #expect(r.faces == ["claude|name": "小满", p: "说话短一点"] && r.lore.isEmpty) }
+        // 照着改、再接着改：不算两份，哪怕中间那份别的设备没见过
+        b.set(p, "说话短一点，别用感叹号", at: at(2)); try await b.settle()
+        b.set(p, "说话短一点，别用感叹号。叫我小树", at: at(3)); try await b.settle()
+        for r in [a, c, b] { try await r.settle(); #expect(r.faces[p] == "说话短一点，别用感叹号。叫我小树" && r.lore.isEmpty) }
+        // 没联网时各写各的，其中一台接着写了好几回
+        a.set(p, "甲写的", at: at(10))
+        for i in 0..<4 { b.set(p, "乙写的\(i)", at: at(8 + Double(i) * 2)); try await b.desk.book.note([.init(kind: .face, id: Rig.face(p, "").id, body: Sync.write(Rig.face(p, b.faces[p]!)), at: b.faced[p])]) }
+        a.set("claude|name", "阿满", at: at(9)); b.set("claude|name", "满满", at: at(11))
+        for r in [a, b, c, a, b, c, a] { try await r.settle() }
+        for r in [a, b, c] {
+            #expect(r.faces == ["claude|name": "满满", p: "乙写的3"], "\(r.name)：\(r.faces)")
+            #expect(r.lore.map(\.text) == ["甲写的"] && r.lore.allSatisfy { !$0.on }, "\(r.name)：\(r.lore.map(\.text))")
+            #expect(r.lore == a.lore)
+        }
+        // 对方把那份副本删了：再改也不会又冒出来
+        c.bin[.lore] = Set(c.lore.map(\.id)); c.lore = []
+        for r in [c, a, b] { try await r.settle() }
+        a.set(p, "最后一版", at: at(30))
+        for r in [a, b, c, a] { try await r.settle() }
+        for r in [a, b, c] { #expect(r.faces[p] == "最后一版" && r.lore.isEmpty, "\(r.name)：\(r.lore.map(\.text))") }
+        let ops = await wire.ops
+        #expect(ops.values.filter { $0.kind == .face }.count == 2, "旧的清掉了")
+        for r in [a, b, c] { try await r.settle() }
+        let now = await wire.ops
+        #expect(now == ops, "没有新东西就不再传")
+    }
+
+    /// 开同步以前两台就各有一份：说不准谁新的、有一台后来改过的，都不丢；一样的不多留
+    @Test func oldPromptsBothStay() async throws {
+        for (x, y) in [(nil, nil), (Date(timeIntervalSince1970: 5000), nil), (nil, Date(timeIntervalSince1970: 5000)), (Date(timeIntervalSince1970: 5000), Date(timeIntervalSince1970: 9000))] as [(Date?, Date?)] {
+            let wire = SyncFake(), a = try Rig("甲", wire), b = try Rig("乙", wire)
+            (a.faces, b.faces) = (["gpt|prompt": "甲", "kimi|prompt": "一样"], ["gpt|prompt": "乙", "kimi|prompt": "一样"])
+            (a.faced["gpt|prompt"], b.faced["gpt|prompt"]) = (x, y)
+            for r in [a, b, a, b] { try await r.settle() }
+            #expect(a.faces == b.faces && a.lore == b.lore && a.lore.count == 1, "\(a.faces) \(b.faces) \(a.lore.map(\.text)) \(b.lore.map(\.text))")
+            #expect(Set(a.lore.map(\.text) + [a.faces["gpt|prompt"] ?? ""]) == ["甲", "乙"])
+            if x != nil || y != nil { #expect(a.faces["gpt|prompt"] == (y != nil ? "乙" : "甲"), "改过的算新的") }
+        }
+    }
+
     /// 收到的先后不一样，手记最后还是同一份：字一样、时间不一样的那两条，时间晚的算数
     @Test func pagesDoNotDependOnOrder() async throws {
         let id = UUID(), dir = SyncMemoryTests.tmp()
@@ -476,7 +533,7 @@ struct SyncMemoryTests {
         for _ in 0..<(30 + seed * 2) {
             let r = rigs[g.below(rigs.count)], here = try await r.vault.all(nil), when = Date(timeIntervalSince1970: t0 + Double(n * 60 + g.below(300)))
             let m = here.isEmpty ? nil : here[g.below(here.count)]
-            switch g.below(20) {
+            switch g.below(22) {
             case 0...3:
                 let w = word(), room = g.below(3) == 0 ? "群" : nil
                 said[try await r.vault.add(Self.f(w), ai: "claude", project: nil, by: "ai", at: when, room: room, heard: room == nil ? [] : ["claude", "gpt"]).id] = [w]
@@ -497,6 +554,7 @@ struct SyncMemoryTests {
             case 13: let l = Lore(title: word(), keys: ["k"], text: ""); r.lore.append(l); pages[l.id] = [l.title]
             case 14: if !r.lore.isEmpty { let l = r.lore.remove(at: g.below(r.lore.count)); r.bin[.lore, default: []].insert(l.id); torn.insert(l.id) }
             case 17: let ai = ["claude", "gpt"][g.below(2)]; (r.terms[ai], r.chosen[ai]) = ([.own, .split, .shared][g.below(3)], when)
+            case 20, 21: let k = ["claude|prompt", "claude|name", "gpt|prompt", "|name"][g.below(4)], w = word(); r.set(k, w, at: when)
             case 18, 19:      // 记账、打卡：记一笔、改一笔、删一笔
                 let app = g.below(2) == 0 ? "记账" : "习惯打卡"
                 if g.below(3) == 0 { r.open = g.below(2) == 0 ? [app] : [] }
@@ -526,6 +584,7 @@ struct SyncMemoryTests {
             #expect(try await r.all() == all, "\(seed)：几台的记忆不一样")
             #expect(Set(r.jots.map(Sync.write)) == Set(first.jots.map(Sync.write)) && Set(r.lore.map(Sync.write)) == Set(first.lore.map(Sync.write)), "\(seed)：几台的手记、知识库不一样")
             #expect(r.terms == first.terms, "\(seed)：分不分记忆不一样")
+            #expect(r.faces == first.faces, "\(seed)：名字、Prompt 不一样")
             for app in ["记账", "习惯打卡"] { #expect(r.units(app) == first.units(app), "\(seed)：几台的\(app)不一样") }
         }
         #expect(Set(all.keys) == Set(said.keys).subtracting(dead), "\(seed)：多了或少了")
@@ -547,7 +606,7 @@ struct SyncMemoryTests {
         for _ in 0..<2 { try await late.settle() }
         #expect(try await late.all() == all, "\(seed)：新设备不一样")
         #expect(["记账", "习惯打卡"].allSatisfy { late.units($0) == first.units($0) }, "\(seed)：新设备的账不一样")
-        #expect(Set(late.jots.map(Sync.write)) == Set(first.jots.map(Sync.write)), "\(seed)：新设备的手记不一样")
+        #expect(Set(late.jots.map(Sync.write)) == Set(first.jots.map(Sync.write)) && late.faces == first.faces, "\(seed)：新设备的手记、Prompt 不一样")
         now = await wire.ops.keys.sorted()
         #expect(now == ops.keys.sorted(), "\(seed)：新设备只收，不该多传")
     }

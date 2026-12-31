@@ -304,6 +304,8 @@ nonisolated struct SyncDesk: Sendable {
     @ObservationIgnored var jots: [Jot]?
     @ObservationIgnored var lore: String?
     @ObservationIgnored var apps: [String: String] = [:]
+    @ObservationIgnored var faces: [String]?             // 上一趟看过的名字、头像、Prompt
+    @ObservationIgnored var marks: [String: String] = [:]      // 头像那张图传出去的样子：不用每趟读一遍
     @ObservationIgnored var sampled = false      // 这一趟看过应用里的数据了：一趟只看一回，「少了一大半」才真是隔了一趟
 
     func desk(_ shelf: Shelf) throws -> SyncDesk {
@@ -328,7 +330,7 @@ nonisolated struct SyncDesk: Sendable {
         memoryKept = d
         return d
     }
-    private func drop() { (kept, memoryKept, pulse, jots, lore, apps) = (nil, nil, nil, nil, nil, [:]) }
+    private func drop() { (kept, memoryKept, pulse, jots, lore, apps, faces, marks) = (nil, nil, nil, nil, nil, [:], nil, [:]) }
 
     func open() {
         turn += 1
@@ -581,7 +583,7 @@ struct SyncSection: View {
         }
     }
     private var note: String {
-        let what = String(localized: "通过 iCloud 同步单聊、记忆和自带应用的数据，首次开启时会合并。群聊、其他应用和密钥不同步。")
+        let what = String(localized: "通过 iCloud 同步单聊、记忆、AI 资料和自带应用的数据，首次开启时会合并。群聊、其他应用和密钥不同步。")
         guard !on else { return what }
         return switch deck.why {
         case .account: String(localized: "Apple 账户已更改，同步已关闭。") + what

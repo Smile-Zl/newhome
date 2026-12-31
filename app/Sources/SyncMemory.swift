@@ -89,6 +89,7 @@ extension Home {
         try await noteJots(book, off)
         try await noteLore(book, off)
         try await noteTerms(book, off)
+        try await noteFaces(book, off)
         try await noteApps(book, off)
         guard !off() else { return true }
 
@@ -198,6 +199,7 @@ extension Home {
             if var p = Home.partings[t.ai], p.me.memory != t.memory { p.me.memory = t.memory; Home.partings[t.ai] = p }      // 断开着的那家：接回来时照这个
             try await book.laid(.terms, n.op.id, tag: n.op.tag, face: Sync.write(t))
         }
+        try await placeFaces(book, loose, off)
         guard !off() else { return }
         if !jotStuck {
             var all = jots
