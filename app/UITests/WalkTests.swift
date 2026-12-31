@@ -278,6 +278,12 @@ final class WalkTests: XCTestCase {
             XCTAssert(inside.waitForExistence(timeout: 20), "小程序没画出来（等了 32 秒）")
         }
         shot("29-点开")
+        /// 关掉倒数日。1-1 那趟全套，机器卡得读一次界面要半分钟，点在「关闭」正中间也丢了：字打不进去，看着像输入框坏了
+        func shut() {
+            let page = app.navigationBars["倒数日"], close = page.buttons.firstMatch
+            close.tap()
+            XCTAssert(again(close, "关闭倒数日", { page.waitForNonExistence(timeout: 6) }), "倒数日关不掉")
+        }
         // 在应用里往下一滑：不能把应用滑没了（放大转场自带下拉收起，要关掉）
         app.webViews.firstMatch.swipeDown()
         sleep(1)
@@ -287,7 +293,7 @@ final class WalkTests: XCTestCase {
             app.buttons["倒数日"].firstMatch.tap()
             XCTAssert(app.navigationBars["倒数日"].waitForExistence(timeout: 8))
         }
-        app.navigationBars["倒数日"].buttons.firstMatch.tap()
+        shut()
         sleep(1)
         ask("数字再大一点嘛", "30-改大")
         app.buttons["倒数日"].firstMatch.tap()
@@ -300,7 +306,7 @@ final class WalkTests: XCTestCase {
         sleep(1)
         shot("31-改大以后")
         for _ in 0..<4 {
-            app.navigationBars["倒数日"].buttons.firstMatch.tap()
+            shut()
             sleep(1)
             // 聊天里有两张同名的卡：挑一张中心露在顶栏和输入框之间的来点（滚到顶栏下面的、被输入框盖着的，点了没反应）
             func seen() -> XCUIElement? {
@@ -324,7 +330,7 @@ final class WalkTests: XCTestCase {
                 XCTAssert(inside.waitForExistence(timeout: 20), "反复开关会空（等了 32 秒）")
             }
         }
-        app.navigationBars["倒数日"].buttons.firstMatch.tap()
+        shut()
         sleep(1)
         app.navigationBars.buttons.firstMatch.tap()
         sleep(1)
