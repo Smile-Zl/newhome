@@ -5,7 +5,7 @@ import Foundation
 /// 这个文件是规矩和账本：不碰 iCloud、不碰界面，测试拿几台假设备随机折腾它（SyncTests）。
 /// 连 iCloud 的在 SyncCloud.swift，跟聊天页接起来的在 SyncHome.swift。
 nonisolated enum Sync {
-    static let version = 2      // 传出去的样子变了就加一：旧版本收到会停下来，不拿自己看不懂的去盖。2：群聊（谁说的、在场的有谁、成员）
+    static let version = 2      // 传出去的样子变了就加一：旧版本收到会停下来，不拿自己看不懂的去盖。2：每句写着是哪个 AI 说的，群聊有成员、在场的有谁
 
     // MARK: 时钟
 
@@ -44,8 +44,6 @@ nonisolated enum Sync {
         var mid = false             // 登记时是插在中间的，不是接在最后的
         var body = ""               // 投影（JSON）；删了是空的
         var name: String { Op.name(kind, id, tag) }
-        /// 第几版的才看得懂。只有带着群聊那几样的才标 2：没用过群聊的，没更新的那台照样能用。字里写着的引号前面都有反斜杠，不会认错
-        var v: Int { kind == .talk && body.contains("\"members\":") || kind == .line && (body.contains("\"ears\":") || body.contains("\"who\":")) ? 2 : 1 }
         static func name(_ k: Kind, _ id: UUID, _ tag: String) -> String { k.rawValue + id.uuidString + "." + tag }
     }
 
@@ -289,11 +287,10 @@ nonisolated enum Sync {
     static func write<T: Encodable>(_ x: T) -> String { (try? coder().encode(x)).map { String(decoding: $0, as: UTF8.self) } ?? "" }
     static func read(_ s: String) -> Page.Line? { try? JSONDecoder().decode(Page.Line.self, from: Data(s.utf8)) }
     /// 引用的那句盖住了字、或者找不到了（改过字会换编号，盖住的字跟着新编号走）：引用也不带。here：这段里现在有哪几句；veiled：别处盖过字的
-    /// base：没写是谁说的算谁的（单聊是跟它聊的那家，群聊是头一个成员）。跟它不一样的才写上
-    static func row(_ l: Page.Line, _ masks: [String: [Range<Int>]], here: Set<UUID>, veiled: Set<UUID> = [], base: String? = nil) -> Row? {
+    static func row(_ l: Page.Line, _ masks: [String: [Range<Int>]], here: Set<UUID>, veiled: Set<UUID> = []) -> Row? {
         let mine = mask(l, masks)
         guard var f = face(l, mine) else { return nil }
-        if l.mine { f.ears = (l.ears ?? []).count > 1 ? l.ears : nil } else if let base, l.who != base { f.who = l.who }
+        if l.mine { f.ears = (l.ears ?? []).count > 1 ? l.ears : nil } else { f.who = l.who }      // 单聊也写：以后拉了别人进来、换了成员，这句还是它说的
         var hid = mine.map(span).sorted()
         if f.quote != nil, !masks.isEmpty || !veiled.isEmpty, f.quoteOf.map({ !here.contains($0) || veiled.contains($0) || masks[$0.uuidString]?.isEmpty == false }) ?? true {
             f.quote = nil
@@ -301,9 +298,9 @@ nonisolated enum Sync {
         }
         return Row(id: l.id, body: write(f), mask: hid.joined(separator: ","))
     }
-    static func rows(_ lines: [Page.Line], _ masks: [String: [Range<Int>]], veiled: Set<UUID> = [], base: String? = nil) -> [Row] {
+    static func rows(_ lines: [Page.Line], _ masks: [String: [Range<Int>]], veiled: Set<UUID> = []) -> [Row] {
         let here = Set(lines.map(\.id))
-        return lines.compactMap { row($0, masks, here: here, veiled: veiled, base: base) }
+        return lines.compactMap { row($0, masks, here: here, veiled: veiled) }
     }
 
     /// 收来的样子盖到本机那句上：本机才有的（贴过的记忆、原样的思考、排着的提醒）留着；正文盖住以后跟收来的一样，就留本机的原文
@@ -318,7 +315,7 @@ nonisolated enum Sync {
         take(\.text); take(\.trouble); take(\.model); take(\.base); take(\.searched); take(\.sources); take(\.pictures); take(\.sight); take(\.at); take(\.when)
         take(\.quote); take(\.quoteOf); take(\.edited); take(\.versions); take(\.pick); take(\.faces); take(\.kin); take(\.voice); take(\.seconds); take(\.call)
         take(\.cue); take(\.log); take(\.files); take(\.meme); take(\.marks); take(\.gave)
-        if let w = b.who { l.who = w }      // 没写的是「就是那一家」：这台记着的不动
+        if let w = b.who { l.who = w }      // 没写的是那台也不知道：这台记着的不动
         if let e = b.ears { l.ears = e }
         if seen.text != b.text {      // 那些是照原来的字写的
             (l.raw, l.by, l.memo, l.memoAt, l.memoBy, l.thought) = (nil, nil, nil, nil, nil, nil)

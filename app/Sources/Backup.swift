@@ -275,7 +275,7 @@ nonisolated enum Backup {
         if exists(new) {
             if root == .applicationSupportDirectory {
                 if Sync.on { Sync.reset(.restored) }      // 先关同步、清账，再换：不然旧备份里没有的话，会当成在这台删的，把别的设备上的也删了
-                Companion.unchoose()
+                Companion.unchooseRestored()
             }
             do {
                 if exists(chats) { try fm.moveItem(at: chats, to: before) }

@@ -431,6 +431,24 @@ struct SyncMemoryTests {
         }
     }
 
+    /// 三台：丙自己写的一份，甲、乙都没见过。不管什么先后收到，都留得下来；照着别人的接着改的，中间那份没收到也不多留
+    @Test func strangersPromptIsKept() async throws {
+        let dir = SyncMemoryTests.tmp(), id = Rig.face("gpt|prompt", "").id
+        defer { try? FileManager.default.removeItem(at: dir) }
+        func op(_ v: String, _ ms: Int64, _ who: String, _ known: String) -> Sync.Op { let t = Sync.Clock.pad(ms, 13) + "-00000-" + who; return Sync.Op(kind: .face, chat: id, id: id, tag: t, stamp: t, born: known, body: Sync.write(Rig.face("gpt|prompt", v))) }
+        let old = op("最早", 0, "aaaaaaaa", "0000000000000-00000-aaaaaaaa")
+        let b = op("乙写的", 30, "bbbbbbbb", old.stamp), a = op("乙写的，甲接着改", 40, "aaaaaaaa", Sync.known(b.born, b.stamp)), c = op("丙写的", 20, "cccccccc", "0000000000000-00000-cccccccc")
+        for (i, order) in [[b, a, c], [c, b, a], [a, c, b], [b, c, a], [c, a, b], [a, b, c]].enumerated() {
+            let book = try SyncBook(dir.appending(path: "\(i).sqlite"))
+            for o in order { try await book.takeUnits([o], token: nil) }
+            #expect(try await book.units(.face).map(\.op.body) == [a.body] && book.units(.lore).count == 1 && book.units(.lore)[0].op.body.contains("丙写的"), "\(i)")
+        }
+        let book = try SyncBook(dir.appending(path: "z.sqlite"))
+        for o in [old, a] { try await book.takeUnits([o], token: nil) }      // 跳过了乙那份
+        #expect(try await book.units(.lore).isEmpty)
+        #expect(Sync.known("3-0-a,1-0-b", "2-0-a", "5-0-b") == "3-0-a,5-0-b")
+    }
+
     /// 收到的先后不一样，手记最后还是同一份：字一样、时间不一样的那两条，时间晚的算数
     @Test func pagesDoNotDependOnOrder() async throws {
         let id = UUID(), dir = SyncMemoryTests.tmp()

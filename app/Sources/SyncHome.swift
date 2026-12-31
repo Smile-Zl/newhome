@@ -57,22 +57,21 @@ nonisolated struct SyncDesk: Sendable {
         let group = (p.members ?? []).count > 1
         return Sync.Talk(name: p.name, who: group ? nil : p.owner ?? c.who, pinned: c.pinned ? true : nil, members: group ? p.members : nil)
     }
-    /// 没写是谁说的那几句算谁的（跟 Crowd.author 一样）
-    private func base(_ p: Page, _ c: Chat) -> String? { (p.members ?? []).count > 1 ? p.members?.first : p.owner ?? c.who }
 
     // MARK: 扫
 
     /// 从文件里抄下来的样子。抄和记分开：抄的这会儿对方可能刚删了一句又撤销，记以前要再核一遍
-    struct Shot: Sendable { var chat: UUID, rows: [Sync.Row], files: [UUID: [String]], talk: String, sig: String }
+    /// wrote：文件上回什么时候写的。改名、拉人算那一刻的，不算扫到的这一刻：没联网的那台晚连上，不能把别处后来改的盖掉
+    struct Shot: Sendable { var chat: UUID, rows: [Sync.Row], files: [UUID: [String]], talk: String, sig: String, wrote: Date? = nil }
     enum Look: Sendable { case same, shot(Shot), no }      // 没变过；变了；这会儿读不了、不归同步管
 
     @concurrent func look(_ c: Chat, had: String?, forgets: Int, masks: [String: [Range<Int>]]) async throws -> Look {
         guard let s = sig(c, forgets) else { return .no }
         if s == had { return .same }
         guard let p = shelf.whole(c.id), sig(c, forgets) == s, had != nil || !p.lines.isEmpty else { return .no }      // 刚建好、还没人说话的群：先不传
-        let rows = Sync.rows(p.lines, masks, veiled: Sync.veiled(try await book.nodes(c.id), masks), base: base(p, c))
+        let rows = Sync.rows(p.lines, masks, veiled: Sync.veiled(try await book.nodes(c.id), masks))
         let files = Dictionary(rows.map { ($0.id, Sync.read($0.body).map(Sync.files) ?? []) }, uniquingKeysWith: { a, _ in a })
-        return .shot(Shot(chat: c.id, rows: rows, files: files, talk: Sync.write(talk(p, c)), sig: s))
+        return .shot(Shot(chat: c.id, rows: rows, files: files, talk: Sync.write(talk(p, c)), sig: s, wrote: shelf.wrote(c.id)))
     }
 
     // MARK: 收
@@ -127,7 +126,7 @@ nonisolated struct SyncDesk: Sendable {
             guard let now = sig(c, forgets), try await book.sigs()[chat] == now, let p = shelf.whole(chat), let last = shelf.tail(chat), sig(c, forgets) == now else { return nil }
             (base, tail, s) = (p, last, now)
         } else {
-            guard shelf.gone(chat) else { return nil }      // 文件在、目录里没有：正在删、正在存
+            guard shelf.gone(chat), t != nil else { return nil }      // 文件在、目录里没有：正在删、正在存。整段那条（跟谁聊、叫什么）还没到：等它，不然下一趟会把空的当成新的传出去，盖掉真的那条
             base = Page(id: chat, lines: [], members: said?.members, owner: said?.who, name: said?.name)
         }
         let (out, done, back) = Sync.lay(nodes, over: base.lines, masks: masks)
@@ -169,7 +168,7 @@ nonisolated struct SyncDesk: Sendable {
     @concurrent func settle(_ p: Plan, _ c: Chat, sig: String, masks: [String: [Range<Int>]]) async throws {
         var whole = p.page
         (whole.lines, whole.parts) = (p.whole, nil)
-        try await book.laid(p.chat, p.nodes, done: p.done, rows: Sync.rows(p.whole, masks, veiled: Sync.veiled(p.nodes, masks), base: base(whole, c)), talk: p.talk, talkFace: Sync.write(talk(whole, c)), sig: p.back ? nil : sig, want: p.want)
+        try await book.laid(p.chat, p.nodes, done: p.done, rows: Sync.rows(p.whole, masks, veiled: Sync.veiled(p.nodes, masks)), talk: p.talk, talkFace: Sync.write(talk(whole, c)), sig: p.back ? nil : sig, want: p.want)
     }
 
     /// 整段在别的设备上删了，可本机在那以后（或者那台还不知道的时候）又说了话：那几句另开一段。
@@ -556,6 +555,11 @@ extension Home {
             if chat == id, !plan.same { refold(plan.page, whole: plan.whole) }
         }
         if plan.lost { typedQuotes[chat] = nil; memoEdits += 1 }      // 挂着的引用可能就是那句
+        if let was, (was.group ?? []) != (e.group ?? []) {      // 在别的设备上拉了谁、请了谁：跟在这台上改成员一样（crowdChanged）
+            memoEdits += 1
+            let new = (e.group ?? []).filter { !(was.group ?? []).contains($0) }
+            if let vault, was.group != nil, !new.isEmpty { try? await vault.welcome(chat.uuidString, new) }
+        }
         lineTurn += 1
         try await desk.settle(plan, then, sig: sig, masks: masks)
     }

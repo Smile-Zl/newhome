@@ -1377,15 +1377,12 @@ import UserNotifications
         savedRecap = (recap, prompt)
         (groupName, savedName) = (page.name, page.name)
         let there = page.members ?? []
-        if there != members {      // 在别的设备上拉了谁进来、请了谁出去
-            members = there
-            memoEdits += 1      // 以前贴的记忆里可能有只在那时候能看的
-            if there.count > 1 { orphan = false; settleRoom() } else if let o = page.owner {
-                orphan = !minds.contains { $0.id == o }
-                if !orphan, using != o { using = o; keep() }
-            }
-        }
+        members = there      // 在别的设备上拉了谁进来、请了谁出去、换了跟谁聊：照 open 那样定跟谁说话
         savedMembers = there
+        if there.count > 1 { orphan = false; settleRoom() } else if let o = page.owner {
+            orphan = !minds.contains { $0.id == o }
+            if !orphan, using != o { using = o; keep() }
+        }
         withAnimation(Motion.pick(Motion.layout)) {
             bubbles = now
             top = topID.flatMap { t in now.firstIndex { $0.id == t } } ?? max(0, now.count - Home.page)
@@ -2698,18 +2695,22 @@ import UserNotifications
     func rename(_ mind: Mind, _ name: String, told: Bool = false) {
         let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !n.isEmpty, let i = minds.firstIndex(where: { $0.id == mind.id }) else { return }
-        let was = minds[i].name, titles = entries.map { e in e.group.map { Crowd.title($0, minds: minds) } }
-        minds[i].name = String(n.prefix(20))
+        let was = minds[i].name
+        retitled { minds[i].name = String(n.prefix(20)) }
         keep()
         if !told, minds[i].name != was { Companion.choose(mind.id + "|name"); syncSoon() }
-        // 没起过名字的群，列表上写的是成员的名字：跟着换
-        let old = entries
-        for (k, t) in titles.enumerated() where t != nil && entries[k].title == t { entries[k].title = Crowd.title(entries[k].group ?? [], minds: minds) }
-        if entries != old { disk.async { [shelf, entries] in shelf.keep(entries) } }
         let m = minds[i], tint = paintHex(\.accent)
         guard m.name != was else { return }
         let alone = !minds.contains { $0.id != m.id && $0.name == was }, before = renaming
         renaming = Task { await before?.value; await Notify.renamed(m, was: was, alone: alone, tint: tint) }
+    }
+
+    /// 哪个 AI 改了名字：没起过名字的群，列表上写的是成员的名字，跟着换
+    func retitled(_ change: () -> Void) {
+        let titles = entries.map { e in e.group.map { Crowd.title($0, minds: minds) } }, old = entries
+        change()
+        for (k, t) in titles.enumerated() where t != nil && entries[k].title == t { entries[k].title = Crowd.title(entries[k].group ?? [], minds: minds) }
+        if entries != old { disk.async { [shelf, entries] in shelf.keep(entries) } }
     }
 
     /// 试出这个模型看不了图：记住，以后直接发认出的字

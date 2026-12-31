@@ -147,7 +147,7 @@ nonisolated struct SyncCloud: SyncWire {
     /// 编号、时间戳明着写（里面没有内容），说了什么放在加密的那一格
     private static func write(_ o: Sync.Op, _ zone: CKRecordZone.ID, _ spare: inout [URL]) throws -> CKRecord {
         let r = CKRecord(recordType: "Op", recordID: CKRecord.ID(recordName: o.name, zoneID: zone))
-        r["v"] = o.v
+        r["v"] = Sync.version
         (r["k"], r["i"], r["c"]) = (o.kind.rawValue, o.id.uuidString, o.chat.uuidString)
         r["g"] = o.tag
         (r["t"], r["n"], r["d"], r["m"]) = (o.stamp, o.born, o.dead ? 1 : 0, o.mid ? 1 : 0)

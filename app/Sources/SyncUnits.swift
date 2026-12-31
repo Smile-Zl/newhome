@@ -147,7 +147,7 @@ extension SyncBook {
                     let t = clock.tick()
                     // 开同步以前就有的：手记照它自己记着的时间，两台从同一份备份来、各改过的，才分得出谁新
                     let when = s.kind == .memo ? t : stamp(s.at)
-                    try write(Sync.Node(op: Sync.Op(kind: s.kind, chat: s.id, id: s.id, tag: t, stamp: when, born: s.kind == .face ? stamp(nil) : t, body: body), face: body, mask: s.kind == .memo ? s.sig : when, placed: true))
+                    try write(Sync.Node(op: Sync.Op(kind: s.kind, chat: s.id, id: s.id, tag: t, stamp: when, born: s.kind == .face ? stamp(nil) : t, body: body), face: body, mask: s.kind == .memo ? s.sig : when, placed: true))      // 资料的 born 是「见过哪些」：头一回写，别处的一份也没见过
                     continue
                 }
                 if n.op.dead {
@@ -168,7 +168,7 @@ extension SyncBook {
                         let when = stamp(s.at)
                         Sync.touch(&n, body, &clock)
                         if Sync.later(when, old) { n.op.stamp = when; clock.see(when) }
-                        if s.kind == .face, Sync.author(seen) != clock.device { n.op.born = seen }      // 照着别处来的哪一份改的：两台各改各的，认得出。接着自己的往下改，这个不变
+                        if s.kind == .face { n.op.born = seen }      // 照着哪几份改的：两台各改各的，认得出
                     } else {      // 账上已经有别处来的、还没放进来：比谁后改
                         var mine = n.op
                         (mine.stamp, mine.body) = (stamp(s.at), body)
@@ -182,7 +182,7 @@ extension SyncBook {
                     }
                 }
                 (n.face, n.placed) = (body, true)
-                if s.kind == .memo { n.mask = s.sig } else if n.applied { n.mask = n.op.stamp }      // 手记那几样：这台上看得见的是哪一刻的那份
+                if s.kind == .memo { n.mask = s.sig } else if s.kind == .face { if n.applied { n.mask = Sync.known(n.mask, n.op.born, n.op.stamp) } } else if n.applied { n.mask = n.op.stamp }      // 手记那几样：这台上看得见的是哪一刻的那份
                 if n != had { try write(n) }
             }
             return again
@@ -238,6 +238,7 @@ extension SyncBook {
                 if r.kind == .face { try sparePrompt(win ? r : o.op, win ? o.op : r) }
                 if win { m.was.append(o.op.tag); m.op = r; m.sent = true } else { m.was.append(r.tag) }
                 if m.op.dead != o.op.dead || m.op.body != o.op.body { m.applied = false }
+                if r.kind == .face, m.applied { m.mask = Sync.known(m.mask, r.born, r.stamp) }      // 没赢的那份也算见过了：以后照着现在的改，别处不用再留一回
                 try write(m)
             }
             if let token { try put("token", token.base64EncodedString()) }
@@ -268,7 +269,7 @@ extension SyncBook {
     func laid(_ k: Sync.Kind, _ id: UUID, tag: String, face: String?, lack: Int = 0) throws {
         try tx {
             guard var n = try unit(k, id), n.op.tag == tag else { return }
-            (n.applied, n.placed, n.face, n.mask, n.hush) = (true, face != nil, face ?? "", k == .memo || face == nil ? "" : n.op.stamp, lack)
+            (n.applied, n.placed, n.face, n.mask, n.hush) = (true, face != nil, face ?? "", k == .memo || face == nil ? "" : k == .face ? Sync.known(n.mask, n.op.born, n.op.stamp) : n.op.stamp, lack)
             try write(n)
         }
     }

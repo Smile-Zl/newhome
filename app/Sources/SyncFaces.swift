@@ -12,10 +12,16 @@ nonisolated extension Sync {
     }
     static func face(_ s: String) -> Face? { try? JSONDecoder().decode(Face.self, from: Data(s.utf8)) }
 
-    /// 写 w 的那台，写的时候见没见过 l。born 记着「照着别的设备上的哪一份改的」；同一台前后写的当然见过
+    /// 见过哪些：每台设备写的，最晚见过哪一刻的，逗号隔开。资料的 born、mask 里放的是它
+    static func known(_ all: String...) -> String {
+        var top: [String: String] = [:]
+        for s in all.joined(separator: ",").split(separator: ",").map(String.init) where s > top[author(s)] ?? "" { top[author(s)] = s }
+        return top.values.sorted().joined(separator: ",")
+    }
+    /// 写 w 的那台，写的时候见没见过 l。同一台前后写的当然见过
     static func seen(_ w: Op, _ l: Op) -> Bool {
-        if author(w.stamp) == author(l.stamp) || w.born == l.stamp { return true }
-        return ms(l.stamp) > 0 && ms(w.born) > 0 && !later(l.stamp, w.born)
+        let who = author(l.stamp)
+        return author(w.stamp) == who || w.born.split(separator: ",").contains { author(String($0)) == who && $0 >= l.stamp }
     }
 }
 
@@ -35,7 +41,7 @@ extension SyncBook {
     func reseat(_ ids: [UUID]) throws {
         guard !ids.isEmpty else { return }
         try tx {
-            for var n in try units(.face) where ids.contains(n.op.id) && n.applied && n.placed && !n.op.dead {
+            for var n in try units(.face) where ids.contains(n.op.id) && n.placed && !n.op.dead {      // 有新的等着放的也一样：不清掉的话，一直等着本机变回上回那样
                 (n.applied, n.placed, n.face, n.mask) = (false, false, "", "")
                 try write(n)
             }
@@ -102,16 +108,17 @@ extension Home {
         let deck = SyncDeck.shared, all = everyone, me = Home.nickname
         let trace = all.flatMap { [$0.id, $0.name, $0.avatar ?? "", $0.prompt] } + [me]
         guard !off(), deck.faces != trace else { return }
+        let busy = UIApplication.shared.applicationState == .active ? tending : nil      // 正开着资料页在写的：写完再记，不把半份传出去。离开 App 时照记
         var some: [SyncBook.Sight] = [], back: [UUID] = []
         func add(_ b: Bit) {
             let at = Companion.chosen[b.face.ai + "|" + b.face.k.rawValue]
             if b.plain, at == nil { back.append(b.face.id) } else { some.append(.init(kind: .face, id: b.face.id, body: Sync.write(b.face), at: at.map { Date(timeIntervalSince1970: $0) })) }
         }
-        for x in all { for k in Sync.Face.Part.allCases { if let b = bit(x, k) { add(b) } } }
+        for x in all where x.id != busy { for k in Sync.Face.Part.allCases { if let b = bit(x, k) { add(b) } } }
         add(Bit(face: Sync.Face(ai: "", k: .name, v: me), plain: me.isEmpty))
         try await book.note(some)
         try await book.reseat(back)
-        deck.faces = trace
+        if busy == nil { deck.faces = trace }
     }
 
     /// 收来的放进本机。这台没接过的那家也记着：名字写得出来，接上以后就是那个样子
@@ -166,7 +173,7 @@ extension Home {
             case .mark: p.avatar = mark
             case .prompt: p.me.prompt = String(f.v.prefix(Companion.promptMost))
             }
-            Home.partings[f.ai] = p
+            retitled { Home.partings[f.ai] = p }
         }
         Companion.choose(key, at: when)
         return everyone.first { $0.id == f.ai }.flatMap { bit($0, f.k) }?.face ?? f

@@ -282,7 +282,7 @@ struct SyncTests {
         // 新来的一台从头收，也一样
         let late = try Rig("丁", wire)
         try await late.settle()
-        #expect(Set(late.entries.map(\.id)) == ids && ids.allSatisfy { late.said($0) == first.said($0) }, "\(seed)：新设备不一样")
+        #expect(Set(late.entries.map(\.id)) == ids && ids.allSatisfy { late.said($0) == first.said($0) && late.by($0) == first.by($0) && late.crew($0) == first.crew($0) }, "\(seed)：新设备不一样")
     }
 
     /// 两台各忘掉了同一句里不一样的字：哪台的都不能露着另一半
@@ -316,19 +316,29 @@ struct SyncTests {
         for r in [a, b] { try await r.pass() }
         #expect(b.crew(c) == ["claude"] && b.by(c) == ["", "claude"])
         let old = await wire.ops
-        #expect(old.values.allSatisfy { $0.v == 1 && !$0.body.contains("who\":\"claude") || $0.kind == .talk }, "跟它单聊的，不写是谁说的")
         try a.gather(c, ["claude", "gpt"], name: "两个人")
         try a.save(c, a.lines(c) + [asked("三", ["claude", "gpt"], 3), said("四", "gpt", 4), said("五", "claude", 5)])
         for r in [a, b] { try await r.pass() }
         #expect(b.crew(c) == ["claude", "gpt"] && b.by(c) == ["", "claude", "claude+gpt", "gpt", "claude"] && b.shelf.tail(c)?.name == "两个人" && b.entries.first?.group == ["claude", "gpt"] && b.entries.first?.who == nil)
         let now = await wire.ops
         #expect(old.keys.filter { $0.hasPrefix("L") }.allSatisfy { now[$0] != nil }, "以前说的不重传")
-        #expect(now.values.filter { $0.v == 2 }.count == 3, "整段、在场的有谁、另一家说的：三条")
         // 那台接着说，把头一个请出去
         try b.save(c, b.lines(c) + [asked("六", ["claude", "gpt"], 6), said("七", "gpt", 7)])
         try b.gather(c, ["gpt", "kimi"])
         for r in [b, a, b, a] { try await r.pass() }
         for r in [a, b] { #expect(r.crew(c) == ["gpt", "kimi"] && r.by(c) == ["", "claude", "claude+gpt", "gpt", "claude", "claude+gpt", "gpt"], "\(r.name)：\(r.by(c))") }
+        let mid = await wire.ops
+        #expect(old.keys.filter { $0.hasPrefix("L") }.allSatisfy { mid[$0] != nil }, "换了头一个成员，以前说的也不重传")
+        // 只传上去一半：句子先到、整段那条后到。先等着，不拿空的去盖；到齐了谁说的照样对
+        let half = SyncFake(), d = try Rig("丁", half)
+        _ = try await half.put(mid.values.filter { $0.kind == .line })
+        for _ in 0..<2 { try await d.pass() }
+        #expect(d.entries.isEmpty)
+        _ = try await half.put(mid.values.filter { $0.kind == .talk })
+        for _ in 0..<2 { try await d.pass() }
+        #expect(d.crew(c) == ["gpt", "kimi"] && d.by(c) == a.by(c), "\(d.by(c))")
+        let got = await half.ops
+        #expect(got == mid, "收的那台不用改什么")
         // 剩一家：变回单聊，记在它名下
         try a.gather(c, ["kimi"])
         for r in [a, b, a, b] { try await r.pass() }
@@ -565,6 +575,7 @@ struct SyncTests {
             try a.save(c, a.lines(c) + [q, x])
             try await a.pass()
             for _ in 0..<10 where home.bubbles.count < 4 { await home.syncOnce() }
+            try #require(home.bubbles.count == 4)
             #expect(home.members == ["claude", "gpt", "glm"] && home.isGroup && !home.orphan && home.bubbles.map(\.who) == ["", "", "", "glm"] && home.bubbles[2].ears == ["claude", "gpt", "glm"])
             #expect(home.entries.first?.group == ["claude", "gpt", "glm"] && home.entries.first?.title.contains("GLM") == true, "\(home.entries.first?.title ?? "")")
             home.bubbles[3].marks = [FaceMark(face: "👍")]
@@ -576,6 +587,15 @@ struct SyncTests {
             try await a.pass()
             for _ in 0..<10 where home.isGroup { await home.syncOnce() }
             #expect(home.members.isEmpty && home.mind?.id == "gpt" && !home.orphan && home.entries.first?.who == "gpt" && home.entries.first?.group == nil)
+            #expect(home.bubbles.last?.who == "glm", "以前是谁说的不变")
+            // 单聊在别处换了跟谁聊：当场跟着换，再存一遍也不会改回去
+            try a.gather(c, ["claude"])
+            try await a.pass()
+            for _ in 0..<10 where home.mind?.id != "claude" { await home.syncOnce() }
+            home.bubbles[3].marks = [FaceMark(face: "🌙")]
+            home.save()
+            for _ in 0..<3 { await home.syncOnce(); try await a.pass() }
+            #expect(home.mind?.id == "claude" && a.crew(c) == ["claude"] && a.lines(c).last?.marks?.first?.face == "🌙")
         }
 
         /// 记忆也走 Home 那一趟：别的设备上记的、写的、删的都过来，这台上改的、删的也过去
