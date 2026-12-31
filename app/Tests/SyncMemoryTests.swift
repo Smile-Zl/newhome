@@ -389,13 +389,13 @@ struct SyncMemoryTests {
 
     /// 应用里的数据拆开再拼回去：意思不变，别的键不动；认不出的样子不碰
     @Test func appDataSplitsAndJoins() throws {
-        let day = #"[{"t":1767200000000.1234,"d":"2026-12-31","k":"out","c":"餐饮","f":3800,"n":"午饭"},{"t":1767100000000,"d":"2026-12-30","k":"in","c":"工资","a":12.5}]"#
+        let day = #"[{"t":1767200000000.125,"d":"2026-12-31","k":"out","c":"餐饮","f":3800,"n":"午饭"},{"t":1767100000000,"d":"2026-12-30","k":"in","c":"工资","a":12.5}]"#
         let a = try #require(Sync.split("记账", ["items": day, "x": "别的"]))
-        #expect(a.there && a.units.count == 2 && Set(a.units.keys) == ["i/1767200000000.1234", "i/1767100000000.0"])
+        #expect(a.there && a.units.count == 2 && Set(a.units.keys) == ["i/1767200000000.125", "i/1767100000000.0"])
         let back = Sync.build("记账", a.units, over: ["items": day, "x": "别的"])
         #expect(back["x"] == "别的" && Sync.split("记账", back)?.units == a.units)
         let list = try #require(try JSONSerialization.jsonObject(with: Data(back["items"]!.utf8)) as? [[String: Any]])
-        #expect(list.map { ($0["f"] as? NSNumber)?.intValue } == [1250, 3800] && list[0]["a"] == nil && list[1]["n"] as? String == "午饭" && (list[1]["t"] as? NSNumber)?.doubleValue == 1767200000000.1234)
+        #expect(list.map { ($0["f"] as? NSNumber)?.intValue } == [1250, 3800] && list[0]["a"] == nil && list[1]["n"] as? String == "午饭" && (list[1]["t"] as? NSNumber)?.doubleValue == 1767200000000.125)
         // 打卡：一天一条；没编号的、编号重了的，哪台算都一样
         let h = #"[{"id":5.5,"n":"喝水","days":["2026-12-30","2026-12-31"],"more":3},{"n":"早睡","days":[]},{"id":5.5,"n":"跑步","days":["2026-12-31"]}]"#
         let b = try #require(Sync.split("习惯打卡", ["habits": h])), again = Sync.build("习惯打卡", b.units, over: [:])
@@ -495,7 +495,7 @@ struct SyncMemoryTests {
             case 13: let l = Lore(title: word(), keys: ["k"], text: ""); r.lore.append(l); pages[l.id] = [l.title]
             case 14: if !r.lore.isEmpty { let l = r.lore.remove(at: g.below(r.lore.count)); r.bin[.lore, default: []].insert(l.id); torn.insert(l.id) }
             case 17: let ai = ["claude", "gpt"][g.below(2)]; (r.terms[ai], r.chosen[ai]) = ([.own, .split, .shared][g.below(3)], when)
-            case 18, 19 where g.below(2) == 0:      // 记账、打卡：记一笔、改一笔、删一笔
+            case 18, 19:      // 记账、打卡：记一笔、改一笔、删一笔
                 let app = g.below(2) == 0 ? "记账" : "习惯打卡"
                 if g.below(3) == 0 { r.open = g.below(2) == 0 ? [app] : [] }
                 var u = r.units(app)

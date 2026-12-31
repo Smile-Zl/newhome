@@ -1058,8 +1058,9 @@ extension Home {
 
     func bin(_ t: Thing) {
         let gone = things.filter { $0.root == t.root }, stock = Sync.on ? preset(t)?.name : nil
-        guard keepThings({ $0.removeAll { $0.root == t.root } }) else { return }
-        if let stock, Sync.apps.contains(stock) { Sync.shunned.append(stock) }      // 别的设备上还有数据：这台不自己装回来
+        let shun = stock.map { Sync.apps.contains($0) } == true, was = Sync.shunned
+        if shun, let stock { Sync.shunned.append(stock) }      // 别的设备上还有数据：这台不自己装回来。先记下再删
+        guard keepThings({ $0.removeAll { $0.root == t.root } }) else { if shun { Sync.shunned = was }; return }
         for one in gone {
             try? FileManager.default.removeItem(at: box.page(one.id))
             try? FileManager.default.removeItem(at: box.shot(one.id))

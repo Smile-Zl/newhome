@@ -236,6 +236,7 @@ import UserNotifications
     var unsavedApp: String?        // 开着的这个小程序，数据写不进手机：在它那一页上说
     var playFull = false           // 开着的游戏要全屏（藏起标题栏和状态栏）
     @ObservationIgnored var drafts: [String: String] = [:]      // 跑起来有错、还在改的
+    @ObservationIgnored var dataRead: [String: Int] = [:]      // 哪个 AI 上回看某个应用的数据时，里面是什么样（指纹）：之后又变了，照旧的整份写回去会盖掉
     @ObservationIgnored var typedPictures: [UUID: [Data]] = [:]   // 每段对话里挑好还没发的图
     @ObservationIgnored var typedFiles: [UUID: [String]] = [:]    // 每段对话里挑好还没发的文件
     var memeTurn = 0                                               // 表情包库动过了（面板跟着重读）

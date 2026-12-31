@@ -34,7 +34,6 @@ nonisolated extension Sync {
         turn(false)
         kept.removeObject(forKey: "sync.stirs")
         kept.removeObject(forKey: "sync.tossed")
-        kept.removeObject(forKey: "sync.shunned")
         self.why = why
         try? FileManager.default.removeItem(at: folder)
     }
@@ -479,6 +478,8 @@ extension Home {
             guard !off() else { return }
             if error is DbError, !UIApplication.shared.isProtectedDataAvailable { return }      // 做到一半锁了屏，记忆库读不了：不算出错，回来接着做
             let why = SyncCloud.why(error)
+            if why == .offline { await noteAppsOffline() }
+            guard !off() else { return }
             if why == .account || why == .gone { deck.close(why) } else { (deck.why, Sync.why) = (why, why) }      // 换了账户、iCloud 上的被删了：停下来，本机的不动，等对方自己再开
         }
     }

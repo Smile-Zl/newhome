@@ -1075,6 +1075,7 @@ extension Home {
             var s = stash.state(t.root)
             if let p = preset(t), !p.whole, let key = p.key, let old = s[key], let all = (try? JSONSerialization.jsonObject(with: Data(old.utf8))) as? [Any],
                let now = try? JSONSerialization.data(withJSONObject: all.map(p.tidy), options: [.withoutEscapingSlashes, .sortedKeys]) { s[key] = String(decoding: now, as: UTF8.self) }      // 早先按元存的账：换成跟写回去一样的写法
+            dataRead["\(t.root)|\(whoAsks)"] = stash.state(t.root).hashValue
             if s.isEmpty { return "应用「\(t.name)」里还什么都没存" + (preset(t).map { "。数据" + $0.data } ?? "") }
             seen[Home.seenKey(one, in: b), default: []].append(Grant(kind: "data", id: "\(t.root)", ai: whoAsks, name: t.name))
             let out = JSON.write(s)
@@ -1098,11 +1099,16 @@ extension Home {
                 let had = NSArray(array: old.map(p.tidy))      // 本来就在里面的不挑：以前存歪的一条，不该挡着新的加不进去
                 guard let all, all.allSatisfy({ p.fits($0) || had.contains($0) }) else { return "有一条写得不对，存进去应用会打不开，没改。数据" + p.data }
             }
-            let remove = d["remove"] as? [String] ?? []
+            var remove = d["remove"] as? [String] ?? []
             let clear = d["clear"] as? Bool ?? false
+            if let was = dataRead["\(t.root)|\(whoAsks)"], was != stash.state(t.root).hashValue, !(d["set"] as? [String: Any] ?? [:]).isEmpty { return "没改：这份数据在你看过以后又变了（对方在应用里用过，或者别的设备同步过来了），照旧的写回去会盖掉新的。先 read_data 看现在的，再改" }
+            if let p = preset(t), let key = p.key, set[key] == nil, clear || remove.contains(key) {      // 自带应用清空：写成空的，不是没有这个键（同步会当成丢了，又从别的设备上补回来）
+                set[key] = p.whole ? "{\"f\":25,\"s\":5,\"l\":15}" : "[]"
+                remove.removeAll { $0 == key }
+            }
             if set.isEmpty, remove.isEmpty, !clear { return "没写要改什么" }
             let r = stash.change(t.root, set: set, remove: remove, clear: clear)
-            if r.hasPrefix("改好了") { reshoot(t.root) }
+            if r.hasPrefix("改好了") { reshoot(t.root); if dataRead["\(t.root)|\(whoAsks)"] != nil { dataRead["\(t.root)|\(whoAsks)"] = stash.state(t.root).hashValue } }
             return r
         case "look_at_file":
             return await lookAtFile(one, d, in: b)

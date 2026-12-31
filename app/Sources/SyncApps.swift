@@ -22,13 +22,13 @@ nonisolated extension Sync {
         guard let id = name[app] else { return object(raw) is [String: Any] ? (["lens": raw], true) : nil }
         guard let all = object(raw) as? [[String: Any]] else { return nil }
         var out: [String: String] = [:], seen = Set<Double>()
-        for (i, one) in all.enumerated() {
+        for one in all {
             var o = one
             if app == "记账", o["f"] == nil, let a = (o["a"] as? NSNumber)?.doubleValue, a.isFinite, abs(a) < 1e12 { o["f"] = Int((a * 100).rounded()); o["a"] = nil }      // 早先按元存的
             var n = (o[id] as? NSNumber)?.doubleValue ?? .nan
             if !n.isFinite || seen.contains(n) {      // 没编号的、重了的（AI 以前写的）：照内容算一个，哪台算都一样
                 o[id] = nil
-                n = 1e12 + Double(Int(print(json(o) + "\(i)").prefix(9), radix: 16) ?? i)
+                n = 1e12 + Double(Int(print(json(o)).prefix(9), radix: 16) ?? 0)
                 while seen.contains(n) { n += 1 }
                 o[id] = n
             }
@@ -134,6 +134,12 @@ extension SyncBook {
                 (n.face, n.placed) = (body, true)
                 try write(n)
             }
+            // 习惯在别处删了、这边正好又打了一天，后来又加回来了：那一天也放回去
+            for var n in had.values where !n.placed && n.applied && !n.op.dead && here[n.op.id] == nil {
+                guard let k = (try? JSONDecoder().decode(Sync.Entry.self, from: Data(n.op.body.utf8)))?.k, k.hasPrefix("d/"), units["i/" + (k.split(separator: "/").dropFirst().first ?? "")] != nil else { continue }
+                n.applied = false
+                try write(n)
+            }
             try put("seen." + app, "1")
             return true
         }
@@ -203,8 +209,9 @@ extension Home {
 
     /// 收来的放进应用。正开着的先不放：它读进内存以后会整个写回来，这时候塞进去的会被盖掉、还会当成删了
     func placeApps(_ book: SyncBook, _ off: () -> Bool) async throws {
+        let deck = SyncDeck.shared
         for app in try await book.loosePiles() {
-            guard !off(), !writing else { return }
+            guard !off(), !writing, drifting == 0 else { return }      // 哪个 AI 正回到一半：它可能刚读过，待会儿照读到的写回去
             var t = stocked(app)
             if t == nil {      // 这台没装：有记下的东西才装上。在这台上删掉的，不自己装回来
                 guard !Sync.shunned.contains(app), app != "番茄钟", let p = Preset.all.first(where: { $0.name == app }), try await book.want(app, now: [:])?.isEmpty == false, await install(p).hasPrefix("做好了") else { continue }
@@ -215,13 +222,21 @@ extension Home {
             let tags = try await book.pile(app).mapValues(\.op.tag)
             guard let want = try await book.want(app, now: now.units) else { continue }
             let next = Sync.build(app, want, over: s)
-            guard let then = Sync.split(app, next), !off(), !writing, !stash.open(t.root), stash.sure(t.root) == s else { continue }      // 算的这会儿又打开了、又改了
+            guard let then = Sync.split(app, next), !off(), !writing, !stash.open(t.root), stash.sure(t.root) == s, stocked(app)?.id == t.id else { continue }      // 算的这会儿又打开了、又改了、换了一版
             if then.units != now.units {
                 guard Stash.size(next) <= Stash.limit, stash.restore(t.root, next) else { continue }
                 reshoot(t.root)
             }
+            deck.apps[app] = nil      // 下一趟重新看一遍：放完马上又改回原样的，也认得出
             try await book.laid(app, tags: tags, now: then.units)
         }
+    }
+
+    /// 没联网的时候也看一眼：改了什么、哪一刻改的先记下来，不等连上才算到那一刻
+    func noteAppsOffline() async {
+        guard vault != nil, UIApplication.shared.isProtectedDataAvailable, let book = try? SyncDeck.shared.memoryDesk(shelf).book, (try? await book.meta("primed")) != nil else { return }
+        let turn = SyncDeck.shared.turn
+        try? await noteApps(book) { turn != SyncDeck.shared.turn || Task.isCancelled }
     }
 }
 
