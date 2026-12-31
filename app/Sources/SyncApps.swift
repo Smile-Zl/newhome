@@ -185,12 +185,12 @@ extension Home {
     private func stocked(_ app: String) -> Thing? { apps.first { preset($0)?.name == app } }
 
     /// 里面的数据。读不出来、早先存在浏览器里还没搬过来的回 nil：不当成空的
-    private func contents(_ t: Thing) async -> [String: String]? {
+    func contents(_ t: Thing) async -> [String: String]? {
         guard await stash.prepare(t.root, first: first(t.root)) else { return nil }
         stash.flush()
         return stash.sure(t.root)
     }
-    private func wrote(_ t: Thing) -> Date { (try? FileManager.default.attributesOfItem(atPath: box.data(t.root).path(percentEncoded: false)))?[.modificationDate] as? Date ?? .now }
+    func wrote(_ t: Thing) -> Date { (try? FileManager.default.attributesOfItem(atPath: box.data(t.root).path(percentEncoded: false)))?[.modificationDate] as? Date ?? .now }
 
     /// 本机改了什么，记进账
     func noteApps(_ book: SyncBook, _ off: () -> Bool) async throws {

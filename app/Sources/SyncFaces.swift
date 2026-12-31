@@ -72,7 +72,7 @@ extension Home {
     private static var nickname: String { UserDefaults.standard.string(forKey: "myName") ?? "" }
 
     /// 头像传出去的样子。照片整张带上；读不出来的回 nil：不当成去掉了
-    private func packed(_ a: String?) -> String? {
+    func packed(_ a: String?) -> String? {
         guard let a, a.hasPrefix("pic:") else { return a ?? "" }
         let deck = SyncDeck.shared
         if let had = deck.marks[a] { return had }
@@ -82,7 +82,7 @@ extension Home {
         return s
     }
     /// 收来的头像在这台上写成什么。照片存一份，名字照内容算：再收一回也还是它。ok 是 false：没存成
-    private func unpacked(_ v: String) -> (ok: Bool, mark: String?) {
+    func unpacked(_ v: String) -> (ok: Bool, mark: String?) {
         guard !v.isEmpty else { return (true, nil) }
         guard v.hasPrefix("pic:") else { return (true, v.hasPrefix("#") ? String(v.prefix(7)) : String(v.prefix(2))) }
         guard let d = Data(base64Encoded: String(v.dropFirst(4))), UIImage(data: d) != nil else { return (false, nil) }

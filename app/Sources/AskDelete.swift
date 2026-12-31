@@ -38,10 +38,16 @@ enum DeleteNote {
     static let app = String(localized: "应用的所有版本和其中的数据都将被删除，无法恢复。")
     /// 开着同步的自带应用：只从这台上拿掉
     static let synced = String(localized: "将从此设备移除应用及其中的数据。其他设备和 iCloud 中的数据会保留，再次添加此应用后将恢复。")
+    /// 开着同步的、自己做的应用：几台都删
+    static let everywhere = String(localized: "应用的所有版本和其中的数据都将从所有同步的设备上删除，无法恢复。")
     static let file = String(localized: "删除后无法恢复。")
     static let memory = String(localized: "此记忆及其历史版本都将被删除，无法恢复。")
 }
 
 extension Home {
-    func deleteNote(_ t: Thing) -> String { Sync.on && preset(t).map { Sync.apps.contains($0.name) } == true ? DeleteNote.synced : DeleteNote.app }
+    func deleteNote(_ t: Thing) -> String {
+        guard Sync.on, !t.scene else { return DeleteNote.app }
+        if preset(t).map({ Sync.apps.contains($0.name) }) == true { return DeleteNote.synced }
+        return t.carry == nil && !stock(t) ? DeleteNote.everywhere : DeleteNote.app
+    }
 }

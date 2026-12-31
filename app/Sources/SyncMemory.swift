@@ -109,8 +109,8 @@ extension Home {
     }
 
     /// 点过删除、还没记进账的。记稳了才划掉
-    private func binned(_ k: Sync.Kind) -> Set<UUID> { Set(Sync.tossed.filter { $0.hasPrefix(k.rawValue) }.compactMap { UUID(uuidString: String($0.dropFirst())) }) }
-    private func emptied(_ k: Sync.Kind, _ ids: Set<UUID>) { if !ids.isEmpty { let done = Set(ids.map { k.rawValue + $0.uuidString }); Sync.tossed = Sync.tossed.filter { !done.contains($0) } } }
+    func binned(_ k: Sync.Kind) -> Set<UUID> { Set(Sync.tossed.filter { $0.hasPrefix(k.rawValue) }.compactMap { UUID(uuidString: String($0.dropFirst())) }) }
+    func emptied(_ k: Sync.Kind, _ ids: Set<UUID>) { if !ids.isEmpty { let done = Set(ids.map { k.rawValue + $0.uuidString }); Sync.tossed = Sync.tossed.filter { !done.contains($0) } } }
 
     private func noteJots(_ book: SyncBook, _ off: () -> Bool) async throws {
         let deck = SyncDeck.shared

@@ -689,6 +689,56 @@ struct SyncTests {
             #expect(home.minds[0].name == "满满" && Companion.of("kimi").prompt == "这台写的" && a.faces["kimi|name"] == "满满")
         }
 
+        /// 自己做的应用走 Home 那一趟：别处做的自己装上、数据也在；这台记一笔、改代码，那台跟着；AI 的编号、历史版本照旧；删了几台都没了
+        @MainActor @Test func ownAppsTravel() async throws {
+            let wire = SyncFake(), a = try SyncWorksTests.Rig("甲", wire), dir = SyncTests.tmp(), home = Home(shelf: Shelf(dir)), deck = SyncDeck.shared
+            defer { deck.close(); (deck.wire, deck.memoryWire, deck.appsWire) = (nil, nil, nil); try? FileManager.default.removeItem(at: dir) }
+            (deck.wire, deck.memoryWire, deck.appsWire) = (SyncFake(), SyncFake(), wire)
+            deck.open()
+            func page(_ s: String) -> String { "<!doctype html><html><head><meta name=viewport content='width=device-width'></head><body><p>\(s)</p></body></html>" }
+            let id = UUID()
+            a.apps[id] = Sync.Work(name: "喝水", icon: "drop", tint: "#5B8CFF", made: 1_798_000_000, date: 1_798_000_000, html: page("一"), files: ["app.js": "var a = 1"], data: ["items": #"["早上"]"#])
+            try await a.pass()
+            for _ in 0..<10 where home.apps.isEmpty { await home.syncOnce() }
+            let t = try #require(home.apps.first)
+            #expect(deck.why == nil && t.name == "喝水" && t.uid == id.uuidString && t.icon == "drop" && t.tint == "#5B8CFF" && home.stash.state(t.root) == ["items": #"["早上"]"#])
+            #expect(home.box.read(t.id) == ["app.js": "var a = 1"] && (try? String(contentsOf: home.box.page(t.id), encoding: .utf8)) == page("一"))
+            let ops = await wire.ops
+            for _ in 0..<2 { await home.syncOnce() }
+            let same = await wire.ops
+            #expect(same == ops, "收下的不再传回去")
+            // 这台记一笔、改代码（跟 AI 改一样，接成新的一版）
+            #expect(home.stash.change(t.root, set: ["items": #"["早上","中午"]"#], remove: [], clear: false).hasPrefix("改好了"))
+            for _ in 0..<10 where a.apps[id]?.data["items"] != #"["早上","中午"]"# { await home.syncOnce(); try await a.pass() }
+            #expect(await home.make(["name": "喝水", "html": page("二")]).hasPrefix("做好了"))
+            for _ in 0..<10 where a.apps[id]?.html != page("二") { await home.syncOnce(); try await a.pass() }
+            #expect(a.apps.count == 1 && a.apps[id]?.html == page("二") && a.apps[id]?.data["items"] == #"["早上","中午"]"# && a.apps[id]?.files == ["app.js": "var a = 1"])
+            // 那台又改了一版：这台接成第三版，以前的都在；正开着的先不换
+            home.playing = home.apps.first
+            a.change(id) { ($0.html, $0.date) = (page("三"), Date.now.timeIntervalSince1970); $0.data["items"] = #"["早上","中午","晚上"]"# }
+            try await a.pass()
+            for _ in 0..<2 { await home.syncOnce() }
+            #expect(home.things.count == 2 && home.stash.state(t.root)["items"] == #"["早上","中午"]"#)
+            home.playing = nil
+            for _ in 0..<10 where home.things.count < 3 { await home.syncOnce() }
+            #expect(home.apps.count == 1 && home.things.map(\.root) == [t.root, t.root, t.root] && home.stash.state(t.root)["items"]?.contains("晚上") == true)
+            // 名字跟这台上别的重了：叫「喝水 2」，不传回去
+            let two = UUID()
+            a.apps[two] = Sync.Work(name: "喝水", made: 1_798_000_100, date: 1_798_000_100, html: page("另一个"))
+            try await a.pass()
+            for _ in 0..<10 where home.apps.count < 2 { await home.syncOnce() }
+            for _ in 0..<2 { await home.syncOnce(); try await a.pass() }
+            #expect(Set(home.apps.map(\.name)) == ["喝水", "喝水 2"] && a.apps[two]?.name == "喝水" && a.apps.count == 2)
+            // 删：这台删的，那台没了；那台删的，这台也没了
+            home.bin(try #require(home.apps.first { $0.uid == two.uuidString }))
+            for _ in 0..<10 where a.apps.count > 1 { await home.syncOnce(); try await a.pass() }
+            a.apps[id] = nil
+            a.bin = [id]
+            try await a.pass()
+            for _ in 0..<10 where !home.apps.isEmpty { await home.syncOnce() }
+            #expect(a.apps.isEmpty && home.things.isEmpty)
+        }
+
         /// 自带应用走 Home 那一趟：别处记过账的，这台自己装上、放进去；这台记的过去；这台删了不再自己装，装回来数据就回来；AI 清空的不会又补回来
         @MainActor @Test func builtInAppsTravel() async throws {
             let wire = SyncFake(), a = try SyncMemoryTests.Rig("甲", wire), dir = SyncTests.tmp(), home = Home(shelf: Shelf(dir)), deck = SyncDeck.shared

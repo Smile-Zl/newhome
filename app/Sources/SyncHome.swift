@@ -309,7 +309,10 @@ nonisolated struct SyncDesk: Sendable {
     @ObservationIgnored var fresh = true      // 刚打开：以前没取到的图再试一遍
     @ObservationIgnored var wire: (any SyncWire)?      // 测试换成假的
     @ObservationIgnored var memoryWire: (any SyncWire)?
+    @ObservationIgnored var appsWire: (any SyncWire)?
     @ObservationIgnored private var memoryKept: SyncDesk?
+    @ObservationIgnored private var appsKept: SyncDesk?
+    @ObservationIgnored var works: [UUID: String] = [:]      // 上一趟看过的自己做的应用
     @ObservationIgnored var pulse: Int?       // 上一趟看过以后，记忆库、手记、知识库动过没有
     @ObservationIgnored var jots: [Jot]?
     @ObservationIgnored var lore: String?
@@ -340,7 +343,21 @@ nonisolated struct SyncDesk: Sendable {
         memoryKept = d
         return d
     }
-    private func drop() { (kept, memoryKept, pulse, jots, lore, apps, faces, marks) = (nil, nil, nil, nil, nil, [:], nil, [:]) }
+    /// 自己做的应用：再一个区、一本账
+    func appsDesk(_ shelf: Shelf) throws -> SyncDesk {
+        if let appsKept { return appsKept }
+        var line = appsWire
+#if DEBUG
+        if line == nil, wire != nil { line = SyncFake() }      // 测试里没给的：给一个空的
+#endif
+#if targetEnvironment(simulator)
+        guard line != nil else { throw Sync.Snag.signedOut }
+#endif
+        let d = SyncDesk(book: try SyncBook(Sync.folder.appending(path: "apps.sqlite")), shelf: shelf, wire: line ?? SyncCloud("Apps"))
+        appsKept = d
+        return d
+    }
+    private func drop() { (kept, memoryKept, appsKept, pulse, jots, lore, apps, faces, marks, works) = (nil, nil, nil, nil, nil, nil, [:], nil, [:], [:]) }
 
     func open() {
         turn += 1
@@ -482,6 +499,10 @@ extension Home {
             } catch {
                 if bad == nil || [.account, .gone].contains(SyncCloud.why(error)) { bad = error }
             }
+            guard !off() else { return }
+            do { try await syncWorks(me, off) } catch {      // 应用那边出了事，不挡着对话和记忆
+                if bad == nil || [.account, .gone].contains(SyncCloud.why(error)) { bad = error }
+            }
             if let bad { throw bad }
             let left = try await book.left(), ready = try await book.rising(1).count + book.wanted(1).count
             guard !off() else { return }
@@ -603,7 +624,7 @@ struct SyncSection: View {
         }
     }
     private var note: String {
-        let what = String(localized: "通过 iCloud 同步对话、记忆、AI 资料和自带应用的数据，首次开启时会合并。其他应用和密钥不同步。")
+        let what = String(localized: "通过 iCloud 同步对话、记忆、AI 资料和应用，首次开启时会合并。文档、外观和密钥不同步。")
         guard !on else { return what }
         return switch deck.why {
         case .account: String(localized: "Apple 账户已更改，同步已关闭。") + what

@@ -12749,6 +12749,22 @@
         }
       }
     },
+    "应用的所有版本和其中的数据都将从所有同步的设备上删除，无法恢复。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All versions of this app and its data will be deleted from all synced devices. This can’t be undone."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用的所有版本和其中的数据都将从所有同步的设备上删除，无法恢复。"
+          }
+        }
+      }
+    },
     "应用的所有版本和其中的数据都将被删除，无法恢复。": {
       "localizations": {
         "en": {
@@ -28913,18 +28929,18 @@
         }
       }
     },
-    "通过 iCloud 同步对话、记忆、AI 资料和自带应用的数据，首次开启时会合并。其他应用和密钥不同步。": {
+    "通过 iCloud 同步对话、记忆、AI 资料和应用，首次开启时会合并。文档、外观和密钥不同步。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Syncs conversations, memories, AI profiles, and built-in app data through iCloud, merging them the first time you turn this on. Other apps and keys aren’t synced."
+            "value": "Syncs conversations, memories, AI profiles, and apps through iCloud, merging them the first time you turn this on. Documents, appearance, and keys aren’t synced."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "通过 iCloud 同步对话、记忆、AI 资料和自带应用的数据，首次开启时会合并。其他应用和密钥不同步。"
+            "value": "通过 iCloud 同步对话、记忆、AI 资料和应用，首次开启时会合并。文档、外观和密钥不同步。"
           }
         }
       }
@@ -30397,6 +30413,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "（代码略）"
+          }
+        }
+      }
+    },
+    "（冲突副本）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " (Conflicted Copy)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "（冲突副本）"
           }
         }
       }

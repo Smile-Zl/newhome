@@ -269,9 +269,9 @@ actor SyncBook {
     func sent(_ ops: [Sync.Op]) throws {
         try tx { for o in ops { try db.rows("UPDATE nodes SET sent=1, out=1 WHERE kind=? AND chat=? AND id=? AND tag=?", [.text(o.kind.rawValue), .text(o.chat.uuidString), .text(o.id.uuidString), .text(o.tag)]) } }
     }
-    /// 可以从 iCloud 上删的旧记录：顶替它的那条已经传稳了。没赢的 Prompt 要等留在知识库里的那份也传稳。忘掉的记忆不等：iCloud 满了传不上去，也先把字拿掉（记忆库里一直记着它忘掉了，丢不了）
+    /// 可以从 iCloud 上删的旧记录：顶替它的那条已经传稳了。没赢的 Prompt、应用要等另存的那份也传稳。忘掉的记忆不等：iCloud 满了传不上去，也先把字拿掉（记忆库里一直记着它忘掉了，丢不了）
     func stale(_ most: Int) throws -> [String] {
-        try db.rows("SELECT t.name AS name FROM trash t LEFT JOIN nodes n ON n.kind=t.kind AND n.chat=t.chat AND n.id=t.id WHERE n.sent IS NULL OR n.sent=1 AND (t.kind!='P' OR NOT EXISTS(SELECT 1 FROM nodes k WHERE k.kind='K' AND k.sent=0)) OR n.kind='M' AND n.dead=1 LIMIT ?", [Val(most)]).compactMap { $0["name"].s }
+        try db.rows("SELECT t.name AS name FROM trash t LEFT JOIN nodes n ON n.kind=t.kind AND n.chat=t.chat AND n.id=t.id WHERE n.sent IS NULL OR n.sent=1 AND (t.kind NOT IN ('P','A') OR NOT EXISTS(SELECT 1 FROM nodes k WHERE k.kind IN ('K','A') AND k.sent=0)) OR n.kind='M' AND n.dead=1 LIMIT ?", [Val(most)]).compactMap { $0["name"].s }
     }
     func swept(_ names: [String]) throws { try tx { for n in names { try db.run("DELETE FROM trash WHERE name=?", .text(n)) } } }
 

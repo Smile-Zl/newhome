@@ -13,6 +13,7 @@ nonisolated struct Thing: Codable, Identifiable, Hashable, Sendable {
     var carry: String?     // 倒进来的那份「带过来的」数据（Carried.id）
     var icon: String? = nil      // 图标：一个 Emoji，或 pic:照片名；没有就按名字挑
     var tint: String? = nil      // 图标底色 #RRGGBB
+    var uid: String? = nil       // 几台设备都认的编号（同步用，见 SyncWorks）；以前做的没有，头一回同步时算一个
 }
 
 nonisolated struct Box: Sendable {
@@ -973,7 +974,7 @@ extension Home {
             guard found.size <= Carried.inPage else { return "「\(found.name)」太大（超过 2MB），应用一次装不下，现在还倒不进去" }
             carry = found.id
         }
-        let t = Thing(id: id, root: old?.root ?? id, name: name, scene: (d["kind"] as? String).map { $0 == "background" } ?? old?.scene ?? false, date: .now, carry: carry, icon: icon ?? old?.icon, tint: tint ?? old?.tint)
+        let t = Thing(id: id, root: old?.root ?? id, name: name, scene: (d["kind"] as? String).map { $0 == "background" } ?? old?.scene ?? false, date: .now, carry: carry, icon: icon ?? old?.icon, tint: tint ?? old?.tint, uid: old == nil ? UUID().uuidString : old?.uid)
         do {
             try FileManager.default.createDirectory(at: box.home, withIntermediateDirectories: true)
             try html.write(to: box.page(id), atomically: true, encoding: .utf8)
@@ -1056,11 +1057,17 @@ extension Home {
         return r
     }
 
-    func bin(_ t: Thing) {
+    /// told：别的设备上删的
+    func bin(_ t: Thing, told: Bool = false) {
         let gone = things.filter { $0.root == t.root }, stock = preset(t)?.name
         let shun = stock.map { Sync.apps.contains($0) } == true, was = Sync.shunned
         if shun, let stock { Sync.shunned.append(stock) }      // 别的设备上还有数据：这台不自己装回来。先记下再删
-        guard keepThings({ $0.removeAll { $0.root == t.root } }) else { if shun { Sync.shunned = was }; return }
+        if !told, let u = t.uid.flatMap(UUID.init(uuidString:)) { Sync.toss(.work, [u]) }      // 自己做的：几台都删
+        guard keepThings({ $0.removeAll { $0.root == t.root } }) else {
+            if shun { Sync.shunned = was }
+            if let u = t.uid { Sync.tossed.removeAll { $0 == Sync.Kind.work.rawValue + u } }
+            return
+        }
         for one in gone {
             try? FileManager.default.removeItem(at: box.page(one.id))
             try? FileManager.default.removeItem(at: box.shot(one.id))
