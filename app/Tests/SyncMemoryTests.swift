@@ -213,6 +213,7 @@ struct SyncMemoryTests {
         a.jots = [Jot(ai: "claude", title: "约定", text: "周五看电影"), Jot(ai: "claude", title: "在读", text: "三体")]
         a.lore = [Lore(title: "菜单", keys: ["吃饭"], text: "周一鱼")]
         try await a.settle()
+        try FileManager.default.createDirectory(at: old, withIntermediateDirectories: true)
         try await a.vault.backup(to: old.appending(path: "vault.sqlite"))
         let was = (a.jots, a.lore)
         try await a.vault.forget(m.id, expect: 1, purge: true, by: "user")
