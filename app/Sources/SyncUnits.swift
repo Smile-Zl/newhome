@@ -10,10 +10,10 @@ nonisolated extension Sync {
         /// 改过的一版。只增不减，照先后号排，最后一版就是现在的样子
         struct Rev: Codable, Equatable, Sendable {
             var tick = ""           // 先后号，算好以后不再变
-            var action: String, status: String, by: String, reason: String?, at: Double
-            var text: String, subject: String, kind: String, mode: String, lasting: String, condition: String?
+            var action: String, status: String, by: String, reason: String? = nil, at: Double
+            var text: String, subject: String, kind: String, mode: String, lasting: String, condition: String? = nil
             var proof: String, review: String, proactive: Bool, pinned: Bool
-            var occurred: String?, from: String?, to: String?, cues: String?
+            var occurred: String? = nil, from: String? = nil, to: String? = nil, cues: String? = nil
         }
         /// 出自哪句原话。各台存的字不一定一样长（盖过字的），位置不能照搬：传那几个字的长度和指纹，到那台再找
         struct Cite: Codable, Hashable, Sendable {
@@ -21,7 +21,7 @@ nonisolated extension Sync {
             var key: String { [line, tick, String(size), mark, chat].joined(separator: "|") }
         }
         /// 归谁、哪个项目、在哪个群说的、谁听见了：整个换。跟着现在这一版走：私下改过的新说法，不会配上别的设备上「群里都听见了」的旧名单。同一版的，后改的赢
-        struct Place: Codable, Equatable, Sendable { var ai: String, project: String?, path: String?, room: String?, heard: [String] }
+        struct Place: Codable, Equatable, Sendable { var ai: String, project: String? = nil, path: String? = nil, room: String? = nil, heard: [String] }
 
         var made: Double
         var place: Place
