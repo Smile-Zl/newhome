@@ -77,8 +77,8 @@ import WebKit
     }
     func unbrace(_ root: Int, landed: Bool) {
         if !landed, let b = (try? Data(contentsOf: brace(root))).flatMap({ try? JSONDecoder().decode(Brace.self, from: $0) }) {
-            guard restore(root, b.data) else { return }      // 这会儿写不进去：留着，下次打开再换
-            if let i = b.ice { guard freeze(root, i) else { return } } else { try? FileManager.default.removeItem(at: ice(root)) }
+            _ = restore(root, b.data)      // 写不进去（手机满了）也不留到下次：那时候对方可能又记了新的，不能拿旧的去盖
+            if let i = b.ice { _ = freeze(root, i) } else { try? FileManager.default.removeItem(at: ice(root)) }
         }
         try? FileManager.default.removeItem(at: brace(root))
     }
