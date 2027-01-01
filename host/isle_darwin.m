@@ -1,0 +1,212 @@
+//go:build darwin && cgo
+
+#import <Cocoa/Cocoa.h>
+#import <WebKit/WebKit.h>
+#include "_cgo_export.h"
+
+// 岛的窗口（Mac）。网页那一层一直是 640×700，窗口只开岛现在占的那一小块，把网页挪到对得上的位置：旁边照样点得到后面的程序。
+
+static NSPanel *panel;
+static WKWebView *web;
+static NSRect want;            // 岛现在占着的那一块（左、上、宽、高，照网页算）
+static NSSize full;
+static NSEvent *pressed;       // 最近一下按住、拖着的鼠标：拖文件出去要用
+static int pagePort;
+static NSString *dropBox;
+
+static NSString *text(const char *s) { return s ? [NSString stringWithUTF8String:s] ?: @"" : @""; }
+static void later(dispatch_block_t f) { dispatch_async(dispatch_get_main_queue(), f); }
+
+// 主屏幕（有菜单栏的那块）正中、菜单栏下面。有刘海的，菜单栏藏起来时也不钻到刘海后面
+static void settle(void) {
+  NSScreen *s = NSScreen.screens.firstObject;
+  if (!s || want.size.width < 1) return;
+  NSRect f = s.frame, v = s.visibleFrame;
+  CGFloat top = NSMaxY(v);
+  if (s.safeAreaInsets.top > 0) top = MIN(top, NSMaxY(f) - s.safeAreaInsets.top);
+  top += 1;      // 系统在菜单栏下面多留了一条线，贴上去
+  CGFloat high = MIN(full.height, top - NSMinY(v));
+  web.frame = NSMakeRect(-want.origin.x, -want.origin.y, full.width, high);
+  [panel setFrame:NSMakeRect(round(NSMidX(f) - full.width / 2 + want.origin.x), top - want.origin.y - want.size.height, want.size.width, want.size.height) display:YES];
+}
+
+@interface Isle : NSPanel
+@end
+@implementation Isle
+- (BOOL)canBecomeKeyWindow { return YES; }
+- (BOOL)canBecomeMainWindow { return NO; }
+// 点到就拿键盘：程序没被激活，系统不会自己给（2027-01-02 在借来的 Mac 上试出来的）
+- (void)sendEvent:(NSEvent *)e {
+  if (e.type == NSEventTypeLeftMouseDown && !self.isKeyWindow) [self makeKeyWindow];
+  [super sendEvent:e];
+}
+// 头一回拿到键盘时，网页早就是「要接字的那个」了，不会再被告诉一次，字就进不去：让开再回来
+- (void)becomeKeyWindow {
+  [super becomeKeyWindow];
+  [self makeFirstResponder:nil];
+  [self makeFirstResponder:web];
+}
+- (NSRect)constrainFrameRect:(NSRect)r toScreen:(NSScreen *)s { return r; }
+// 没有菜单，拷贝粘贴这几个键要自己接
+- (BOOL)performKeyEquivalent:(NSEvent *)e {
+  NSEventModifierFlags f = e.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagControl | NSEventModifierFlagOption | NSEventModifierFlagShift);
+  NSString *k = e.charactersIgnoringModifiers.lowercaseString;
+  SEL s = NULL;
+  if (f == NSEventModifierFlagCommand) s = [k isEqual:@"c"] ? @selector(copy:) : [k isEqual:@"v"] ? @selector(paste:) : [k isEqual:@"x"] ? @selector(cut:) : [k isEqual:@"a"] ? @selector(selectAll:) : [k isEqual:@"z"] ? NSSelectorFromString(@"undo:") : NULL;
+  if (f == (NSEventModifierFlagCommand | NSEventModifierFlagShift) && [k isEqual:@"z"]) s = NSSelectorFromString(@"redo:");
+  return (s && [self.firstResponder tryToPerform:s with:self]) || [super performKeyEquivalent:e];
+}
+@end
+
+@interface Clip : NSView
+@end
+@implementation Clip
+- (BOOL)isFlipped { return YES; }
+@end
+
+@interface Web : WKWebView
+@end
+@implementation Web
+- (BOOL)acceptsFirstMouse:(NSEvent *)e { return YES; }
+// 拖文件进来：样子照网页的来，放手时路径在这里取
+- (BOOL)performDragOperation:(id<NSDraggingInfo>)info {
+  [self.window makeKeyWindow];      // 放下就接着打字
+  NSPasteboard *b = info.draggingPasteboard;
+  NSArray<NSURL *> *urls = [b readObjectsForClasses:@[NSURL.class] options:@{NSPasteboardURLReadingFileURLsOnlyKey: @YES}];
+  NSMutableArray *paths = [NSMutableArray array];
+  for (NSURL *u in urls) if (u.filePathURL.path) [paths addObject:u.filePathURL.path];
+  if (paths.count) {
+    [super draggingExited:info];
+    isleGiven((char *)[[NSString alloc] initWithData:[NSJSONSerialization dataWithJSONObject:paths options:0 error:nil] encoding:NSUTF8StringEncoding].UTF8String, 0);
+    return YES;
+  }
+  // 照片、邮件附件、浏览器里的图：对方答应放手以后再写出来的文件
+  NSArray<NSFilePromiseReceiver *> *all = [b readObjectsForClasses:@[NSFilePromiseReceiver.class] options:nil];
+  if (!all.count) return [super performDragOperation:info];
+  [super draggingExited:info];
+  isleGiven("[]", 0);      // 先摆开来等着，不然它以为没放手、自己收了
+  NSURL *dir = [NSURL fileURLWithPath:[dropBox stringByAppendingPathComponent:NSUUID.UUID.UUIDString] isDirectory:YES];
+  [NSFileManager.defaultManager createDirectoryAtURL:dir withIntermediateDirectories:YES attributes:nil error:nil];
+  static NSOperationQueue *line;
+  if (!line) line = [NSOperationQueue new];
+  for (NSFilePromiseReceiver *r in all)
+    [r receivePromisedFilesAtDestination:dir options:@{} operationQueue:line reader:^(NSURL *u, NSError *e) {
+      NSData *d = e || !u.path ? nil : [NSJSONSerialization dataWithJSONObject:@[u.path] options:0 error:nil];
+      isleGiven(d ? (char *)[[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding].UTF8String : "[]", d ? 0 : 1);
+    }];
+  return YES;
+}
+@end
+
+@interface Ear : NSObject <WKScriptMessageHandler, WKNavigationDelegate, NSDraggingSource>
+@end
+@implementation Ear
+// 岛自己那一页说的才听
+- (void)userContentController:(WKUserContentController *)c didReceiveScriptMessage:(WKScriptMessage *)m {
+  WKSecurityOrigin *o = m.frameInfo.securityOrigin;
+  if (m.frameInfo.isMainFrame && [m.webView.URL.path isEqual:@"/isle"] && [o.host isEqual:@"127.0.0.1"] && o.port == pagePort && [m.body isKindOfClass:NSString.class]) isleHeard((char *)[m.body UTF8String]);
+}
+- (void)webView:(WKWebView *)w decidePolicyForNavigationAction:(WKNavigationAction *)a decisionHandler:(void (^)(WKNavigationActionPolicy))go {
+  NSURL *u = a.request.URL;
+  go([u.host isEqual:@"127.0.0.1"] && u.port.intValue == pagePort && [u.path isEqual:@"/isle"] ? WKNavigationActionPolicyAllow : WKNavigationActionPolicyCancel);
+}
+- (void)webViewWebContentProcessDidTerminate:(WKWebView *)w { exit(4); }      // 网页那头倒了：整个重来
+// 拖出去：只许拷贝，留在后台的那份不会被挪走；也不许拖回岛上
+- (NSDragOperation)draggingSession:(NSDraggingSession *)s sourceOperationMaskForDraggingContext:(NSDraggingContext)c { return c == NSDraggingContextOutsideApplication ? NSDragOperationCopy : NSDragOperationNone; }
+- (BOOL)ignoreModifierKeysForDraggingSession:(NSDraggingSession *)s { return YES; }
+- (void)draggingSession:(NSDraggingSession *)s endedAtPoint:(NSPoint)p operation:(NSDragOperation)o { isleDragged(o != NSDragOperationNone); }
+@end
+
+static Ear *ear;
+
+void isleFrame(int l, int t, int w, int h) { later(^{ want = NSMakeRect(l, t, w, h); settle(); }); }
+
+// 收起来了：打字的地方还给刚才用着的程序。它没被切走过，把面板拿开再放回来，系统自己就还给它了
+void isleCalm(void) {
+  later(^{
+    if (!panel.isKeyWindow) return;
+    [panel orderOut:nil];
+    [panel orderFrontRegardless];
+  });
+}
+
+void isleDrag(const char *s) { @autoreleasepool {
+  NSArray<NSString *> *paths = [NSJSONSerialization JSONObjectWithData:[text(s) dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+  later(^{
+    if (![paths isKindOfClass:NSArray.class] || !paths.count || !(NSEvent.pressedMouseButtons & 1) || !pressed) { isleDragged(0); return; }
+    NSPoint p = [web convertPoint:pressed.locationInWindow fromView:nil];
+    NSMutableArray *items = [NSMutableArray array];
+    for (NSString *one in paths) {
+      NSDraggingItem *i = [[NSDraggingItem alloc] initWithPasteboardWriter:[NSURL fileURLWithPath:one]];
+      CGFloat n = 6 * MIN(items.count, 4);
+      [i setDraggingFrame:NSMakeRect(p.x - 24 + n, p.y - 24 + n, 48, 48) contents:[NSWorkspace.sharedWorkspace iconForFile:one]];
+      [items addObject:i];
+    }
+    [web beginDraggingSessionWithItems:items event:pressed source:ear];
+  });
+} }
+
+void isleOpen(const char *s, int plain) { @autoreleasepool {
+  NSURL *u = [NSURL fileURLWithPath:text(s)];
+  later(^{ if (!plain || ![NSWorkspace.sharedWorkspace openURL:u]) [NSWorkspace.sharedWorkspace activateFileViewerSelectingURLs:@[u]]; });
+} }
+
+void isleEval(const char *s, int back) { @autoreleasepool {
+  NSString *js = text(s);
+  later(^{
+    [web evaluateJavaScript:js completionHandler:!back ? nil : ^(id r, NSError *e) {
+      NSData *d = [NSJSONSerialization dataWithJSONObject:@[r ?: NSNull.null, e.userInfo[@"WKJavaScriptExceptionMessage"] ?: e.localizedDescription ?: NSNull.null] options:0 error:nil];
+      isleSaid((char *)[[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding].UTF8String);
+    }];
+  });
+} }
+
+void isleQuit(void) { later(^{ exit(0); }); }
+
+void isleRun(const char *page, int port, const char *drops, int w, int h, int test) {
+  @autoreleasepool {
+    pagePort = port;
+    full = NSMakeSize(w, h);
+    dropBox = text(drops);
+    [NSApplication sharedApplication];
+    [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];      // 不进程序坞
+    static id awake;      // 系统会让后台的程序打盹，要点头的就出来晚了
+    awake = [NSProcessInfo.processInfo beginActivityWithOptions:NSActivityUserInitiatedAllowingIdleSystemSleep reason:@"Yowo"];
+
+    ear = [Ear new];
+    WKWebViewConfiguration *c = [WKWebViewConfiguration new];
+    [c.userContentController addScriptMessageHandler:ear name:@"yowo"];
+    web = [[Web alloc] initWithFrame:NSMakeRect(0, 0, w, h) configuration:c];
+    web.navigationDelegate = ear;
+    [web setValue:@NO forKey:@"drawsBackground"];
+    web.underPageBackgroundColor = NSColor.clearColor;
+    if (test) if (@available(macOS 13.3, *)) web.inspectable = YES;
+
+    panel = [[Isle alloc] initWithContentRect:NSMakeRect(0, 0, 120, 14) styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel backing:NSBackingStoreBuffered defer:NO];
+    panel.title = @"Yowo";
+    panel.opaque = NO;
+    panel.backgroundColor = NSColor.clearColor;
+    panel.hasShadow = NO;      // 影子在网页里画
+    panel.hidesOnDeactivate = NO;
+    panel.releasedWhenClosed = NO;
+    panel.animationBehavior = NSWindowAnimationBehaviorNone;
+    panel.level = NSStatusWindowLevel;
+    panel.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorStationary | NSWindowCollectionBehaviorIgnoresCycle;      // 每个桌面都在；别的程序全屏（游戏、看片、放幻灯片）时不跟过去
+    Clip *box = [[Clip alloc] initWithFrame:panel.contentView.bounds];
+    box.wantsLayer = YES;
+    box.layer.masksToBounds = YES;
+    panel.contentView = box;
+    [box addSubview:web];
+    want = NSMakeRect(w / 2 - 60, 0, 120, 14);
+    settle();
+    [panel orderFrontRegardless];
+    [panel makeFirstResponder:web];
+
+    [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown | NSEventMaskLeftMouseDragged handler:^NSEvent *(NSEvent *e) { if (e.window == panel) pressed = e; return e; }];
+    [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidChangeScreenParametersNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) { settle(); }];      // 换了屏幕、分辨率
+    for (NSNotificationName n in @[NSWorkspaceDidWakeNotification, NSWorkspaceActiveSpaceDidChangeNotification])      // 睡醒、换了桌面：菜单栏可能藏起来、放出来过
+      [NSWorkspace.sharedWorkspace.notificationCenter addObserverForName:n object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *x) { settle(); }];
+    [web loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:text(page)]]];
+    [NSApp run];
+  }
+}

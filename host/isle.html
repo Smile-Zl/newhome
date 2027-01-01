@@ -1,10 +1,11 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><title>Yowo</title>
 <style>
-:root{--w:88px;--h:9px;--r:5px;--blue:#0a84ff;--dim:#98989f;--fill:#1c1c1e;--spring:linear(0,.009,.035 2.1%,.141 4.4%,.723 12.9%,.938 16.7%,1.017 19.4%,1.056 22.4%,1.067 25.4%,1.061 28.5%,1.007 40.7%,.994 48%,1)}
+:root{--w:88px;--h:9px;--r:5px;--blue:#0a84ff;--dim:#98989f;--fill:#1c1c1e;--spring:cubic-bezier(.3,1.25,.4,1)}
+@supports (transition-timing-function:linear(0,1)){:root{--spring:linear(0,.009,.035 2.1%,.141 4.4%,.723 12.9%,.938 16.7%,1.017 19.4%,1.056 22.4%,1.067 25.4%,1.061 28.5%,1.007 40.7%,.994 48%,1)}}
 *{box-sizing:border-box;margin:0}
 html,body{height:100%;overflow:hidden;background:transparent}
-body{font:14px/1.45 "Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif;color:#fff;user-select:none;-webkit-user-select:none;cursor:default}
+body{font:14px/1.45 "Segoe UI Variable Text","Segoe UI",-apple-system,"PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;color:#fff;user-select:none;-webkit-user-select:none;cursor:default}
 button,input,textarea,select{font:inherit;color:inherit;border:0;background:none;padding:0}
 button{cursor:pointer;text-align:left}button:disabled{opacity:.4;cursor:default}
 :focus-visible{outline:2px solid #4aa3ff;outline-offset:1px}textarea:focus-visible{outline:none}
@@ -28,7 +29,7 @@ h2{font-size:16px;font-weight:600;line-height:1.35;overflow-wrap:anywhere;max-he
 .plus{display:grid;place-items:center;width:30px;height:30px;margin-right:-12px;border-radius:50%;color:var(--dim)}.plus:hover{color:#fff;background:#2c2c2e}.plus .ico{width:16px;height:16px}
 .wait{display:flex;align-items:center;gap:8px;width:100%;background:#0a84ff29;border-radius:12px;padding:8px 12px;margin-bottom:12px;font-size:13px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-pre{font:12.5px/1.5 Consolas,"Microsoft YaHei UI",monospace;color:#d1d1d6;background:var(--fill);border-radius:10px;padding:9px 12px;margin-top:10px;max-height:132px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+pre{font:12.5px/1.5 Consolas,ui-monospace,"PingFang SC","Microsoft YaHei UI",monospace;color:#d1d1d6;background:var(--fill);border-radius:10px;padding:9px 12px;margin-top:10px;max-height:132px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
 .two{display:flex;gap:10px;margin-top:16px}
 .two button{flex:1;height:38px;border-radius:19px;background:#2c2c2e;font-weight:600;text-align:center}.two .yes{background:var(--blue)}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;max-height:96px;overflow:auto}
@@ -91,7 +92,7 @@ pre{font:12.5px/1.5 Consolas,"Microsoft YaHei UI",monospace;color:#d1d1d6;backgr
   <div class="lay" id="l-write">
     <button class="wait" type="button" hidden></button>
     <div class="chips" id="chips" hidden></div>
-    <form class="field" id="new"><textarea rows="1" aria-label="输入要做的事" placeholder="输入要做的事"></textarea><select id="who" aria-label="执行任务的 AI"></select><button class="go" aria-label="发送" disabled><svg class="ico"><use href="#up"/></svg></button></form>
+    <form class="field" id="new"><textarea rows="1" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="输入要做的事" placeholder="输入要做的事"></textarea><select id="who" aria-label="执行任务的 AI"></select><button class="go" aria-label="发送" disabled><svg class="ico"><use href="#up"/></svg></button></form>
     <div class="err" id="err" hidden></div>
     <div class="rows" id="list"></div>
     <div class="foot"><button id="set" type="button" data-t>设置</button></div>
@@ -101,7 +102,7 @@ pre{font:12.5px/1.5 Consolas,"Microsoft YaHei UI",monospace;color:#d1d1d6;backgr
   <div class="lay" id="l-tuck" role="button" tabindex="0"><svg class="ico"><use href="#ok"/></svg><span class="grow cut"></span><button class="plus" type="button" aria-label="新建任务"><svg class="ico"><use href="#plus"/></svg></button></div>
   <div class="lay" id="l-tell"></div>
   <div class="lay" id="l-talk"><button class="wait" type="button" hidden></button><header><span class="grow cut" id="name"></span><button id="stop" type="button" data-t hidden>停止</button><button id="fresh" type="button" data-t>新建</button><button id="fold" type="button" data-t>收起</button></header><div class="hold" id="all" tabindex="-1"></div>
-    <form class="field" id="more"><textarea rows="1" aria-label="补充要求" placeholder="补充要求"></textarea><button class="go" aria-label="发送" disabled><svg class="ico"><use href="#up"/></svg></button></form><div class="err" id="err2" hidden></div></div>
+    <form class="field" id="more"><textarea rows="1" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="补充要求" placeholder="补充要求"></textarea><button class="go" aria-label="发送" disabled><svg class="ico"><use href="#up"/></svg></button></form><div class="err" id="err2" hidden></div></div>
 </div>
 <script>
 'use strict'
@@ -120,7 +121,7 @@ function ico(id) { const s = document.createElementNS('http://www.w3.org/2000/sv
 /* 跟后台说话：网址 # 后面是一次性码，换成口令只记在这一页里 */
 const once = location.hash.slice(1); let key = ''
 history.replaceState(null, '', location.pathname)
-const post = o => window.chrome?.webview?.postMessage(JSON.stringify(o))
+const mac = window.webkit?.messageHandlers?.yowo, post = o => { const s = JSON.stringify(o); mac ? mac.postMessage(s) : window.chrome?.webview?.postMessage(s) }
 async function call(op, body) {
   let r
   try { r = await fetch('/admin/' + op, { method: 'POST', headers: { 'X-Admin': key, 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }) } catch { throw new Error(t('后台未运行')) }
@@ -207,7 +208,7 @@ function settle() {
   else { shown = null; put(null); if (stale || view !== 'nub') show('nub') }
   stale = false
 }
-function rest() { user = false; shown = null; stale = true; settle() }
+function rest() { user = false; shown = null; stale = true; settle(); setTimeout(() => { if (!user) post({ calm: true }) }, 150) }      // 紧接着又点开别的（「接着做」），焦点别还回去；还得太早，刚点的那一下又把它要回来
 function work(x, text, n) {
   shown = x; put(null)
   const b = $('#l-work b'); if (b.textContent !== text) b.textContent = text
@@ -221,7 +222,7 @@ function tick() {
   $('#clock').textContent = (many ? '×' + many + '  ' : '') + (from ? (n >= 3600 ? Math.floor(n / 3600) + ':' + String(Math.floor(n / 60) % 60).padStart(2, '0') : Math.floor(n / 60)) + ':' + String(n % 60).padStart(2, '0') : '')
 }
 function permitBox(x) {
-  let [head, ...rest] = x.ask.question.trim().split('\n'); const code = rest.join('\n').trim()
+  let [head, ...more] = x.ask.question.trim().split('\n'); const code = more.join('\n').trim()
   if (/^允许在电脑上执行这条命令吗/.test(head)) head = t('在电脑上执行此命令？')
   const box = el('div', {}, el('h2', { textContent: head }), code ? el('pre', { textContent: code, tabIndex: 0 }) : null)
   const id = x.ask.id, bad = el('div', { className: 'err', hidden: true })
@@ -320,7 +321,7 @@ function list() {
 }
 who.onchange = () => { who.dataset.mine = who.value }
 function compose() { put(null); open = ''; chips(); if (view !== 'write') { show('write', true); grow(write); look() } else user = true; settle() }
-function fold() { keep(); trouble(''); open = ''; post({ calm: true }); rest() }
+function fold() { keep(); trouble(''); open = ''; rest() }
 const setup = () => { call('isle_setup').catch(e => trouble(e.message)); fold() }
 $('#set').onclick = setup; $('#fold').onclick = fold; $('#fresh').onclick = () => { keep(); compose() }
 for (const b of $$('.plus')) b.onclick = e => { e.stopPropagation(); compose() }
@@ -399,7 +400,7 @@ press($('#l-tuck'), () => { const x = shown; if (!x.from && !paper.classList.con
 addEventListener('keydown', e => { if (e.key === 'Escape' && !e.isComposing) leave() })
 addEventListener('blur', () => { if (!carrying) setTimeout(() => { if (!document.hasFocus() && !carrying) leave() }, 120) })
 addEventListener('pointerdown', e => { if (!e.target.closest('#isle,#paper')) leave() })
-function leave() { if (view === 'permit') { folded.add(shown.ask.id); post({ calm: true }); rest() } else if (user && !busy) fold() }
+function leave() { if (view === 'permit') { folded.add(shown.ask.id); rest() } else if (user && !busy) fold() }
 const has = e => !busy && !carrying && [...(e.dataTransfer?.types || [])].some(x => ['Files', 'text/plain', 'text/uri-list'].includes(x))
 let hot      // 拖着的时候一直会来 dragover；断了就是拖走了、取消了（不靠数进出，那个会乱）
 function over(e) {

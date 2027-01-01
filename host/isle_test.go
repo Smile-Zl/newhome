@@ -235,3 +235,23 @@ func TestRunOutsideNeedsYes(t *testing.T) {
 		t.Error("计划模式不该给", err)
 	}
 }
+
+// 数据目录换个大小写写法也认得出；链接、上一级、别处的照规矩
+func TestHolds(t *testing.T) {
+	dir := t.TempDir()
+	ours := filepath.Join(dir, "Ours")
+	os.MkdirAll(filepath.Join(ours, "in"), 0o700)
+	os.WriteFile(filepath.Join(ours, "in", "a"), nil, 0o600)
+	os.MkdirAll(filepath.Join(dir, "Ours2"), 0o700)
+	if !holds(ours, ours) || !holds(ours, filepath.Join(ours, "in", "a")) || !holds(dir, ours) {
+		t.Fatal("里面的没认出来")
+	}
+	if holds(ours, filepath.Join(dir, "Ours2")) || holds(ours, dir) || holds(filepath.Join(dir, "没有"), ours) {
+		t.Fatal("外面的认成里面的了")
+	}
+	if other := filepath.Join(dir, "OURS", "IN", "a"); !holds(ours, other) {
+		if _, err := os.Stat(other); err == nil { // 这块磁盘不分大小写
+			t.Fatal("换个大小写就不认得了")
+		}
+	}
+}

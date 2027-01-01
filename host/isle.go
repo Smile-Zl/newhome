@@ -407,12 +407,30 @@ func (h *Host) notOurs(paths []string) (reals []string, err error) {
 		if err != nil {
 			return nil, fmt.Errorf("未能读取「%s」", filepath.Base(p))
 		}
-		if within(ours, real) || within(real, ours) {
+		if holds(ours, real) || holds(real, ours) {
 			return nil, errors.New("无法添加 Yowo 自己的数据文件夹")
 		}
 		reals = append(reals, real)
 	}
 	return reals, nil
+}
+
+// p 是不是 dir 自己，或者在它里面。照文件本身认，不照字面：Mac、Windows 的磁盘不分大小写，换个写法还是同一份
+func holds(dir, p string) bool {
+	d, err := os.Stat(dir)
+	if err != nil {
+		return false
+	}
+	for {
+		if i, err := os.Stat(p); err == nil && os.SameFile(d, i) {
+			return true
+		}
+		up := filepath.Dir(p)
+		if up == p {
+			return false
+		}
+		p = up
+	}
 }
 
 var errTooMuch = errors.New("文件太多或太大（最多 500 MB、5000 个）")
@@ -621,6 +639,80 @@ func docxText(r io.ReaderAt, size int64, most int) string {
 }
 
 // ———— 岛的窗口：后台开着它就开着，后台停了它也停 ————
+// 窗口两种：isle_windows.go、isle_darwin.go。下面这几样两边一样
+
+const isleW, isleH = 640, 700 // 岛最大能展开到这么大（按 100% 缩放算）
+
+// 那一页要窗口做的事
+type isleWant struct {
+	Region [][4]int // 岛现在占着的几块：左、上、宽、高
+	Bye    bool     // 一次性码过期了：关掉重来
+	ID     string   // 打开哪一件：回话时原样带回
+	Calm   bool     // 收起来了：把焦点还给刚才用着的程序
+	Drag   *isleFiles
+	Open   *isleFiles
+}
+type isleFiles struct {
+	Run   string
+	Names []string
+}
+
+type isleLink func(op string, body map[string]string) (string, error)
+
+// 文件在哪
+func (ask isleLink) paths(f *isleFiles) ([]string, error) {
+	out, err := ask("isle_file", map[string]string{"run": f.Run, "names": strings.Join(f.Names, "\n")})
+	return lines(out), err
+}
+
+// 叫那一页做什么（见 isle.html 最后的 window.yowo）
+func isleCall(name string, v ...any) string {
+	b, _ := json.Marshal(v)
+	return "window.yowo&&yowo." + name + "(..." + string(b) + ")"
+}
+
+// 岛那个进程一开头：只开一个；跟后台要一次性码，那一页拿它换口令
+func isleEnter(dir string, port int, token string) (unlock func(), ask isleLink, code string, err error) {
+	unlock, err = lockFile(filepath.Join(dir, "isle.lock"))
+	for i := 0; i < 20 && errors.Is(err, errLocked); i++ { // 上一个可能正在退
+		time.Sleep(250 * time.Millisecond)
+		unlock, err = lockFile(filepath.Join(dir, "isle.lock"))
+	}
+	if err != nil {
+		return
+	}
+	ask = func(op string, body map[string]string) (string, error) { return askRunning(port, token, op, body) }
+	code, err = ask("ticket", nil)
+	for i := 0; i < 40 && errors.Is(err, errNotRunning); i++ { // 后台正在开
+		time.Sleep(250 * time.Millisecond)
+		code, err = ask("ticket", nil)
+	}
+	if err != nil {
+		unlock()
+	}
+	return
+}
+
+// 后台没了，岛也收：不留一个点了没反应的。等到连不上了才回来
+func (ask isleLink) watch() {
+	for bad := 0; bad < 4; time.Sleep(4 * time.Second) {
+		if _, err := ask("status", nil); err != nil { // 连不上，或者那个端口上已经是别的程序
+			bad++
+		} else {
+			bad = 0
+		}
+	}
+}
+
+// 能直接打开的。能自己跑起来的（脚本、程序）不直接开，只在文件夹里指给人看
+func plainFile(p string) bool {
+	switch strings.ToLower(filepath.Ext(p)) {
+	case ".md", ".txt", ".csv", ".tsv", ".json", ".log", ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".rtf", ".odt", ".ods", ".odp",
+		".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".heic", ".mp3", ".m4a", ".wav", ".mp4", ".mov", ".zip", ".ics", ".vcf", ".html", ".htm":
+		return true
+	}
+	return false
+}
 
 func (h *Host) isleOn() (on bool) {
 	h.st.Read(func(s *State) { on = !s.IsleOff })

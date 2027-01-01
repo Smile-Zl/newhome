@@ -42,16 +42,15 @@ func wide(s string) *uint16 { p, _ := syscall.UTF16PtrFromString(s); return p }
 type rect struct{ L, T, R, B int32 }
 
 const (
-	isleW, isleH = 640, 700 // 岛最大能展开到这么大（按 100% 缩放算）
-	wmApp        = 0x8000
-	msgRun       = wmApp + 1 // 有事要在窗口这条线上做（见 later）
-	msgBye       = wmApp + 2 // 后台停了
+	wmApp  = 0x8000
+	msgRun = wmApp + 1 // 有事要在窗口这条线上做（见 later）
+	msgBye = wmApp + 2 // 后台停了
 )
 
 type isleWindow struct {
 	hwnd   uintptr
 	page   *edge.Chromium
-	ask    func(op string, body map[string]string) (string, error)
+	ask    isleLink
 	region [][4]int
 	mu     sync.Mutex
 	todo   []func() // 排着队等窗口这条线来做的
@@ -67,26 +66,13 @@ type isleWindow struct {
 
 func runIsle(dir string, port int, token string) error {
 	runtime.LockOSThread()
-	unlock, err := lockFile(filepath.Join(dir, "isle.lock"))
-	for i := 0; i < 20 && errors.Is(err, errLocked); i++ { // 上一个可能正在退
-		time.Sleep(250 * time.Millisecond)
-		unlock, err = lockFile(filepath.Join(dir, "isle.lock"))
-	}
+	unlock, ask, code, err := isleEnter(dir, port, token)
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	w := &isleWindow{home: fmt.Sprintf("http://127.0.0.1:%d/", port), ready: make(chan struct{}), test: os.Getenv("YOWO_ISLE_TEST") != "" && os.Getenv("YOWO_ISLE_SHOW") == ""} // SHOW：在借来的电脑上试，摆在屏幕上，跟平常一样
-	w.ask = func(op string, body map[string]string) (string, error) { return askRunning(port, token, op, body) }
-	code, err := w.ask("ticket", nil)
-	for i := 0; i < 40 && errors.Is(err, errNotRunning); i++ { // 后台正在开
-		time.Sleep(250 * time.Millisecond)
-		code, err = w.ask("ticket", nil)
-	}
-	if err != nil {
-		return err
-	}
-	win(user32, "SetProcessDpiAwarenessContext", ^uintptr(3)) // 每块屏幕各按各的缩放
+	w := &isleWindow{ask: ask, home: fmt.Sprintf("http://127.0.0.1:%d/", port), ready: make(chan struct{}), test: os.Getenv("YOWO_ISLE_TEST") != "" && os.Getenv("YOWO_ISLE_SHOW") == ""} // SHOW：在借来的电脑上试，摆在屏幕上，跟平常一样
+	win(user32, "SetProcessDpiAwarenessContext", ^uintptr(3))                                                                                                                             // 每块屏幕各按各的缩放
 	if int32(win(ole32, "OleInitialize", 0)) < 0 {
 		return errors.New("OleInitialize 没成")
 	}
@@ -136,25 +122,16 @@ func runIsle(dir string, port int, token string) error {
 	w.setRegion([][4]int{{isleW/2 - 60, 0, 120, 14}})
 	win(user32, "SetWindowPos", w.hwnd, ^uintptr(0), 0, 0, 0, 0, 0x1|0x2|0x10|0x40) // 置顶、亮出来、不抢焦点
 	win(user32, "SetTimer", w.hwnd, 1, 700, 0)
-	go w.watchHost()
+	go func() {
+		ask.watch()
+		win(user32, "PostMessageW", w.hwnd, msgBye, 0, 0)
+	}()
 	var msg [6]uintptr
 	for int32(win(user32, "GetMessageW", uintptr(unsafe.Pointer(&msg)), 0, 0, 0)) > 0 {
 		win(user32, "TranslateMessage", uintptr(unsafe.Pointer(&msg)))
 		win(user32, "DispatchMessageW", uintptr(unsafe.Pointer(&msg)))
 	}
 	return nil
-}
-
-// 后台没了，岛也收：不留一个点了没反应的
-func (w *isleWindow) watchHost() {
-	for bad := 0; bad < 4; time.Sleep(4 * time.Second) {
-		if _, err := w.ask("status", nil); err != nil { // 连不上，或者那个端口上已经是别的程序
-			bad++
-		} else {
-			bad = 0
-		}
-	}
-	win(user32, "PostMessageW", w.hwnd, msgBye, 0, 0)
 }
 
 func (w *isleWindow) open() error {
@@ -362,40 +339,26 @@ func fills(h uintptr) bool {
 }
 
 func (w *isleWindow) tell(name string, v ...any) {
-	b, _ := json.Marshal(v)
 	if w.page != nil {
-		w.page.Eval("window.yowo&&yowo." + name + "(..." + string(b) + ")")
+		w.page.Eval(isleCall(name, v...))
 	}
 }
 
 // 那一页要这边做的事
 func (w *isleWindow) heard(s string) {
-	var m struct {
-		Region [][4]int
-		Bye    bool   // 一次性码过期了：关掉重来
-		ID     string // 打开哪一件：回话时原样带回
-		Calm   bool   // 收起来了：把焦点还给刚才用着的程序
-		Drag   *struct {
-			Run   string
-			Names []string
-		}
-		Open *struct {
-			Run   string
-			Names []string
-		}
-	}
+	var m isleWant
 	if json.Unmarshal([]byte(s), &m) != nil {
 		return
 	}
 	// 去问文件在哪，问到了再回窗口这条线上来
-	made := func(run string, names []string, then func(paths []string)) {
+	made := func(f *isleFiles, then func(paths []string)) {
 		go func() {
-			out, err := w.ask("isle_file", map[string]string{"run": run, "names": strings.Join(names, "\n")})
+			paths, err := w.ask.paths(f)
 			w.later(func() {
 				if err != nil {
 					w.tell("trouble", err.Error())
 				}
-				then(lines(out))
+				then(paths)
 			})
 		}()
 	}
@@ -415,14 +378,14 @@ func (w *isleWindow) heard(s string) {
 	}
 	if m.Drag != nil && !w.busy {
 		w.busy = true
-		made(m.Drag.Run, m.Drag.Names, func(paths []string) {
+		made(m.Drag, func(paths []string) {
 			ok := len(paths) > 0 && int16(win(user32, "GetAsyncKeyState", held())) < 0 && dragOut(w.hwnd, paths) // 问的工夫已经松手了：不拖
 			w.busy = false
 			w.tell("dragged", ok)
 		})
 	}
 	if m.Open != nil {
-		made(m.Open.Run, m.Open.Names, func(paths []string) {
+		made(m.Open, func(paths []string) {
 			for _, p := range paths {
 				openFile(p)
 			}
@@ -441,12 +404,8 @@ func held() uintptr {
 
 // 用平常打开它的程序打开；能自己跑起来的（脚本、程序）不直接开，只在文件夹里指给人看
 func openFile(p string) {
-	switch strings.ToLower(filepath.Ext(p)) {
-	case ".md", ".txt", ".csv", ".tsv", ".json", ".log", ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".rtf", ".odt", ".ods", ".odp",
-		".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".heic", ".mp3", ".m4a", ".wav", ".mp4", ".mov", ".zip", ".ics", ".vcf", ".html", ".htm":
-		if win(shell32, "ShellExecuteW", 0, uintptr(unsafe.Pointer(wide("open"))), uintptr(unsafe.Pointer(wide(p))), 0, 0, 1) > 32 {
-			return
-		}
+	if plainFile(p) && win(shell32, "ShellExecuteW", 0, uintptr(unsafe.Pointer(wide("open"))), uintptr(unsafe.Pointer(wide(p))), 0, 0, 1) > 32 {
+		return
 	}
 	win(shell32, "ShellExecuteW", 0, 0, uintptr(unsafe.Pointer(wide("explorer.exe"))), uintptr(unsafe.Pointer(wide(`/select,"`+p+`"`))), 0, 1)
 }

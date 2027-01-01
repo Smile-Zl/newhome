@@ -82,10 +82,11 @@ type pageInfo struct {
 	Active    int             `json:"active"`
 	Isle      *bool           `json:"isle,omitempty"` // 屏幕顶上的岛开没开；这种电脑没有就不给
 	IsleBad   bool            `json:"isle_bad,omitempty"`
+	Mac       bool            `json:"mac,omitempty"`
 }
 
 func (h *Host) pageInfo() pageInfo {
-	p := pageInfo{Version: version, Phones: []pagePhone{}, Providers: []pageProvider{}, Found: map[string]bool{}, Autostart: autostartOn()}
+	p := pageInfo{Version: version, Phones: []pagePhone{}, Providers: []pageProvider{}, Found: map[string]bool{}, Autostart: autostartOn(), Mac: runtime.GOOS == "darwin"}
 	p.Computer, _ = os.Hostname()
 	for id, name := range map[string]string{"claude-code": "claude", "codex": "codex"} {
 		p.Found[id] = hasCLI(name)

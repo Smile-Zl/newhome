@@ -71,6 +71,7 @@ jobs:
             /tmp/yowo-host run -data /tmp/yh -port 18787 -listen 127.0.0.1:18787 > ../out/host.txt 2>&1 &
             for i in $(seq 40); do curl -s -o /dev/null http://127.0.0.1:18787/hello && break; sleep 0.5; done
             export TEST_RUNNER_YOWO_HOST=127.0.0.1:18787 TEST_RUNNER_YOWO_ADMIN=$(python3 -c "import json;print(json.load(open('/tmp/yh/state.json'))['admin'])")
+            curl -s -o /dev/null -X POST -H "X-Admin: $TEST_RUNNER_YOWO_ADMIN" -d '{"on":"off"}' http://127.0.0.1:18787/admin/isle_on      # 屏幕顶上的岛另有一套试验（mac.yml），这里不开着占地方
           }
           echo "电脑后台起来了没：$(curl -s http://127.0.0.1:18787/hello | cut -c1-40)" >> ../out/fake.txt
           for i in $(seq 30); do curl -s -o /dev/null -H "Authorization: Bearer good" http://127.0.0.1:8099/v1/models && break; sleep 1; done

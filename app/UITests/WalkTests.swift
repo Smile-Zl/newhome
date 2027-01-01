@@ -1784,9 +1784,11 @@ final class WalkTests: XCTestCase {
         // 关掉：后面几段测试不带着它；本机的那段还在
         toPage()
         XCTAssert(sw.waitForExistence(timeout: 10))
-        (sw.switches.firstMatch.exists ? sw.switches.firstMatch : sw).tap()
+        let knob = sw.switches.firstMatch.exists ? sw.switches.firstMatch : sw
+        knob.tap()
         sleep(1)
-        XCTAssertEqual(sw.value as? String, "0")
+        XCTAssert(again(knob, "关同步") { sw.value as? String == "0" }, "同步关不掉")
+        sleep(1)
         XCTAssertFalse(done.exists)
         app.terminate()
     }

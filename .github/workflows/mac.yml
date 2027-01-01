@@ -1,0 +1,32 @@
+name: mac
+# 借一台 Mac，用真的鼠标、键盘试电脑上的岛（host/try/真手-mac.py）。推 mac 分支才跑；没过也不算失败，免得给人发邮件
+on: { push: { branches: [mac] } }
+permissions: { contents: write }
+concurrency: { group: mac, cancel-in-progress: true }
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }      # 装别人的东西之前，机器上不留推代码的钥匙
+      - uses: actions/setup-go@v5
+        with: { go-version: '1.27', cache-dependency-path: host/go.sum }
+      - name: 试
+        continue-on-error: true
+        timeout-minutes: 12
+        working-directory: host
+        run: |
+          mkdir -p try/out
+          ( go vet . && go build -trimpath -ldflags "-s -w" -o try/yowo . ) > try/out/log.txt 2>&1 || exit 0
+          mkdir -p try/app && bash ../tools/mac.sh "$PWD/try/app" >> try/out/log.txt 2>&1
+          python3 -m venv /tmp/v && /tmp/v/bin/pip install -q pyobjc-framework-Quartz pyobjc-framework-Cocoa >> try/out/log.txt 2>&1
+          defaults write -g AppleLanguages '(zh-Hans-CN, en-US)'
+          defaults write com.apple.TextEdit NSShowAppCentricOpenPanelInsteadOfUntitledFile -bool false
+          cd try && /tmp/v/bin/python -u 真手-mac.py >> out/log.txt 2>&1
+      - name: 结果
+        if: always()
+        run: |
+          cd host/try/out && git init -q -b r && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "${{ github.sha }}" --allow-empty
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" r:mac-1 || true

@@ -106,9 +106,12 @@ def hands():
             k.nub(); w1 = Watch()
             for env in (None, {x: y for x, y in os.environ.items() if x.upper() in PLAIN}):      # 这台机器自己跑一条要多久
                 at = time.time(); subprocess.run(['powershell', '-NoProfile', '-NonInteractive', '-Command', 'Get-ChildItem .'], capture_output=True, stdin=subprocess.DEVNULL, env=env, cwd=k.data, creationflags=0x08000000); print('直接跑一条', '原样' if env is None else '只留后台给的那些', f'{time.time() - at:.1f} 秒')
-            with w1: click(*k.at('#l-nub')); k.see('write'); time.sleep(.5); say('看看资料'); at = time.time(); vk(13); k.see('permit', 100); print(f'到等点头用了 {time.time() - at:.1f} 秒'); [print('  ', e['at'][11:23], e['kind'], e['text'][:50]) for e in json.load(open(k.data + r'\state.json', encoding='utf-8'))['events'][-6:]]; print('  AI', [x[:60] for x in open(k.room + r'\ai.log', encoding='utf-8').read().splitlines()[-3:]]); shot('等点头'); k.hit('#l-permit .yes'); k.paper(100)
+            with w1: click(*k.at('#l-nub')); k.see('write'); time.sleep(.5); say('看看资料'); at = time.time(); vk(13); k.see('permit', 100); print(f'到等点头用了 {time.time() - at:.1f} 秒'); [print('  ', e['at'][11:23], e['kind'], e['text'][:50]) for e in json.load(open(k.data + r'\state.json', encoding='utf-8'))['events'][-6:]]; print('  AI', [x[:60] for x in open(k.room + r'\ai.log', encoding='utf-8').read().splitlines()[-3:]]); shot('等点头'); click(120, 500); time.sleep(.6); k.p.js('folded.clear();settle()'); k.see('permit'); k.hit('#l-permit .yes'); k.ok(until(lambda: front() == 'Taker', 4), '点完「允许」，焦点还给刚才的程序：' + front()); k.paper(100)
             k.ok(not w1.black(), '它跑命令的时候不冒黑窗口：' + str(w1.black()))
-        for n, f in (('焦点', focus), ('拖出去', give), ('拖到桌面', desktop), ('拖进来', bring), ('单子', pick), ('点到后面', through), ('跑命令', black), ('全屏', full)): part(k, n, f)
+        def again():
+            k.wait(lambda: not J('now.tasks.some(live)'), 60, '前面的做完'); J('for(const x of now.tasks)if(x.run)tucked.add(x.run.id);put(null);settle()'); time.sleep(1); click(*k.at('#l-tuck .plus' if k.st()['view'] == 'tuck' else '#l-nub')); k.see('write'); time.sleep(.5); say('现在几点'); vk(13); k.see('tell', 30); time.sleep(.6); shot('答案')
+            k.hit('#l-tell .two button:nth-child(2)'); time.sleep(1.5); k.ok(k.st()['view'] == 'talk', '点「接着做」打开，不又收起来：' + k.st()['view']); say('再说说'); time.sleep(.3); k.ok(J('more.value') == '再说说', '打开就能接着说：' + J('more.value')); shot('接着说'); J("more.value='';grow(more)"); vk(0x1B)
+        for n, f in (('焦点', focus), ('拖出去', give), ('拖到桌面', desktop), ('拖进来', bring), ('单子', pick), ('点到后面', through), ('跑命令', black), ('接着做', again), ('全屏', full)): part(k, n, f)
         subprocess.run(['taskkill', '/T', '/F', '/PID', str(t.pid)], capture_output=True)
 def typing():      # 中文输入法：打着字，候选窗出来，岛不能收
     with Hands('输入法', real=True, hands=True) as k:
