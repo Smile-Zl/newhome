@@ -7,7 +7,7 @@ struct SyncWorksTests {
     /// 一台设备：真的账本，连着假的 iCloud。应用只是内存里的几份，跟 Home 里那一趟一样走
     final class Rig {
         let name: String, dir = SyncMemoryTests.tmp(), desk: SyncDesk
-        var apps: [UUID: Sync.Work] = [:], at: [UUID: Date] = [:], bin = Set<UUID>(), open = Set<UUID>()
+        var apps: [UUID: Sync.Work] = [:], based: [UUID: String] = [:], at: [UUID: Date] = [:], bin = Set<UUID>(), open = Set<UUID>()
         init(_ name: String, _ wire: SyncFake) throws {
             self.name = name
             desk = SyncDesk(book: try SyncBook(dir.appending(path: "sync/apps.sqlite")), shelf: Shelf(dir.appending(path: "chats")), wire: wire)
@@ -18,6 +18,7 @@ struct SyncWorksTests {
             var step = 0
             func at0() throws { step += 1; if step == stop { throw Sync.Snag.broken } }
             let book = desk.book
+            try await book.landedWorks(based)
             if try await book.meta("primed") == nil { try await desk.pullWorks(); try await book.set("primed", "1") }
             try at0()
             for id in bin { try await book.noteWork(id, nil, at: .now) }
@@ -37,7 +38,7 @@ struct SyncWorksTests {
                     continue
                 }
                 guard apps[id] == nil || apps[id]?.mark == n.face, let w = Sync.work(n.op.body) else { continue }
-                apps[id] = w
+                (apps[id], based[id]) = (w, n.op.tag)
                 try at0()
                 try await book.laidWork(id, tag: n.op.tag, mark: w.mark)
             }
@@ -236,6 +237,35 @@ struct SyncWorksTests {
         c.apps[id] = Self.work("喝水", "<p>一</p>", ["items": #"["1","甲"]"#, "x": "0"])
         for r in [c, a, b, c] { try await r.settle() }
         for r in [a, b, c] { #expect(r.names == ["喝水（冲突副本）"], "\(r.name)：\(r.names)") }
+    }
+
+    /// 放进去了、没来得及记账就被关掉，又接着改：是照着放进去的那份改的。两台各删各的、见过的不一样：几台还是一个说法
+    @Test func interruptedLandings() async throws {
+        let wire = SyncFake(), a = try Rig("甲", wire), b = try Rig("乙", wire), c = try Rig("丙", wire), id = UUID()
+        a.apps[id] = Self.work("喝水", "<p>一</p>", ["items": #"["1"]"#, "x": "0"])
+        for r in [a, b] { try await r.settle() }
+        a.change(id) { $0.data["items"] = #"["1","甲"]"# }
+        try await a.settle()
+        b.change(id) { $0.data["items"] = #"["1","乙"]"# }
+        try await b.settle()
+        // 甲输了，正要换成乙那份：换好了，没记账就被关掉；开着又记了一笔
+        for _ in 0..<6 where a.apps[id]?.data["items"] != #"["1","乙"]"# { do { try await a.pass(stop: 4) } catch is Sync.Snag {} }      // 第四步就是刚放进去一个
+        a.change(id) { $0.data["items"] = #"["1","乙","又记"]"# }
+        for r in [a, b, a] { try await r.settle() }
+        for r in [a, b] { #expect(r.names == ["喝水", "喝水（冲突副本）"] && r.apps[id]?.data["items"] == #"["1","乙","又记"]"# && r.apps.first { $0.key != id }?.value.data["items"] == #"["1","甲"]"#, "\(r.name)：\(r.apps.values.map(\.data))") }
+        // 乙丙各删各的：丙见过的那份乙没见过
+        try await c.settle()
+        c.change(id) { $0.data["items"] = #"["1","乙","又记","丙"]"# }
+        try await c.settle()
+        try await a.settle()
+        for r in [c, b] { r.apps[id] = nil; r.bin = [id] }
+        try await c.settle()
+        for r in [b, a, c, b, a, c] { try await r.settle() }
+        #expect(a.marks == b.marks && b.marks == c.marks, "\(a.names) \(b.names) \(c.names)")
+        let ops = await wire.ops
+        for r in [a, b, c] { try await r.settle() }
+        let now = await wire.ops
+        #expect(now == ops)
     }
 
     /// 随机折腾：做、改代码、记一笔、改开关、删、开着、断网、做到一半被关。最后都连上：几台一样；记过的每一笔都在哪一份里，除非看见过它的人把那个应用删了

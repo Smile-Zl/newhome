@@ -37,7 +37,10 @@ nonisolated extension Sync {
     }
     /// 删掉的时候见过哪几份：从旧备份来的、跟它们一样的，也算删掉的，不当成别处的新改动
     static func grave(_ line: [String]) -> String { write(["seen": line]) }
-    static func buried(_ o: Op, _ w: Work?) -> Bool { o.dead && w.map { ((try? JSONDecoder().decode([String: [String]].self, from: Data(o.body.utf8)))?["seen"] ?? []).contains($0.mark) } == true }
+    static func graved(_ o: Op) -> [String] { (try? JSONDecoder().decode([String: [String]].self, from: Data(o.body.utf8)))?["seen"] ?? [] }
+    static func buried(_ o: Op, _ w: Work?) -> Bool { o.dead && w.map { graved(o).contains($0.mark) } == true }
+    /// 两条都是「删了」：p 见过的包不包得住 q 见过的
+    static func covers(_ p: Op, _ q: Op) -> Bool { Set(graved(q)).isSubset(of: graved(p)) && q.born.split(separator: ",").allSatisfy { knows(p, String($0)) } }
 
     /// 两台各改了各的，合成一份。base：两边都是从它改过来的。只有一边改过的照改过的；开关、时间这种两边都改了，后改的算；
     /// 一串记录、一段字两边都改了：合不了，回 nil。later：a 是后改的
@@ -194,6 +197,14 @@ extension SyncBook {
         }
     }
 
+    /// 已经放进本机、没来得及记账就被关掉的：先补上。不补的话，接着在上面改的会被当成照着放以前那份改的。based：本机每个应用上回是照哪一条放的
+    func landedWorks(_ based: [UUID: String]) throws {
+        for r in try db.rows("SELECT id, tag FROM nodes WHERE kind='A' AND applied=0 AND dead=0") {
+            guard let id = r["id"].s.flatMap(UUID.init(uuidString:)), let tag = r["tag"].s, based[id] == tag, let n = try work(id) else { continue }
+            try laidWork(id, tag: tag, mark: Sync.work(n.op.body)?.mark)
+        }
+    }
+
     /// 这台上没有、也没人点过删除：照账上的再放一遍
     func missingWorks(here: Set<UUID>) throws {
         for r in try db.rows("SELECT id FROM nodes WHERE kind='A' AND placed=1 AND dead=0") {
@@ -216,9 +227,21 @@ extension SyncBook {
                 let a = o.op.dead ? nil : Sync.work(o.op.body), b = r.dead ? nil : Sync.work(r.body)
                 guard r.dead || b != nil else { continue }
                 var win = (r.stamp, r.tag) > (o.op.stamp, o.op.tag)      // 一模一样的两条：留晚的那条
-                if o.op.dead != r.dead || a?.mark != b?.mark, r.stamp != o.op.stamp {
-                    if Sync.knows(r, o.op.stamp) || Sync.buried(r, a) { win = true } else if Sync.knows(o.op, r.stamp) || Sync.buried(o.op, b) { win = false } else {      // 各改了各的
-                        let later = o.op.stamp > r.stamp, all = Sync.known(o.op.born, o.op.stamp, r.born, r.stamp)
+                let all = Sync.known(o.op.born, o.op.stamp, r.born, r.stamp)
+                /// 还是删了，另写一条：两边见过的都记上。光留着自己这条的话，别的设备不知道它见过哪些，会各说各的
+                func rest(_ seen: [String]) throws {
+                    n.was.append(r.tag)
+                    turn(&n, Sync.grave(seen), dead: true, clock.tick(), knowing: all)
+                    n.applied = !n.placed
+                    try write(n)
+                }
+                if o.op.dead, r.dead {      // 两台各删各的
+                    let mine = Sync.covers(o.op, r), theirs = Sync.covers(r, o.op)
+                    guard mine || theirs else { try rest(Sync.union(Sync.graved(o.op), Sync.graved(r))); continue }
+                    if mine != theirs { win = theirs }
+                } else if o.op.dead != r.dead || a?.mark != b?.mark, r.stamp != o.op.stamp {
+                    if Sync.knows(r, o.op.stamp) || Sync.buried(r, a) { win = true } else if Sync.knows(o.op, r.stamp) { win = false } else if Sync.buried(o.op, b) { try rest(Sync.graved(o.op)); continue } else {      // 各改了各的
+                        let later = o.op.stamp > r.stamp
                         var both = a ?? b      // 一边删了、一边有它没见过的改动：留着
                         if let a, let b { both = Sync.merge(a, b, base: try base(r.id, a, b), later: later) }
                         if let both {
@@ -332,10 +355,10 @@ extension Home {
                     if !things.contains(where: { $0.root == t.root }) { try await book.laidWork(id, tag: n.op.tag, mark: nil) }
                     continue
                 }
-                guard put(w, id, over: t, sameCode: now.code == w.code) else { continue }
+                guard put(w, id, n.op.tag, over: t, sameCode: now.code == w.code) else { continue }
             } else {
                 guard let w else { try await book.laidWork(id, tag: n.op.tag, mark: nil); continue }
-                guard put(w, id, over: nil, sameCode: false) else { continue }
+                guard put(w, id, n.op.tag, over: nil, sameCode: false) else { continue }
             }
             SyncDeck.shared.works[id] = nil
             guard let made = things.last(where: { $0.uid == id.uuidString }), let now = await snapshot(made) else { continue }
@@ -343,12 +366,13 @@ extension Home {
         }
     }
 
-    /// 换上收来的这一份。代码变了的接成新的一版，以前的还在「历史版本」里。回存成了没有
-    private func put(_ w: Sync.Work, _ uid: UUID, over t: Thing?, sameCode: Bool) -> Bool {
+    /// 换上收来的这一份。代码变了的接成新的一版，以前的还在「历史版本」里。回存成了没有。
+    /// 都是先写数据、后写清单，清单上记着是照哪一条放的（tag）：写到一半、没记账就被关掉，都认得出放没放成
+    private func put(_ w: Sync.Work, _ uid: UUID, _ tag: String, over t: Thing?, sameCode: Bool) -> Bool {
         var icon = w.icon
         if let i = icon, i.hasPrefix("pic:") { let got = unpacked(i); guard got.ok else { return false }; icon = got.mark }
         if sameCode, let t {
-            guard keepThings({ all in for i in all.indices where all[i].root == t.root { (all[i].icon, all[i].tint) = (icon, w.tint) } }), stash.restore(t.root, w.data) else { return false }
+            guard stash.restore(t.root, w.data), keepThings({ all in for i in all.indices where all[i].root == t.root { (all[i].icon, all[i].tint, all[i].based) = (icon, w.tint, tag) } }) else { return false }
             reshoot(t.root)
             return true
         }
@@ -363,13 +387,13 @@ extension Home {
                 try c.write(to: u, atomically: true, encoding: .utf8)
             }
         } catch { return false }
-        guard stash.restore(root, w.data) else { return false }      // 数据先写、清单后写：半路被关掉，新装的那个还看不见，不会拿空数据打开
+        guard stash.restore(root, w.data) else { return false }
         if t == nil { stash.arrived(root) }
         var name = t?.name ?? w.name, n = 1
         while t == nil, things.contains(where: { $0.name == name }) { n += 1; name = "\(w.name) \(n)" }      // 名字是 AI 认应用的办法，不能重
         var date = Date(timeIntervalSince1970: w.date)
         if let last = things.last(where: { $0.root == root })?.date, last >= date { date = last.addingTimeInterval(0.001) }
-        let one = Thing(id: id, root: root, name: name, scene: false, date: date, icon: icon, tint: w.tint, uid: uid.uuidString, called: name == w.name ? nil : w.name)
+        let one = Thing(id: id, root: root, name: name, scene: false, date: date, icon: icon, tint: w.tint, uid: uid.uuidString, called: name == w.name ? nil : w.name, based: tag)
         guard keepThings({ all in
             for i in all.indices where all[i].root == root { (all[i].icon, all[i].tint) = (icon, w.tint) }
             all.insert(one, at: t == nil ? all.firstIndex { $0.date > one.date } ?? all.count : all.count)      // 头一回过来的几十个旧应用，照日子插进去，不顶到最前面
@@ -386,6 +410,7 @@ extension Home {
             guard try await book.meta("me") == nil, try await desk.wire.ready(fresh: true) == me else { throw Sync.Snag.account }
             try await book.set("me", me)
         }
+        try await book.landedWorks(Dictionary(things.compactMap { t in t.uid.flatMap(UUID.init(uuidString:)).flatMap { u in t.based.map { (u, $0) } } }, uniquingKeysWith: { $1 }))
         if try await book.meta("primed") == nil {      // 头一回先收：早就删掉的，才不会从旧备份里又传回去
             try await desk.pullWorks()
             try await book.set("primed", "1")

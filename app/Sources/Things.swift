@@ -15,6 +15,7 @@ nonisolated struct Thing: Codable, Identifiable, Hashable, Sendable {
     var tint: String? = nil      // 图标底色 #RRGGBB
     var uid: String? = nil       // 几台设备都认的编号（同步用，见 SyncWorks）；以前做的没有，头一回同步时算一个
     var called: String? = nil    // 别的设备上叫什么：名字跟这台上的重了、这里改叫「X 2」的才有
+    var based: String? = nil     // 上回是照收来的哪一条放的（见 SyncWorks 的 landedWorks）
 }
 
 nonisolated struct Box: Sendable {
@@ -983,7 +984,7 @@ extension Home {
             guard found.size <= Carried.inPage else { return "「\(found.name)」太大（超过 2MB），应用一次装不下，现在还倒不进去" }
             carry = found.id
         }
-        let t = Thing(id: id, root: old?.root ?? id, name: name, scene: (d["kind"] as? String).map { $0 == "background" } ?? old?.scene ?? false, date: .now, carry: carry, icon: icon ?? old?.icon, tint: tint ?? old?.tint, uid: old == nil ? UUID().uuidString : old?.uid, called: old?.called)
+        let t = Thing(id: id, root: old?.root ?? id, name: name, scene: (d["kind"] as? String).map { $0 == "background" } ?? old?.scene ?? false, date: .now, carry: carry, icon: icon ?? old?.icon, tint: tint ?? old?.tint, uid: old == nil ? UUID().uuidString : old?.uid, called: old?.called, based: old?.based)
         do {
             try FileManager.default.createDirectory(at: box.home, withIntermediateDirectories: true)
             try html.write(to: box.page(id), atomically: true, encoding: .utf8)
