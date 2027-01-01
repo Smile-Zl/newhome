@@ -67,6 +67,31 @@ import WebKit
     func frozen(_ root: Int) -> [String: String]? { (try? Data(contentsOf: ice(root))).flatMap { try? JSONDecoder().decode([String: String].self, from: $0) } }
     func freeze(_ root: Int, _ s: [String: String]) -> Bool { write(s, to: ice(root)) }
 
+    /// 别的设备上改过的要换上来：数据和清单是两个文件，写到一半被关掉，就成了新数据配旧代码，接着在上面改的会算错。
+    /// 先把原来的留一份，都写好了再扔；没写成，或者下次打开时见它还在，就换回去。tag：照哪一条换的
+    private struct Brace: Codable { var tag: String, data: [String: String], ice: [String: String]? }
+    private func brace(_ root: Int) -> URL { box.home.appending(path: "data/\(root).brace.json") }
+    func brace(_ root: Int, _ tag: String) -> Bool {
+        guard let s = sure(root), let d = try? JSONEncoder().encode(Brace(tag: tag, data: s, ice: frozen(root))) else { return false }
+        return (try? FileManager.default.createDirectory(at: brace(root).deletingLastPathComponent(), withIntermediateDirectories: true)) != nil && (try? d.write(to: brace(root), options: .atomic)) != nil
+    }
+    func unbrace(_ root: Int, landed: Bool) {
+        if !landed, let b = (try? Data(contentsOf: brace(root))).flatMap({ try? JSONDecoder().decode(Brace.self, from: $0) }) {
+            guard restore(root, b.data) else { return }      // 这会儿写不进去：留着，下次打开再换
+            if let i = b.ice { guard freeze(root, i) else { return } } else { try? FileManager.default.removeItem(at: ice(root)) }
+        }
+        try? FileManager.default.removeItem(at: brace(root))
+    }
+    /// 打开时：上回换到一半的换回去
+    func mend(_ landed: (Int, String) -> Bool) {
+        let dir = box.home.appending(path: "data")
+        for f in (try? FileManager.default.contentsOfDirectory(atPath: dir.path(percentEncoded: false))) ?? [] where f.hasSuffix(".brace.json") {
+            guard let root = Int(f.dropLast(11)) else { continue }
+            let b = (try? Data(contentsOf: dir.appending(path: f))).flatMap { try? JSONDecoder().decode(Brace.self, from: $0) }
+            unbrace(root, landed: b.map { landed(root, $0.tag) } ?? true)
+        }
+    }
+
     /// 只看不动：试跑用，碰到读不懂的也不挪
     func peek(_ root: Int) -> [String: String] {
         held[root] ?? (try? Data(contentsOf: box.data(root))).flatMap { try? JSONDecoder().decode([String: String].self, from: $0) } ?? [:]
@@ -247,7 +272,7 @@ import WebKit
         held[root] = nil; used[root] = nil; dirty.remove(root); warned.remove(root); pages[root] = nil
         let dir = box.data(root).deletingLastPathComponent(), name = "\(root).json"
         Box.disk.async {
-            for f in (try? FileManager.default.contentsOfDirectory(atPath: dir.path(percentEncoded: false))) ?? [] where f == name || f.hasPrefix(name + ".bad") || f == "\(root).scene.json" {
+            for f in (try? FileManager.default.contentsOfDirectory(atPath: dir.path(percentEncoded: false))) ?? [] where f == name || f.hasPrefix(name + ".bad") || ["\(root).scene.json", "\(root).brace.json"].contains(f) {
                 try? FileManager.default.removeItem(at: dir.appending(path: f))
             }
         }

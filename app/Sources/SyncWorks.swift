@@ -325,21 +325,22 @@ extension Home {
 
     /// 现在什么样。读不全的、读的这会儿又变了的回 nil：不当成空的，也不拿旧代码配新数据
     private func snapshot(_ t: Thing) async -> Sync.Work? {
-        guard let s = t.scene ? iced(t) : await contents(t), things.last(where: { $0.root == t.root })?.id == t.id, t.scene || stash.sure(t.root) == s,
+        guard let s = t.scene ? await iced(t) : await contents(t), things.last(where: { $0.root == t.root })?.id == t.id, t.scene || stash.sure(t.root) == s,
               let html = try? String(contentsOf: box.page(t.id), encoding: .utf8), let files = box.whole(t.id), let icon = packed(t.icon) else { return nil }
         return Sync.Work(name: t.called ?? t.name, icon: icon.isEmpty ? nil : icon, tint: t.tint, made: first(t.root).timeIntervalSince1970, date: t.date.timeIntervalSince1970, html: html, files: files, carry: t.carry, data: s, scene: t.scene ? true : nil)
     }
     /// 背景带着走的那份数据。这一版以前就改成了背景的没冻过：这会儿冻一份
-    private func iced(_ t: Thing) -> [String: String]? {
+    private func iced(_ t: Thing) async -> [String: String]? {
         if let s = stash.frozen(t.root) { return s }
         guard things.contains(where: { $0.root == t.root && !$0.scene }) else { return [:] }      // 一直是背景
-        guard let s = stash.sure(t.root), stash.freeze(t.root, s) else { return nil }
+        guard let s = await contents(t), stash.freeze(t.root, s) else { return nil }
         return s
     }
-    /// 收来的数据放进去。背景自己存的不动，只盖跟着来的那几项
-    private func pour(_ w: Sync.Work, _ root: Int) -> Bool {
+    /// 收来的数据放进去。背景自己存的不动，只换跟着来的那几项（别处拿掉了的，这里也拿掉）
+    private func pour(_ w: Sync.Work, _ root: Int, over t: Thing?) -> Bool {
         guard w.scene == true else { return stash.restore(root, w.data) }
-        return stash.freeze(root, w.data) && (w.data.isEmpty || stash.restore(root, (stash.sure(root) ?? [:]).merging(w.data) { $1 }))
+        let old = stash.frozen(root) ?? [:], mine = t?.scene == true ? (stash.sure(root) ?? [:]).filter { old[$0.key] == nil } : [:]
+        return stash.freeze(root, w.data) && stash.restore(root, mine.merging(w.data) { $1 })
     }
     /// 正开着、正要打开的。铺着的背景不算：它一直开着，换上来的又是另一版，碍不着它
     private func inUse(_ t: Thing) -> Bool { stash.open(t.root) || playing?.root == t.root || playNext?.thing.root == t.root }
@@ -391,7 +392,10 @@ extension Home {
                     if !things.contains(where: { $0.root == t.root }) { try await book.laidWork(id, tag: n.op.tag, mark: nil) }
                     continue
                 }
-                guard put(w, id, n.op.tag, over: t, sameCode: now.code == w.code) else { continue }
+                guard stash.brace(t.root, n.op.tag) else { continue }
+                let done = put(w, id, n.op.tag, over: t, sameCode: now.code == w.code)
+                stash.unbrace(t.root, landed: done)
+                guard done else { continue }
             } else {
                 guard let w else { try await book.laidWork(id, tag: n.op.tag, mark: nil); continue }
                 guard put(w, id, n.op.tag, over: nil, sameCode: false) else { continue }
@@ -408,7 +412,7 @@ extension Home {
         var icon = w.icon
         if let i = icon, i.hasPrefix("pic:") { let got = unpacked(i); guard got.ok else { return false }; icon = got.mark }
         if sameCode, let t {
-            guard pour(w, t.root), keepThings({ all in for i in all.indices where all[i].root == t.root { (all[i].icon, all[i].tint, all[i].based) = (icon, w.tint, tag) } }) else { return false }
+            guard pour(w, t.root, over: t), keepThings({ all in for i in all.indices where all[i].root == t.root { (all[i].icon, all[i].tint, all[i].based) = (icon, w.tint, tag) } }) else { return false }
             reshoot(t.root)
             return true
         }
@@ -423,7 +427,7 @@ extension Home {
                 try c.write(to: u, atomically: true, encoding: .utf8)
             }
         } catch { return false }
-        guard pour(w, root) else { return false }
+        guard pour(w, root, over: t) else { return false }
         if t == nil { stash.arrived(root) }
         var name = t?.name ?? w.name, n = 1
         while t == nil, things.contains(where: { $0.name == name }) { n += 1; name = "\(w.name) \(n)" }      // 名字是 AI 认应用的办法，不能重

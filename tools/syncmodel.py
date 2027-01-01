@@ -287,10 +287,10 @@ class Rig:
                 if cur and cur.mark!=n.face and n.face: continue
                 s.apps.pop(id,None); at(); b.laid(id,n.op.tag,None); continue
             if cur and cur.mark!=n.face: continue
-            new=n.op.body.cp()
-            if new.scene:      # 背景自己存的各台是各台的：只盖跟着来的那几项
-                if id in s.apps: new.data={**s.apps[id].data,**new.data}
-                s.frozen[id]=dict(n.op.body.data)
+            new=n.op.body.cp(); had=s.apps.get(id); old=s.frozen.get(id,{})      # App 里分三步写（冻住的、数据、清单），先留了底：没写完的换回去（Stash.brace），所以这里当成一步
+            if new.scene: s.frozen[id]=dict(n.op.body.data)
+            if new.scene and had and had.scene:      # 背景自己存的各台是各台的：只换跟着来的那几项（别处拿掉了的，这里也拿掉）
+                new.data={**{k:v for k,v in had.data.items() if k not in old},**new.data}
             s.apps[id]=new; s.based[id]=n.op.tag; at(); b.laid(id,n.op.tag,n.op.body.mark)
         at(); s.push()
     def settle(s):
@@ -301,7 +301,7 @@ class Rig:
 def add(x,w):
     l=json.loads(x) if x else []; return json.dumps(l+[w],ensure_ascii=False)
 def run(seed,steps=60,rigs=3,trace=False):
-    g=random.Random(seed); T[0]=1000000; wire=Wire(random.Random(seed+1)); R=[Rig('abc'[i],wire) for i in range(rigs)]; n=0; words=set(); gone=set(); ids=0
+    g=random.Random(seed); T[0]=1000000; wire=Wire(random.Random(seed+1)); R=[Rig('abc'[i],wire) for i in range(rigs)]; n=0; words=set(); gone=set(); dead=set(); ids=0
     def say(*a):
         if trace: print(*a)
     for _ in range(steps):
@@ -309,7 +309,13 @@ def run(seed,steps=60,rigs=3,trace=False):
         if k<2 and len(L)<3: ids+=1; i=f'A{ids}'; r.apps[i]=Work(f'应用{ids}',f'h{n}',{'items':add(None,w),'x':'0'},n); r.at[i]=when; words.add(w); say(r.name,'做',i,w)
         elif 2<=k<7 and bg: r.apps[id].data['live']=str(n)      # 背景自己存的
         elif 2<=k<7 and id: a=r.apps[id].cp(); a.data['items']=add(a.data.get('items'),w); r.apps[id]=a; r.at[id]=when; words.add(w); say(r.name,'记',id,w,'开着' if id in r.open else '')
-        elif k==7 and id and not bg: a=r.apps[id].cp(); a.data['x']=str(n); r.apps[id]=a; r.at[id]=when; say(r.name,'开关',id,n)
+        elif k==7 and id and not bg:
+            a=r.apps[id].cp()
+            ks=[x for x in a.data if x[0]=='k']
+            if ks and g.random()<.4: x=g.choice(ks); a.data.pop(x); dead.add(x); say(r.name,'拿掉',id,x)
+            elif g.random()<.5: a.data[f'k{n}']='1'; say(r.name,'加一项',id,f'k{n}')
+            else: a.data['x']=str(n); say(r.name,'开关',id,n)
+            r.apps[id]=a; r.at[id]=when
         elif k==8 and id: a=r.apps[id].cp(); a.html,a.date=('S' if bg else 'h')+str(n),n; r.apps[id]=a; r.at[id]=when; say(r.name,'代码',id,n)
         elif k in(17,18) and id and id not in r.open: a=r.apps[id].cp(); a.html,a.date=('h' if bg else 'S')+str(n),n; r.frozen[id]=dict(a.data); r.apps[id]=a; r.at[id]=when; say(r.name,'改回应用' if bg else '改成背景',id,n)
         elif k==9 and id and g.random()<.4:
@@ -339,6 +345,9 @@ def run(seed,steps=60,rigs=3,trace=False):
     here=set(); 
     for w in R[0].apps.values(): here|=set(json.loads(w.data.get('items','[]')))
     if words-gone-here: bad.append('丢了'+str(sorted(words-gone-here)))
+    if len(R[0].apps)==ids and not gone:      # 没有另存的副本（副本里本来就是旧样子）
+        again={x for w in R[0].apps.values() for x in w.data}&dead
+        if again: bad.append('又冒出来'+str(sorted(again)))
     ops=set(wire.ops)
     for r in R+R: r.settle()
     if set(wire.ops)!=ops: bad.append('停不下来')

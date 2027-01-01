@@ -497,6 +497,8 @@ import UserNotifications
             guard let self, let t = things.last(where: { $0.root == root }) else { return }
             if playing?.root == root { unsavedApp = t.name } else { flash(String(localized: "未能保存「\(t.name)」的数据，请检查存储空间")) }
         }
+        let all = things
+        stash.mend { root, tag in all.contains { $0.root == root && $0.based == tag } }      // 别的设备上改过的、上回换到一半就被关掉的：换回原来那份，待会儿重新换
         if let s = UserDefaults.standard.string(forKey: "removed.whole") {      // 上回删空了、还没来得及真删就被划掉
             UserDefaults.standard.removeObject(forKey: "removed.whole")
             if let gone = UUID(uuidString: s), entries.contains(where: { $0.id == gone }) { drop(gone) }

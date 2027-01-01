@@ -988,6 +988,7 @@ extension Home {
             carry = found.id
         }
         let t = Thing(id: id, root: old?.root ?? id, name: name, scene: (d["kind"] as? String).map { $0 == "background" } ?? old?.scene ?? false, date: .now, carry: carry, icon: icon ?? old?.icon, tint: tint ?? old?.tint, uid: old == nil ? UUID().uuidString : old?.uid, called: old?.called, based: old?.based)
+        if let old, !old.scene, t.scene, await contents(old) == nil { return Stash.notMoved }      // 应用改成背景：早先存在浏览器里的先搬过来，待会儿要冻住一份
         do {
             try FileManager.default.createDirectory(at: box.home, withIntermediateDirectories: true)
             try html.write(to: box.page(id), atomically: true, encoding: .utf8)

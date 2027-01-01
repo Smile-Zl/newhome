@@ -938,6 +938,22 @@ struct SyncTests {
             #expect(await home.make(["name": "星空", "kind": "page", "html": page("昼")]).hasPrefix("做好了"))
             for _ in 0..<10 where a.apps[id]?.scene == true { await home.syncOnce(); try await a.pass() }
             #expect(a.apps[id]?.data == ["x": "1", "y": "2", "live": "9"])
+            // 这台改成背景、那台同时拿掉一样：改回应用不会又冒出来
+            #expect(await home.make(["name": "星空", "kind": "background", "html": page("夜二")]).hasPrefix("做好了"))
+            a.apps[id]?.data["live"] = nil
+            a.at[id] = .now
+            try await a.pass()
+            for _ in 0..<10 where a.apps[id]?.scene != true { await home.syncOnce(); try await a.pass() }
+            await home.syncOnce()
+            #expect(a.apps[id]?.data == ["x": "1", "y": "2"] && home.stash.state(t.root) == ["x": "1", "y": "2"] && home.stash.frozen(t.root) == ["x": "1", "y": "2"])
+            // 换到一半被关掉：下次打开换回原来的；已经换好、只是没来得及扔那份底的，不动
+            #expect(home.stash.brace(t.root, "甲") && home.stash.restore(t.root, ["z": "3"]) && home.stash.freeze(t.root, ["z": "3"]))
+            home.stash.mend { _, _ in false }
+            #expect(home.stash.state(t.root) == ["x": "1", "y": "2"] && home.stash.frozen(t.root) == ["x": "1", "y": "2"])
+            #expect(home.stash.brace(t.root, "乙") && home.stash.restore(t.root, ["x": "1", "y": "2", "z": "3"]))
+            home.stash.mend { root, tag in root == t.root && tag == "乙" }
+            home.stash.mend { _, _ in false }
+            #expect(home.stash.state(t.root)["z"] == "3")
             // 再改回背景、在那台删掉：这台也没了
             a.apps[id]?.scene = true
             a.at[id] = .now
