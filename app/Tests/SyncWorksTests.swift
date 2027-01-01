@@ -114,7 +114,7 @@ struct SyncWorksTests {
         b.change(id, at: at(6)) { $0.data["items"] = #"["1","2","3","乙"]"# }
         for r in [a, b, c, a, b, c] { try await r.settle() }
         for r in [a, b, c] {
-            #expect(r.apps[id]?.data["items"] == #"["1","2","3","乙"]"# && r.names == ["喝水", "喝水（冲突副本）"], "\(r.name)：\(r.names)")
+            #expect(r.apps[id]?.data["items"] == #"["1","2","3","乙"]"# && r.names == ["喝水", Sync.copied("喝水", doc: false)], "\(r.name)：\(r.names)")
             #expect(r.apps.values.first { $0.name != "喝水" }.map { $0.data["items"] == #"["1","2","3","甲"]"# && $0.html == "<p>二</p>" } == true)
             #expect(r.marks == a.marks)
         }
@@ -145,7 +145,7 @@ struct SyncWorksTests {
         b.apps = a.apps
         b.change(y) { $0.data = ["items": #"["1","2"]"#, "last": "20"] }
         for r in [a, b, a, b] { try await r.settle() }
-        #expect(a.marks == b.marks && a.names == ["一样的", "各记过的", "各记过的（冲突副本）"].sorted(), "\(a.names) \(b.names)")
+        #expect(a.marks == b.marks && a.names == ["一样的", "各记过的", Sync.copied("各记过的", doc: false)].sorted(), "\(a.names) \(b.names)")
         a.apps[x] = nil
         for _ in 0..<2 { try await a.settle() }
         #expect(a.marks == b.marks)
@@ -182,7 +182,7 @@ struct SyncWorksTests {
         try await b.settle()      // 乙后记的：在原处，甲那份另存
         a.open = [id]
         try await a.settle()
-        #expect(a.apps[id]?.data["items"] == #"["1","甲"]"# && a.names == ["喝水", "喝水（冲突副本）"], "开着的先不换，副本先到")
+        #expect(a.apps[id]?.data["items"] == #"["1","甲"]"# && a.names == ["喝水", Sync.copied("喝水", doc: false)], "开着的先不换，副本先到")
         for i in 1...3 {      // 开着接着记；关一下、又开
             a.change(id) { $0.data["items"] = Self.add($0.data["items"], "甲\(i)"); $0.data["x"] = "\(i)" }
             b.change(id) { $0.data["y"] = "\(i)" }
@@ -195,7 +195,7 @@ struct SyncWorksTests {
         a.open = []
         for r in [a, b, a, b, a] { try await r.settle() }
         for r in [a, b] {
-            #expect(r.names == ["喝水", "喝水（冲突副本）"] && r.marks == a.marks, "\(r.name)：\(r.names)")
+            #expect(r.names == ["喝水", Sync.copied("喝水", doc: false)] && r.marks == a.marks, "\(r.name)：\(r.names)")
             #expect(r.apps[id]?.data["items"] == #"["1","乙"]"# && r.apps[id]?.data["y"] == "3", "\(r.apps[id]?.data ?? [:])")
             #expect(r.apps.first { $0.key != id }?.value.data["items"] == #"["1","甲","甲1","甲2","甲3"]"#, "\(r.apps.values.map(\.data))")
         }
@@ -226,7 +226,7 @@ struct SyncWorksTests {
         }
         a.open = []
         for r in [a, b, a, b] { try await r.settle() }
-        for r in [a, b] { #expect(r.names == ["喝水", "喝水（冲突副本）"] && r.apps[id]?.data["items"] == #"["1","乙"]"# && r.apps.first { $0.key != id }?.value.data["items"] == #"["1","甲","甲1","甲2"]"#, "\(r.name)：\(r.apps.values.map(\.data))") }
+        for r in [a, b] { #expect(r.names == ["喝水", Sync.copied("喝水", doc: false)] && r.apps[id]?.data["items"] == #"["1","乙"]"# && r.apps.first { $0.key != id }?.value.data["items"] == #"["1","甲","甲1","甲2"]"#, "\(r.name)：\(r.apps.values.map(\.data))") }
         // 乙改开关，甲开着连记两笔
         b.change(id) { $0.data["x"] = "9" }
         try await b.settle()
@@ -245,7 +245,7 @@ struct SyncWorksTests {
         let c = try Rig("丙", wire)
         c.apps[id] = Self.work("喝水", "<p>一</p>", ["items": #"["1","甲"]"#, "x": "0"])
         for r in [c, a, b, c] { try await r.settle() }
-        for r in [a, b, c] { #expect(r.names == ["喝水（冲突副本）"], "\(r.name)：\(r.names)") }
+        for r in [a, b, c] { #expect(r.names == [Sync.copied("喝水", doc: false)], "\(r.name)：\(r.names)") }
     }
 
     /// 放进去了、没来得及记账就被关掉，又接着改：是照着放进去的那份改的。两台各删各的、见过的不一样：几台还是一个说法
@@ -261,7 +261,7 @@ struct SyncWorksTests {
         for _ in 0..<6 where a.apps[id]?.data["items"] != #"["1","乙"]"# { do { try await a.pass(stop: 4) } catch is Sync.Snag {} }      // 第四步就是刚放进去一个
         a.change(id) { $0.data["items"] = #"["1","乙","又记"]"# }
         for r in [a, b, a] { try await r.settle() }
-        for r in [a, b] { #expect(r.names == ["喝水", "喝水（冲突副本）"] && r.apps[id]?.data["items"] == #"["1","乙","又记"]"# && r.apps.first { $0.key != id }?.value.data["items"] == #"["1","甲"]"#, "\(r.name)：\(r.apps.values.map(\.data))") }
+        for r in [a, b] { #expect(r.names == ["喝水", Sync.copied("喝水", doc: false)] && r.apps[id]?.data["items"] == #"["1","乙","又记"]"# && r.apps.first { $0.key != id }?.value.data["items"] == #"["1","甲"]"#, "\(r.name)：\(r.apps.values.map(\.data))") }
         // 乙丙各删各的：丙见过的那份乙没见过
         try await c.settle()
         c.change(id) { $0.data["items"] = #"["1","乙","又记","丙"]"# }

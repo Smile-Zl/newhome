@@ -95,6 +95,9 @@ actor SyncBook {
             guard had?.op.dead != true else { return .same }      // 整段已经删了：等会儿放的时候处理
             let was = try lines(chat)
             var now = was
+            if let ids = try laying(chat), rows.contains(where: { ids.contains($0.id) }) {      // 上回写进了文件、没来得及记账就被关掉：先补上。不补的话，对方接着删掉其中一句，会当成从没放过、又补回来
+                for id in ids { if var n = now[id], !n.op.dead, !n.placed { (n.placed, n.face) = (true, Sync.print(n.op.body)); now[id] = n } }
+            }
             let doubt = try db.one("SELECT doubt FROM chats WHERE id=?", .text(chat.uuidString))?["doubt"].s
             let found = Sync.scan(rows, &now, chat: chat, &clock, sure: doubt == sig)
             guard found != .doubtful else {
@@ -129,9 +132,14 @@ actor SyncBook {
                 try write(Sync.Node(op: Sync.Op(kind: .talk, chat: chat, id: chat, tag: s, stamp: s, born: s, body: body), face: face, placed: true))
             }
             try db.run("INSERT INTO chats(id, sig) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET sig=excluded.sig, doubt=NULL", .text(chat.uuidString), .text(sig))
+            try lay(nil, chat)
             return found
         }
     }
+
+    /// 正要把哪几句头一回写进文件：写以前先记下，记完账划掉
+    private func laying(_ chat: UUID) throws -> Set<UUID>? { try meta("laying." + chat.uuidString).flatMap { try? JSONDecoder().decode(Set<UUID>.self, from: Data($0.utf8)) } }
+    func lay(_ ids: Set<UUID>?, _ chat: UUID) throws { try put("laying." + chat.uuidString, ids.flatMap { $0.isEmpty ? nil : Sync.write($0) }) }
 
     /// 对方点了删除整段：账上只留一条「删了」，里面每句的记录等着从 iCloud 上拿掉
     /// ids：点删除的时候文件里有哪几句
@@ -160,6 +168,7 @@ actor SyncBook {
         try db.run("UPDATE trash SET kind='T', id=chat WHERE kind='L' AND chat=?", .text(chat.uuidString))      // 本来等某一句传稳了才删的：改成等「删了」那条传稳
         try db.run("DELETE FROM nodes WHERE kind='L' AND chat=?", .text(chat.uuidString))
         try db.run("DELETE FROM chats WHERE id=?", .text(chat.uuidString))
+        try lay(nil, chat)
     }
 
     // MARK: 收
@@ -211,6 +220,7 @@ actor SyncBook {
             }
             for f in want { try db.run("INSERT INTO files(name, chat, up, want) VALUES(?,?,1,1) ON CONFLICT(name, chat) DO UPDATE SET want=1", .text(f), .text(chat.uuidString)) }
             try db.run("INSERT INTO chats(id, sig) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET sig=excluded.sig, doubt=NULL", .text(chat.uuidString), Val(sig))
+            try lay(nil, chat)
         }
     }
 

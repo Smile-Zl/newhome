@@ -397,6 +397,21 @@ struct SyncTests {
         #expect(d.shelf.gone(c) && d.entries.count == 1 && d.said(d.entries[0].id) == ["后来说的", "后来答的"])
     }
 
+    /// 收来的写进了文件、没来得及记账就被关掉，对方接着删了一句、改了一句：不会又补回来（tools/chatmodel.py 跑出来的）
+    @Test func deletedBeforeTheLedgerKnew() async throws {
+        let wire = SyncFake(), a = try Rig("甲", wire), b = try Rig("乙", wire), c = UUID(), all = [Self.l("一", 1), Self.l("二", mine: false, 2), Self.l("三", 3), Self.l("四", mine: false, 4), Self.l("五", 5)]
+        try a.save(c, all)
+        try await a.pass()
+        do { try await b.pass(stop: 2) } catch is Sync.Snag {}      // 收完是第一步，写好文件是第二步
+        #expect(b.said(c) == ["一", "二", "三", "四", "五"])
+        var now = b.lines(c)
+        now[1] = Self.l("二改过", mine: false, 2)
+        now.remove(at: 3)
+        try b.save(c, now)
+        for r in [b, a, b] { try await r.pass() }
+        for r in [a, b] { #expect(r.said(c) == ["一", "二改过", "三", "五"], "\(r.name)：\(r.said(c))") }
+    }
+
     /// 引用了一句，那句在别处忘掉了：这台待发的、存着的都不能再带着
     @Test func quotesForgetToo() async throws {
         let wire = SyncFake(), a = try Rig("甲", wire), b = try Rig("乙", wire), c = UUID(), x = Self.l("〔秘密〕")
@@ -696,7 +711,7 @@ struct SyncTests {
             defer { deck.close(); (deck.wire, deck.memoryWire, deck.appsWire) = (nil, nil, nil); try? FileManager.default.removeItem(at: dir) }
             (deck.wire, deck.memoryWire, deck.appsWire) = (SyncFake(), SyncFake(), wire)
             deck.open()
-            func page(_ s: String) -> String { "<!doctype html><html><head><meta name=viewport content='width=device-width'></head><body><p>\(s)</p></body></html>" }
+            func page(_ s: String) -> String { "<!doctype html><html><head><meta name=viewport content='width=device-width'></head><body><p style='padding:60px;font-size:40px'>\(s)</p></body></html>" }
             let id = UUID()
             a.apps[id] = Sync.Work(name: "喝水", icon: "drop", tint: "#5B8CFF", made: 1_798_000_000, date: 1_798_000_000, html: page("一"), files: ["app.js": "var a = 1"], data: ["items": #"["早上"]"#])
             try await a.pass()
