@@ -827,6 +827,7 @@ struct Trace: View {
             FileCard(name: name, uid: act.uid, far: bubble.far)
         } else if act.name == "make" {
             if let u = act.uid, let t = home.things.last(where: { $0.uid == u }) { Cover(thing: t) }
+            else if act.uid != nil, bubble.far { if act.result.hasPrefix("做好了") { Away(name: act.thing, icon: "square.grid.2x2").padding(12).card() } }      // 没过来、在别处删了的：不拿这台上同名的顶
             else if let r = act.root { if let t = home.things.last(where: { $0.root == r }) { Cover(thing: t) } }
             else if let t = home.made(act.thing), home.first(t.root) < (bubble.at ?? .now).addingTimeInterval(1800) { Cover(thing: t) }      // 说这句以后才做的同名应用，不是这一个（原来那个删掉了）
         } else if act.name == "change_data", act.result.hasPrefix("改好了") {

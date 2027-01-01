@@ -595,6 +595,10 @@ extension Home {
             if hidLife || lifeSeen { raw = ""; cut = true; veiled = veiled || i > last }
             if hidLife { lifeSeen = true }
             if !masks.isEmpty, masks[b.id.uuidString] != nil { raw = ""; cut = true; veiled = veiled || i >= last }      // 原样里也有盖住的字
+            for j in acts.indices where b.far && acts[j].name == "make_file" {      // 在别的设备上写的文档：这台上可能改了名，也可能没过来。不说清的话，接着改会改到同名的另一份
+                guard let n = Home.madeFile(acts[j].result) else { continue }
+                if let now = docURL(n, uid: acts[j].uid, far: true)?.lastPathComponent { acts[j].result = acts[j].result.replacing("「\(n)」", with: "「\(now)」", maxReplacements: 1) } else { acts[j].result += "（这份在对方的另一台设备上，这台没有）" }
+            }
             for j in acts.indices { if let t = acts[j].job?.told, !t.isEmpty { acts[j].result += t } }      // 交给电脑的那件做完了：接着聊时它知道结果
             // 找帮手没问成的那段：换了别家来接这段聊天，也不带过去（原来那家自己写的，给它看没关系）
             if b.by != me { for j in acts.indices where acts[j].name == "ask_ai" && !acts[j].result.hasPrefix(Home.answered) { acts[j] = acts[j].slim } }

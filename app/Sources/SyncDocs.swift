@@ -21,7 +21,7 @@ extension Home {
         docTags = all
         return true
     }
-    /// 刚写好的一份新文档：给个编号
+    /// 要写一份新文档：先给个编号再写字。反过来的话，写到一半被关掉，这份会没有编号，当成以前写的又多传一份
     func tagNew(_ name: String) { tag(name, DocTag(uid: UUID().uuidString)) }
 
     /// 以前写的没有编号：照名字算，从同一份备份来的两台算出来一样
@@ -56,10 +56,10 @@ extension Home {
     private var docs: [URL] { files().filter { Home.fileKinds.contains($0.pathExtension.lowercased()) } }
     /// 这台上有哪几份
     var docIDs: [UUID] { docs.map { docID($0.lastPathComponent) } }
-    var docBases: [UUID: String] { Dictionary(tags.compactMap { n, t in UUID(uuidString: t.uid).flatMap { u in t.based.map { (u, $0) } } }, uniquingKeysWith: { $1 }) }
+    var docBases: [UUID: String] { Dictionary(tags.filter { fileURL($0.key) != nil }.compactMap { n, t in UUID(uuidString: t.uid).flatMap { u in t.based.map { (u, $0) } } }, uniquingKeysWith: { $1 }) }
 
     private func readDoc(_ u: URL) -> Sync.Work? {
-        guard let d = try? Data(contentsOf: u), d.count < 3_000_000 else { return nil }
+        guard let d = try? Data(contentsOf: u) else { return nil }
         let name = u.lastPathComponent, at = ((try? FileManager.default.attributesOfItem(atPath: u.path(percentEncoded: false)))?[.modificationDate] as? Date ?? .now).timeIntervalSince1970
         return Sync.Work(name: tags[name]?.called ?? name, made: at, date: at, html: Home.unpack(d), doc: true)
     }
@@ -74,7 +74,7 @@ extension Home {
             guard !off() else { return }
             let a = try? FileManager.default.attributesOfItem(atPath: u.path(percentEncoded: false)), id = docID(u.lastPathComponent)
             let at = a?[.modificationDate] as? Date ?? .now, trace = "\(u.lastPathComponent)|\(at.timeIntervalSince1970)|\(a?[.size] ?? 0)"
-            guard deck.works[id] != trace, let w = readDoc(u) else { continue }
+            guard deck.works[id] != trace, (a?[.size] as? Int ?? 0) < 3_000_000, let w = readDoc(u) else { continue }
             try await book.noteWork(id, w, at: at)
             deck.works[id] = trace
         }
@@ -84,21 +84,20 @@ extension Home {
     func putDoc(_ w: Sync.Work, _ uid: UUID, _ op: String, face: String) -> String? {
         let ext = (w.name as NSString).pathExtension, new = Home.pack(w.html, ext)
         guard Home.fileKinds.contains(ext.lowercased()), !w.name.contains("/"), !w.name.contains("\\"), !w.name.hasPrefix(".") else { return nil }      // 名字是别处来的：出不了这个文件夹
-        let to: URL, name: String
+        let to: URL
+        func mark(_ n: String) -> Bool { tag(n, DocTag(uid: uid.uuidString, called: n == w.name ? nil : w.name, based: op)) }
         if let n = docName(uid, hint: w.name), let u = fileURL(n) {
             guard let now = readDoc(u), now.mark == face, let was = try? Data(contentsOf: u) else { return nil }      // 刚又改了：下一趟先记下来
-            (to, name) = (u, n)
-            guard was == new || trade(u, to: new, keeping: was) else { return nil }
+            to = u
+            guard was == new || trade(u, to: new, keeping: was), mark(n) else { return nil }      // 换字的：先写字、后记照哪一条放的。新来的反过来，先有编号
         } else {
             let gone = Set(Home.goneFiles), stem = (w.name as NSString).deletingPathExtension
             var n = w.name, k = 2
             while gone.contains(n) || Backup.exists(fileDir.appending(path: n)) { n = "\(stem) (\(k)).\(ext)"; k += 1 }
-            (to, name) = (fileDir.appending(path: n), n)
-            try? FileManager.default.createDirectory(at: fileDir, withIntermediateDirectories: true)
-            guard (try? new.write(to: to, options: .atomic)) != nil else { return nil }
+            to = fileDir.appending(path: n)
+            guard mark(n), (try? new.write(to: to, options: .atomic)) != nil else { return nil }
         }
         try? FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: w.date)], ofItemAtPath: to.path(percentEncoded: false))      // 列表照什么时候改的排
-        guard tag(name, DocTag(uid: uid.uuidString, called: name == w.name ? nil : w.name, based: op)) else { return nil }
         filesVersion += 1
         return readDoc(to)?.mark
     }

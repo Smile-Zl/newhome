@@ -95,9 +95,9 @@ extension Home {
         } else {
             do {
                 try fm.createDirectory(at: fileDir, withIntermediateDirectories: true)
+                tagNew(name)
                 try Home.pack(content, ext).write(to: fileDir.appending(path: name), options: .atomic)
             } catch { return "手机没地方存了" }
-            tagNew(name)
         }
         filesVersion += 1
         return "存好了「\(name)」，" + (over ? "原来那份换掉了，对方要换回去就写 back" : "对方在「作品」→「文档」里能预览、编辑、分享")
@@ -658,9 +658,10 @@ struct FileCard: View {
 /// 在别的设备上的文件：写明名字，点不开
 struct Away: View {
     let name: String
+    var icon: String?
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: AttachmentCard.icon(name)).font(.ui(.title3)).foregroundStyle(.secondary).frame(width: 28)
+            Image(systemName: icon ?? AttachmentCard.icon(name)).font(.ui(.title3)).foregroundStyle(.secondary).frame(width: 28)
             VStack(alignment: .leading, spacing: 2) {
                 Text(name).font(.ui(.subheadline)).lineLimit(1).truncationMode(.middle)
                 Text("不在此设备上").font(.ui(.caption)).foregroundStyle(.secondary)

@@ -781,6 +781,7 @@ struct SyncTests {
             let u = try #require(home.fileURL("周报.md"))
             #expect(home.tossDoc(u))
             for _ in 0..<10 where a.apps[mine] != nil { await home.syncOnce(); try await a.pass() }
+            #expect(a.apps[mine] == nil && a.apps.count == 2)
             a.bin = Set(a.apps.keys)
             a.apps = [:]
             try await a.pass()
