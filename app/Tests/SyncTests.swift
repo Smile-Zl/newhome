@@ -405,11 +405,26 @@ struct SyncTests {
         do { try await b.pass(stop: 2) } catch is Sync.Snag {}      // 收完是第一步，写好文件是第二步
         #expect(b.said(c) == ["一", "二", "三", "四", "五"])
         var now = b.lines(c)
-        now[1] = Self.l("二改过", mine: false, 2)
+        now[1].text = "二改过"
         now.remove(at: 3)
         try b.save(c, now)
         for r in [b, a, b] { try await r.pass() }
         for r in [a, b] { #expect(r.said(c) == ["一", "二改过", "三", "五"], "\(r.name)：\(r.said(c))") }
+    }
+
+    /// 同样是写完没记账就被关掉，接着一下删了一大半（要等下一趟才认），等的这会儿另一台改了一句：不拿本机旧的那句盖回去
+    @Test func editedWhileInDoubt() async throws {
+        let wire = SyncFake(), a = try Rig("甲", wire), b = try Rig("乙", wire), c = UUID(), all = (1...40).map { Self.l("第\($0)句", mine: $0 % 2 == 1, Double($0)) }
+        try a.save(c, all)
+        try await a.pass()
+        do { try await b.pass(stop: 2) } catch is Sync.Snag {}
+        #expect(b.said(c).count == 40)
+        try b.save(c, Array(b.lines(c).prefix(10)))
+        var now = a.lines(c)
+        now[1].text = "第2句改过"
+        try a.save(c, now)
+        for r in [a, b, b, a, b] { try await r.pass() }
+        for r in [a, b] { #expect(r.said(c) == ["第1句", "第2句改过"] + (3...10).map { "第\($0)句" }, "\(r.name)：\(r.said(c))") }
     }
 
     /// 引用了一句，那句在别处忘掉了：这台待发的、存着的都不能再带着

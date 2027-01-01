@@ -157,7 +157,9 @@ nonisolated struct SyncDesk: Sendable {
         plan.want = Array(used.filter { n in Sync.spot(n, shelf.home).map { !Backup.exists($0) } ?? false })
         plan.toss = Array(Set(base.lines.flatMap(Sync.files)).subtracting(used).filter { !MemeBox.ok($0) })
         let here = Set(base.lines.map(\.id))
-        try await book.lay(done.filter { !here.contains($0) && nodes[$0]?.op.dead == false }, chat)
+        var faces: [UUID: String] = [:]
+        for id in done where !here.contains(id) { if let n = nodes[id], !n.op.dead { faces[id] = Sync.print(n.op.body) } }
+        try await book.lay(faces, chat)
         return plan
     }
 

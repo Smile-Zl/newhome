@@ -177,10 +177,10 @@ class Book:
     def scan(s,chat,rs,talk,sig):
         t=s.T.get(chat)
         if t and t.op.dead: return 'same'
-        now=s.lines(chat); ids=s.laying.get(chat,set())
-        if ids&{x[0] for x in rs}:      # 上回写进了文件、没来得及记账：先补上，不然对方删掉的那句又补回来
+        now=s.lines(chat); ids=s.laying.get(chat,{})
+        if ids.keys()&{x[0] for x in rs}:      # 上回写进了文件、没来得及记账：先补上，不然对方删掉的那句又补回来
             for i in ids:
-                if i in now and not now[i].op.dead and not now[i].placed: now[i].placed=True; now[i].face=now[i].op.body
+                if i in now and not now[i].op.dead and not now[i].placed: now[i].placed=True; now[i].face=ids[i]
         f=scan(rs,now,chat,s.c,s.doubt.get(chat)==sig)
         if f=='doubtful': s.doubt[chat]=sig; return f
         s.store(chat,now)
@@ -304,7 +304,7 @@ class Rig:
             else:
                 f['members']=None
                 if said[1]: f['owner']=said[1]
-        was={l.id for l in base}; s.b.laying[c]={i for i in done if i not in was and not nodes[i].op.dead}
+        was={l.id for l in base}; s.b.laying[c]={i:nodes[i].op.body for i in done if i not in was and not nodes[i].op.dead}
         same=c in s.F and out==base and all(f[k]==s.F[c][k] for k in('owner','members','name'))
         return dict(c=c,sig=g,out=out,done=done,back=back,nodes=nodes,t=t.cp() if t else None,f=f,same=same)
     def go(s,stop=10**9):
