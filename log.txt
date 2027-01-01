@@ -1,0 +1,52 @@
+/Users/runner/work/newhome/newhome/host/try/app/Yowo Host.app: replacing existing signature
+x86_64 arm64
+
+[notice] A new release of pip is available: 26.3 -> 26.3.1
+[notice] To update, run: /private/tmp/v/bin/python3.15 -m pip install --upgrade pip
+设置好了：DeepSeek
+过   后台开着，岛自己就在 
+过   关了开关，岛就收走 
+过   那一页跑起来了 
+岛 [468, 30, 88, 12] 屏幕 <CoreFoundation.CGSize width=1024.0 height=768.0>
+过   只占一小块、在正中 
+过   先在写字 
+过   字打得进别的程序 
+过   点一下就能写 
+头一回点开 [True, 'TEXTAREA', 'visible', True] key 1 active 1 first Web 网页可见 1
+过   没把正用的程序切走 
+过   全选、拷贝 
+过   退格删掉 
+过   按 Esc 收起 
+过   焦点还给刚才的程序 
+换拼音 ['0']
+先在文本编辑里打一回： 收起以后nihao 
+拼音：打着 ni hao 选了 你好
+过   拼音打得进 
+过   点别处收起 
+过   打得进中文 
+过   发出去就缩成一条 
+过   发出去以后焦点还给刚才的程序 
+过   要点头时出来问 
+过   问的时候不抢打字 
+过   点允许 
+过   点完允许焦点还回去 
+过   做好了吐出一张纸 
+文件 本周资料.md
+过   拖到桌面就是文件 
+过   拖走以后纸收回去 
+过   拖到上面会张开 
+过   没放手拖走，合上 
+过   拖进来拿得到原件在哪 
+过   放下就能接着打字 
+过   照片、附件这种也拖得进来 
+过   带着附件发得出去 
+过   没有文件的，答案直接摆出来 
+过   点「接着做」打开，不又收起来 
+过   打开就能接着说 
+过   别的程序全屏时不在 
+过   退出全屏又回来 
+过   后台停了岛也收 
+过   双击开得起来 
+用了 0.6 秒
+过   再双击不多开 
+没过的 0 []
