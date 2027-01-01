@@ -888,6 +888,117 @@ struct SyncTests {
             #expect(left.count == 1)
         }
 
+        /// 动态背景走 Home 那一趟：别处做的自己放上、拍好封面；铺着的时候也照样传、照样收；它自己存的东西不带；改成应用、删掉都跟着
+        @MainActor @Test func backgroundsTravel() async throws {
+            let wire = SyncFake(), a = try SyncWorksTests.Rig("甲", wire), dir = SyncTests.tmp(), home = Home(shelf: Shelf(dir)), deck = SyncDeck.shared
+            defer { deck.close(); (deck.wire, deck.memoryWire, deck.appsWire) = (nil, nil, nil); try? FileManager.default.removeItem(at: dir) }
+            (deck.wire, deck.memoryWire, deck.appsWire) = (SyncFake(), SyncFake(), wire)
+            deck.open()
+            func page(_ s: String) -> String { "<!doctype html><html><head><meta name=viewport content='width=device-width'></head><body><p style='padding:60px;font-size:40px'>\(s)</p></body></html>" }
+            let id = UUID()
+            a.apps[id] = Sync.Work(name: "星空", made: 1_798_000_000, date: 1_798_000_000, html: page("星"), scene: true)
+            try await a.pass()
+            for _ in 0..<10 where home.things.isEmpty { await home.syncOnce() }
+            let t = try #require(home.things.first)
+            #expect(deck.why == nil && t.scene && t.name == "星空" && home.apps.isEmpty && home.newest == [t] && home.syncs(t))
+            await home.shooting[t.root]?.value
+            #expect(Backup.exists(home.box.shot(t.id)), "封面自己拍好")
+            // 铺着，它自己也存了东西：照样传出去，存的不带
+            #expect(home.stash.change(t.root, set: ["x": "1"], remove: [], clear: false).hasPrefix("改好了"))
+            let plug = Plug(t, Paint(home.look, dark: false), home.stash), view = plug.make()
+            #expect(home.stash.open(t.root))
+            #expect(await home.make(["name": "星空", "html": page("雨")]).hasPrefix("做好了"))
+            for _ in 0..<10 where a.apps[id]?.html != page("雨") { await home.syncOnce(); try await a.pass() }
+            #expect(a.apps.count == 1 && a.apps[id]?.html == page("雨") && a.apps[id]?.scene == true && a.apps[id]?.data == [:])
+            a.apps[id]?.html = page("雪")
+            a.apps[id]?.date = Date.now.timeIntervalSince1970
+            a.at[id] = .now
+            try await a.pass()
+            for _ in 0..<10 where home.things.count < 3 { await home.syncOnce() }
+            #expect(home.things.count == 3 && home.things.allSatisfy { $0.scene && $0.root == t.root } && home.stash.state(t.root) == ["x": "1"])
+            let ops = await wire.ops
+            for _ in 0..<2 { await home.syncOnce() }
+            let same = await wire.ops
+            #expect(same == ops, "收下的不再传回去")
+            plug.close()
+            withExtendedLifetime(view) {}
+            // 改成应用：它存的东西这才跟着走
+            #expect(await home.make(["name": "星空", "kind": "page", "html": page("星星")]).hasPrefix("做好了"))
+            for _ in 0..<10 where a.apps[id]?.scene == true { await home.syncOnce(); try await a.pass() }
+            #expect(a.apps[id]?.scene == nil && a.apps[id]?.html == page("星星") && a.apps[id]?.data == ["x": "1"] && home.apps.count == 1)
+            // 再改回背景、在那台删掉：这台也没了
+            a.apps[id]?.scene = true
+            a.at[id] = .now
+            try await a.pass()
+            for _ in 0..<10 where !home.apps.isEmpty { await home.syncOnce() }
+            #expect(home.newest.first?.scene == true)
+            a.apps[id] = nil
+            a.bin = [id]
+            try await a.pass()
+            for _ in 0..<10 where !home.things.isEmpty { await home.syncOnce() }
+            #expect(home.things.isEmpty)
+            // 这台删的，那台也没了
+            #expect(await home.make(["name": "海浪", "kind": "background", "html": page("海")]).hasPrefix("做好了"))
+            for _ in 0..<10 where a.apps.isEmpty { await home.syncOnce(); try await a.pass() }
+            #expect(a.apps.values.map(\.name) == ["海浪"])
+            home.bin(try #require(home.things.first))
+            for _ in 0..<10 where !a.apps.isEmpty { await home.syncOnce(); try await a.pass() }
+            #expect(a.apps.isEmpty)
+        }
+
+        /// AI 做的视频走 Home 那一趟：那台有的取过来，跟这台的重名就排个号、卡片认编号；丢了的取回来；删了几台都没了，iCloud 上也不留。两个 Home 轮着连同一个假 iCloud
+        @MainActor @Test func filmsTravel() async throws {
+            let wire = SyncFake(), one = SyncTests.tmp(), two = SyncTests.tmp(), a = Home(shelf: Shelf(one)), b = Home(shelf: Shelf(two)), deck = SyncDeck.shared, gone = Home.goneFiles, used = Reel.used
+            defer { deck.close(); (Home.goneFiles, Reel.used) = (gone, used); (deck.wire, deck.memoryWire, deck.appsWire) = (nil, nil, nil); for d in [one, two] { try? FileManager.default.removeItem(at: d) } }
+            (Home.goneFiles, Reel.used) = ([], [])
+            func turn() { deck.close(); (deck.wire, deck.memoryWire, deck.appsWire) = (SyncFake(), wire, SyncFake()); deck.open() }      // 换一台：账从头记起，iCloud 上的还在
+            func put(_ h: Home, _ n: String, _ s: String) throws { try FileManager.default.createDirectory(at: h.fileDir, withIntermediateDirectories: true); try Data(s.utf8).write(to: h.fileDir.appending(path: n)) }
+            func all(_ h: Home) -> [String: String] { Dictionary(h.files().map { ($0.lastPathComponent, (try? String(contentsOf: $0, encoding: .utf8)) ?? "") }, uniquingKeysWith: { x, _ in x }) }
+            try put(a, "海边.mp4", "甲的海边")
+            try put(b, "海边.mp4", "乙拍的那片海边")
+            turn()
+            for _ in 0..<3 { await a.syncOnce() }
+            let first = await wire.fileNames, id = a.filmID(try #require(a.fileURL("海边.mp4")))
+            #expect(deck.why == nil && first == [Sync.blob(.film, id)])
+            turn()
+            for _ in 0..<10 where all(b).count < 2 { await b.syncOnce() }
+            #expect(deck.why == nil && all(b) == ["海边.mp4": "乙拍的那片海边", "海边 (2).mp4": "甲的海边"], "\(all(b))")
+            #expect(b.filmURL("海边.mp4", uid: id.uuidString, far: true)?.lastPathComponent == "海边 (2).mp4" && b.filmURL("海边.mp4", uid: nil, far: true)?.lastPathComponent == "海边 (2).mp4")
+            #expect(b.filmURL("海边.mp4", uid: nil, far: false)?.lastPathComponent == "海边.mp4" && b.filmURL("海边.mp4", uid: UUID().uuidString, far: true) == nil, "没过来的不拿同名的顶")
+            for _ in 0..<2 { await b.syncOnce() }
+            let names = await wire.names
+            for _ in 0..<2 { await b.syncOnce() }
+            let same = await wire.names
+            #expect(same == names && names.filter { $0.hasPrefix("V") }.count == 2, "没变就不再传")
+            // 文件丢了、对方没点过删除：取回来，还叫原来的名字
+            try FileManager.default.removeItem(at: b.fileDir.appending(path: "海边 (2).mp4"))
+            for _ in 0..<10 where all(b).count < 2 { await b.syncOnce() }
+            #expect(all(b)["海边 (2).mp4"] == "甲的海边")
+            // 缺了一截的也重取
+            try put(b, "海边 (2).mp4", "甲")
+            for _ in 0..<10 where all(b)["海边 (2).mp4"] != "甲的海边" { await b.syncOnce() }
+            #expect(all(b)["海边 (2).mp4"] == "甲的海边")
+            // 这台删：iCloud 上没了，那台再连上也没了；这台自己的那段过去
+            #expect(b.tossDoc(try #require(b.fileURL("海边 (2).mp4"))))
+            for _ in 0..<4 { await b.syncOnce() }
+            let left = await wire.fileNames
+            #expect(left.count == 1 && !left.contains(Sync.blob(.film, id)))
+            turn()
+            for _ in 0..<10 where Set(all(a).values) != ["乙拍的那片海边"] { await a.syncOnce() }
+            #expect(Array(all(a).values) == ["乙拍的那片海边"], "\(all(a))")
+        }
+
+        /// 旧版本不认识的才让它停下来；名字是别处来的，出不了那个文件夹
+        @Test func onlyNewKindsNeedAnUpdate() {
+            func op(_ k: Sync.Kind, _ body: String) -> Int { Sync.Op(kind: k, chat: UUID(), id: UUID(), tag: "1", stamp: "1", born: "1", body: body).since }
+            let w = Sync.Work(name: "甲", made: 1, date: 1, html: #"<script>var a = {"scene":true}</script>"#)
+            var s = w
+            s.scene = true
+            #expect(op(.film, "{}") == 3 && op(.work, Sync.write(s)) == 3 && op(.work, Sync.write(w)) == 2 && op(.line, "{}") == 2 && s.mark != w.mark)
+            func film(_ n: String) -> Sync.Film? { Sync.film(Sync.write(Sync.Film(id: UUID(), name: n, size: 1, at: .now))) }
+            #expect(film("海边 (2).mp4") != nil && film("../海边.mp4") == nil && film(".藏.mp4") == nil && film("页.html") == nil)
+        }
+
         /// 自带应用走 Home 那一趟：别处记过账的，这台自己装上、放进去；这台记的过去；这台删了不再自己装，装回来数据就回来；AI 清空的不会又补回来
         @MainActor @Test func builtInAppsTravel() async throws {
             let wire = SyncFake(), a = try SyncMemoryTests.Rig("甲", wire), dir = SyncTests.tmp(), home = Home(shelf: Shelf(dir)), deck = SyncDeck.shared

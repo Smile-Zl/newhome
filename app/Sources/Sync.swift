@@ -5,7 +5,7 @@ import Foundation
 /// 这个文件是规矩和账本：不碰 iCloud、不碰界面，测试拿几台假设备随机折腾它（SyncTests）。
 /// 连 iCloud 的在 SyncCloud.swift，跟聊天页接起来的在 SyncHome.swift。
 nonisolated enum Sync {
-    static let version = 2      // 传出去的样子变了就加一：旧版本收到会停下来，不拿自己看不懂的去盖。2：每句写着是哪个 AI 说的，群聊有成员、在场的有谁
+    static let version = 3      // 传出去的样子变了就加一：旧版本收到会停下来，不拿自己看不懂的去盖。2：每句写着是哪个 AI 说的，群聊有成员、在场的有谁。3：视频、动态背景（只有这两样写 3，别的照写 2，见 Op.since）
 
     // MARK: 时钟
 
@@ -30,7 +30,7 @@ nonisolated enum Sync {
 
     // MARK: 账上的一行
 
-    enum Kind: String, Codable, Sendable { case line = "L", talk = "T", memo = "M", jot = "J", lore = "K", terms = "W", entry = "D", face = "P", work = "A", past = "B", paper = "C" }      // 一句话；一整段（名字、跟谁聊、置顶）；一条记忆、手记、知识库、一个 AI 的记忆跟别家分不分（SyncUnits.swift）；自带应用里的一笔（SyncApps.swift）；一个 AI 的名字、头像、Prompt（SyncFaces.swift）；自己做的一个应用、这台见过的它的一版（只留在本机，SyncWorks.swift）
+    enum Kind: String, Codable, Sendable { case line = "L", talk = "T", memo = "M", jot = "J", lore = "K", terms = "W", entry = "D", face = "P", work = "A", past = "B", paper = "C", film = "V" }      // 一句话；一整段（名字、跟谁聊、置顶）；一条记忆、手记、知识库、一个 AI 的记忆跟别家分不分（SyncUnits.swift）；自带应用里的一笔（SyncApps.swift）；一个 AI 的名字、头像、Prompt（SyncFaces.swift）；自己做的一个应用、这台见过的它的一版（只留在本机，SyncWorks.swift）；发送的一份文件（SyncPapers.swift）；AI 做的一段视频（SyncFilms.swift）
 
     /// 传出去的一条：某样东西现在是什么样。写好就不再改，变了就另写一条、把旧的那条删掉——两台永远不会抢着改同一条
     struct Op: Sendable, Equatable {
@@ -45,6 +45,8 @@ nonisolated enum Sync {
         var body = ""               // 投影（JSON）；删了是空的
         var name: String { Op.name(kind, id, tag) }
         static func name(_ k: Kind, _ id: UUID, _ tag: String) -> String { k.rawValue + id.uuidString + "." + tag }
+        /// 从第几版起看得懂：旧版本不认识的才让它停下来，别的照收
+        var since: Int { kind == .film || kind == .work && body.contains("\"scene\":true") ? 3 : 2 }
     }
 
     struct Node: Sendable, Equatable {
@@ -356,6 +358,7 @@ nonisolated enum Sync {
         if name.hasSuffix(".jpg"), Hold.ok(String(name.dropLast(4))) { return home.appending(path: "pictures/" + name) }
         if name.hasSuffix(".m4a"), Hold.ok(String(name.dropLast(4))) { return home.appending(path: "voices/" + name) }
         if name.hasSuffix(".paper"), let id = UUID(uuidString: String(name.dropLast(6))) { return Hold(home: home.appending(path: "carried")).spot(id) }
+        if name.hasSuffix(".film"), let id = UUID(uuidString: String(name.dropLast(5))) { return Reel.spot(id, home.appending(path: "files")) }
         return MemeBox.ok(name) ? home.appending(path: "memes/" + name) : nil
     }
 

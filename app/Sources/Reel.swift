@@ -144,6 +144,7 @@ extension Home {
             guard let r = try? await Reel.call(s, key, url, sent) else { return nil }
             if (200..<300).contains(r.status), let slip = JSON.read(r.text).flatMap({ Reel.slip(s, $0) }) {
                 films.append(Reel(studio: s.rawValue, ask: slip.ask, take: slip.take, file: name))
+                tagNew(name)      // 几台都认的编号：卡片上记的是它
                 watchFilms()
             }
             return r
@@ -257,11 +258,14 @@ extension Home {
 struct FilmCard: View {
     @Environment(Home.self) private var home
     let name: String
+    var uid: String? = nil
+    var far = false      // 在别的设备上做的
     @State private var open: URL?
     @State private var cover: UIImage?
 
     var body: some View {
-        if let u = home.fileURL(name) {
+        let _ = home.filesVersion      // 刚同步过来的：当场变成能放的
+        if let u = home.filmURL(name, uid: uid, far: far) {
             let size = cover?.size ?? CGSize(width: 16, height: 9), k = min(280 / max(size.width, 1), 340 / max(size.height, 1))
             Button { open = u } label: {
                 ZStack {
@@ -281,6 +285,8 @@ struct FilmCard: View {
                 g.maximumSize = CGSize(width: 840, height: 840)
                 cover = (try? await g.image(at: .zero)).map { UIImage(cgImage: $0.image) }
             }
+        } else if far {
+            Away(name: name).padding(12).card()
         } else if let f = home.films.first(where: { $0.file == name }) {
             if let why = f.oops {
                 Label(why, systemImage: "exclamationmark.circle").font(.ui(.subheadline)).foregroundStyle(.secondary)

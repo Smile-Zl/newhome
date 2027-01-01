@@ -135,6 +135,7 @@ import UserNotifications
     var consentVersion = 0         // 允许、撤回过：卡片和工具页跟着变
     var covers = 0                 // 小应用的封面重拍过几回：卡片跟着换
     @ObservationIgnored var shooting: [Int: Task<Void, Never>] = [:]      // 正在重拍封面的
+    @ObservationIgnored var shotLine: Task<Void, Never>?      // 排在最后的那张：一张一张拍
     @ObservationIgnored var glancing: Task<Void, Never>?      // 等着补交给小组件的那一回
     var undoNote: String?          // 撤销没成的原因
     var asking = false             // 正问着「允许将内容发送给……」
@@ -1783,6 +1784,7 @@ import UserNotifications
                         if Tool.twice(acts[i], made.flatMap(\.acts)) { acts[i].result = "这件刚才已经办好了，不用再办一遍，直接告诉对方" } else { acts[i].result = await act(acts[i], in: b) }
                         if acts[i].name == "make", acts[i].result.hasPrefix("做好了") { let t = self.made(acts[i].thing); (acts[i].root, acts[i].uid) = (t?.root, t?.uid) }
                         if acts[i].name == "make_file", let n = Home.madeFile(acts[i].result) { acts[i].uid = self.docID(n).uuidString }
+                        if acts[i].name == "film", let n = Reel.named(acts[i].result) { acts[i].uid = self.tags[n]?.uid }
                         if let t = ticketFor.removeValue(forKey: acts[i].id) { (acts[i].ticket, acts[i].at, acts[i].rule) = (t.id, t.at.timeIntervalSince1970, t.rule) }
                         if let t = spotFor.removeValue(forKey: acts[i].id) { acts[i].spot = t }
                         if let r = roadFor.removeValue(forKey: acts[i].id) { acts[i].road = r }

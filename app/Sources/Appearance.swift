@@ -548,10 +548,7 @@ struct ScenesPage: View {
     @State private var peek: Thing?
     @State private var binning: Thing?      // 要删的：先问一声
 
-    private var scenes: [Thing] {
-        var seen = Set<Int>()
-        return home.things.reversed().filter { seen.insert($0.root).inserted }.filter(\.scene)
-    }
+    private var scenes: [Thing] { home.newest.filter(\.scene) }
 
     var body: some View {
         let now = home.thing(home.look.scene)
@@ -587,7 +584,7 @@ struct ScenesPage: View {
         .modifier(Floor())
         .navigationTitle("动态背景").navigationBarTitleDisplayMode(.inline)
         .modifier(WithPreview())
-        .askDelete($binning, title: { String(localized: "删除「\($0.name)」？") }, message: { _ in DeleteNote.app }) { home.bin($0) }
+        .askDelete($binning, title: { String(localized: "删除「\($0.name)」？") }, message: { home.deleteNote($0) }) { home.bin($0) }
         .sheet(item: $peek) { ThingPreview(thing: $0).modifier(Follow()) }
     }
 }

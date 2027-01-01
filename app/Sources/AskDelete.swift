@@ -41,8 +41,10 @@ enum DeleteNote {
     /// 开着同步的、自己做的应用：几台都删
     static let everywhere = String(localized: "应用的所有版本和其中的数据都将从所有同步的设备上删除，无法恢复。")
     static let file = String(localized: "删除后无法恢复。")
-    /// 文档：开着同步的几台都删。视频不同步
-    static func doc(_ u: URL) -> String { Sync.on && Home.fileKinds.contains(u.pathExtension.lowercased()) ? String(localized: "将从所有同步的设备上删除，无法恢复。") : file }
+    /// 开着同步的几台都删
+    static let shared = String(localized: "将从所有同步的设备上删除，无法恢复。")
+    /// 文档、AI 做的视频
+    static func doc(_ u: URL) -> String { Sync.on && (Home.fileKinds.contains(u.pathExtension.lowercased()) || Reel.syncs(u)) ? shared : file }
     /// 资料：开着同步的几台都删
     static func paper(_ c: Carried) -> String {
         switch (Sync.on, c.used.isEmpty) {
@@ -57,6 +59,7 @@ enum DeleteNote {
 
 extension Home {
     func deleteNote(_ t: Thing) -> String {
+        if t.scene { return Sync.on && syncs(t) ? DeleteNote.shared : DeleteNote.file }
         guard Sync.on else { return DeleteNote.app }
         if preset(t).map({ Sync.apps.contains($0.name) }) == true { return DeleteNote.synced }
         return syncs(t) ? DeleteNote.everywhere : DeleteNote.app

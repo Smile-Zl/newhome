@@ -163,7 +163,7 @@ struct SyncMemoryTests {
         #expect(a.hold.size(key) == nil)
         for r in [a, b, c] { #expect(r.hold.all().count == 2 && !r.files().values.contains("甲的报价"), "\(r.name)：\(r.files())") }
         let left = await wire.fileNames, ops = await wire.ops
-        #expect(left.count == 2 && !left.contains(Sync.Paper.blob(key)) && !ops.values.contains { $0.body.contains(one.id.uppercased()) })
+        #expect(left.count == 2 && !left.contains(Sync.blob(.paper, key)) && !ops.values.contains { $0.body.contains(one.id.uppercased()) })
     }
 
     /// 合两份：先后、重复都没关系

@@ -9,23 +9,24 @@ nonisolated extension Sync {
         var size: Int
         var at: Date
         var words: String? = nil      // 录音、视频里说的话：那台转好了，别的设备不用再转一遍
-        static func blob(_ id: UUID) -> String { id.uuidString.lowercased() + ".paper" }
     }
+    /// 原件在 iCloud 上叫什么
+    static func blob(_ k: Kind, _ id: UUID) -> String { id.uuidString.lowercased() + (k == .film ? ".film" : ".paper") }
 }
 
 extension SyncBook {
     /// 原件：本机有的等着传；删了的不再传，iCloud 上的也拿掉
-    func lift(_ ids: [UUID], gone: Set<UUID> = []) throws {
+    func lift(_ k: Sync.Kind, _ ids: [UUID], gone: Set<UUID> = []) throws {
         try tx {
-            for id in ids { try db.run("INSERT OR IGNORE INTO files(name, chat) SELECT ?1, ?2 WHERE EXISTS(SELECT 1 FROM nodes WHERE kind='C' AND id=?2 AND dead=0)", .text(Sync.Paper.blob(id)), .text(id.uuidString)) }
+            for id in ids { try db.run("INSERT OR IGNORE INTO files(name, chat) SELECT ?1, ?2 WHERE EXISTS(SELECT 1 FROM nodes WHERE kind=?3 AND id=?2 AND dead=0)", .text(Sync.blob(k, id)), .text(id.uuidString), .text(k.rawValue)) }
             for id in gone {
-                try db.run("DELETE FROM files WHERE name=?", .text(Sync.Paper.blob(id)))
-                try db.run("INSERT OR IGNORE INTO trash VALUES(?,'C',?,?)", .text("F" + Sync.Paper.blob(id)), .text(id.uuidString), .text(id.uuidString))
+                try db.run("DELETE FROM files WHERE name=?", .text(Sync.blob(k, id)))
+                try db.run("INSERT OR IGNORE INTO trash VALUES(?,?,?,?)", .text("F" + Sync.blob(k, id)), .text(k.rawValue), .text(id.uuidString), .text(id.uuidString))
             }
         }
     }
     /// 这份的原件本机没有：等着取
-    func want(_ id: UUID) throws { try db.run("INSERT INTO files(name, chat, up, want) VALUES(?,?,1,1) ON CONFLICT(name, chat) DO UPDATE SET want=1", .text(Sync.Paper.blob(id)), .text(id.uuidString)) }
+    func want(_ k: Sync.Kind, _ id: UUID) throws { try db.run("INSERT INTO files(name, chat, up, want) VALUES(?,?,1,1) ON CONFLICT(name, chat) DO UPDATE SET want=1", .text(Sync.blob(k, id)), .text(id.uuidString)) }
 }
 
 extension Bubble {
@@ -80,6 +81,7 @@ extension Home {
         if fresh { try await book.retry() }
         let got = try await desk.ferryFiles(by: 2) { await MainActor.run { turn == deck.turn && !Task.isCancelled && bin.isSuperset(of: Sync.tossed) } }
         if got > 0, !off() { try await placePapers(desk) }
+        if got > 0 { try await placeFilms(book, off) }
         return (try await book.left(), try await book.rising(1).count + book.wanted(1).count)
     }
 }
@@ -88,7 +90,7 @@ nonisolated extension SyncDesk {
     /// 回：对方删了、本机这会儿没清成的那几份，下一趟接着删
     @discardableResult @concurrent func notePapers(_ hold: Hold, _ all: [Carried], gone: Set<UUID>) async throws -> Set<UUID> {
         let here = all.compactMap(hold.paper).filter { !gone.contains($0.id) }, again = try await book.note(.paper, here, gone: gone) { $0.at }
-        try await book.lift(here.map(\.id), gone: gone)
+        try await book.lift(.paper, here.map(\.id), gone: gone)
         var stuck = Set<UUID>()
         for c in all {      // 删到一半被关掉的、别处删掉了这台上还在的：照删
             guard let id = UUID(uuidString: c.id), gone.contains(id) || again[id] != nil else { continue }
@@ -107,7 +109,7 @@ nonisolated extension SyncDesk {
             if bin.contains(id) { continue }
             if n.op.dead {
                 if let c { guard (try? hold.drop(c, told: true)) != nil else { continue } } else { hold.clear(id) }
-                try await book.lift([], gone: [id])
+                try await book.lift(.paper, [], gone: [id])
                 try await book.laid(.paper, id, tag: n.op.tag, face: nil)
                 moved = true
                 continue
@@ -115,7 +117,7 @@ nonisolated extension SyncDesk {
             guard let p = try? JSONDecoder().decode(Sync.Paper.self, from: Data(n.op.body.utf8)), p.id == id else { continue }
             guard hold.size(id) == p.size else {      // 还没到，或者缺了一截的：取一份完整的
                 try? FileManager.default.removeItem(at: hold.spot(id))
-                try await book.want(id)
+                try await book.want(.paper, id)
                 continue
             }
             if let c, !n.face.isEmpty, hold.paper(c).map({ Sync.write($0) }) != n.face { continue }      // 这台刚又转好了字：下一趟先记下来

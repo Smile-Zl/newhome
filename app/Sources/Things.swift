@@ -700,6 +700,7 @@ struct Still: View {
     let thing: Thing
 
     var body: some View {
+        let _ = home.covers      // 刚同步过来的：拍好了跟着换
         Color.clear
             .overlay { if let i = UIImage(contentsOfFile: home.box.shot(thing.id).path(percentEncoded: false)) { Filled(image: i) } }
             .clipped()
@@ -903,11 +904,13 @@ extension Home {
     func first(_ root: Int) -> Date { things.filter { $0.root == root }.map(\.date).min() ?? .now }
     func thing(_ scene: String?) -> Thing? { scene.flatMap { s in things.first { "#\($0.id)" == s } } }
 
-    /// 小程序，最近动过的在前
-    var apps: [Thing] {
+    /// 每件最新的那一版，最近动过的在前
+    var newest: [Thing] {
         var seen = Set<Int>()
-        return things.reversed().filter { seen.insert($0.root).inserted }.filter { !$0.scene }      // 每件只看最新那一版
+        return things.reversed().filter { seen.insert($0.root).inserted }
     }
+    /// 小程序，最近动过的在前
+    var apps: [Thing] { newest.filter { !$0.scene } }
 
     /// 样子里写的是背景的名字，换成它现在这一版。copy：用到聊天里的图就拷一份（删了那句，背景也还在）；只是预览的不拷
     /// at：是哪句里摆出来的，「最近那张」照那时候算
@@ -1039,11 +1042,14 @@ extension Home {
     /// 只给人看，报错和画面都不回给 AI；连着改几次只跑最后一次
     func reshoot(_ root: Int, after wait: Duration = .milliseconds(500)) {
         shooting[root]?.cancel()
-        shooting[root] = Task {
+        let before = shotLine
+        let job = Task {
             try? await Task.sleep(for: wait)
-            guard !Task.isCancelled, let t = things.last(where: { $0.root == root }), !t.scene else { return }
-            let page = box.page(t.id)
-            guard await Task.detached(operation: { (try? String(contentsOf: page, encoding: .utf8))?.contains("/lib/") == false }).value, !Task.isCancelled else { return }      // 用引擎的游戏：封面就是开头那一屏，不为它再跑一遍
+            await before?.value      // 头一回同步会一下来几十个：一张一张拍，不一起开几十个网页
+            guard !Task.isCancelled, let t = things.last(where: { $0.root == root }) else { return }
+            let page = box.page(t.id), bare = !Backup.exists(box.shot(t.id))      // 刚从别的设备过来的：还没有封面
+            guard bare || !t.scene else { return }
+            guard await Task.detached(operation: { (try? String(contentsOf: page, encoding: .utf8)).map { bare || !$0.contains("/lib/") } == true }).value, !Task.isCancelled else { return }      // 用引擎的游戏：封面就是开头那一屏，有了就不为它再跑一遍
             let was = stash.peek(root), had = Board.glance.notes[String(root)]
             let (oops, shot, said) = await Plug.trial(t, Paint(look, dark: Home.darkNow), stash, data: true)
             guard !Task.isCancelled, things.last(where: { $0.root == root })?.id == t.id, stash.peek(root) == was else { return }      // 跑着的时候又变了：这份作废，改的那头会再叫一次
@@ -1052,6 +1058,7 @@ extension Home {
             try? d.write(to: box.shot(t.id), options: .atomic)
             covers += 1
         }
+        (shooting[root], shotLine) = (job, job)
     }
 
     /// 对方自己改了代码：配套的文件照正用着的这版，不拿 AI 没跑通的草稿
@@ -1077,9 +1084,7 @@ extension Home {
         let gone = things.filter { $0.root == t.root }, stock = preset(t)?.name
         let shun = stock.map { Sync.apps.contains($0) } == true, was = Sync.shunned
         if shun, let stock { Sync.shunned.append(stock) }      // 别的设备上还有数据：这台不自己装回来。先记下再删
-        if !told, let u = t.uid.flatMap(UUID.init(uuidString:)) {
-            if syncs(t) { Sync.toss(.work, [u]) } else if t.scene { Sync.shunned.append(u.uuidString) }      // 自己做的：几台都删。同步过、后来改成背景的：只删这台，也不再装回来
-        }
+        if !told, syncs(t), let u = t.uid.flatMap(UUID.init(uuidString:)) { Sync.toss(.work, [u]) }      // 自己做的：几台都删
         guard keepThings({ $0.removeAll { $0.root == t.root } }) else {
             if shun { Sync.shunned = was }
             if let u = t.uid { Sync.tossed.removeAll { $0 == Sync.Kind.work.rawValue + u } }

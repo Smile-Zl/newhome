@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 同步的第六步：对方让 AI 做的应用（规矩和为什么这么定：design/同步方案.md「第六步：自己做的应用」）。AI 写的文档也走这一套（SyncDocs.swift）。
+/// 同步的第六步：对方让 AI 做的应用（规矩和为什么这么定：design/同步方案.md「第六步：自己做的应用」）。动态背景、AI 写的文档也走这一套（SyncDocs.swift）。
 /// 代码和数据绑成一份走，不会新代码配着旧数据落下。两台各改了各的：分得清的合在一起；同一项两边都改了、分不清的，另存成「冲突副本」，不猜、不丢。
 /// iCloud 里另开一个区 Apps，本机另一本账：这边出了事，对话和记忆照常
 nonisolated extension Sync {
@@ -14,8 +14,9 @@ nonisolated extension Sync {
         var data: [String: String] = [:]        // 存的数据：一项一项原样，不拆
         var from: [String] = []                 // 从哪几份一路改过来的（每份的 mark，最近的在后）：合的时候拿它找两边共同的那一份
         var doc: Bool? = nil                    // 是一份文档：name 带后缀，html 里是正文
+        var scene: Bool? = nil                  // 是动态背景。它自己存的东西各台是各台的，不带
         var apart: [String] = []                // 合不了、另存成副本的是哪几份：那台看见了，就知道自己手上那份已经在副本里
-        var code: String { Sync.print(html + "\u{0}" + Sync.write(files) + (carry.map { "\u{0}" + $0 } ?? "")) }
+        var code: String { Sync.print(html + "\u{0}" + Sync.write(files) + (carry.map { "\u{0}" + $0 } ?? "") + (scene == true ? "\u{0}scene" : "")) }
         /// 同不同看这个：日期、来历不算
         var mark: String { Sync.print([name, icon ?? "", tint ?? "", code, Sync.write(data)].joined(separator: "\u{0}")) }
         var line: [String] { from + [mark] }
@@ -51,7 +52,7 @@ nonisolated extension Sync {
         let one = a.code, two = b.code
         let code = one == two || base?.code == two ? a : base?.code == one ? b : (a.date, one) >= (b.date, two) ? a : b
         if one != two, a.data != b.data || a.doc == true, base?.code != one, base?.code != two { return nil }      // 两边都改了代码、数据也不一样：哪份数据配哪份代码说不准。文档两边都改了字的也不猜
-        var w = Work(name: pick(a.name, b.name, base?.name), icon: pick(a.icon, b.icon, base.map(\.icon)), tint: pick(a.tint, b.tint, base.map(\.tint)), made: min(a.made, b.made), date: code.date, html: code.html, files: code.files, carry: code.carry, doc: a.doc)
+        var w = Work(name: pick(a.name, b.name, base?.name), icon: pick(a.icon, b.icon, base.map(\.icon)), tint: pick(a.tint, b.tint, base.map(\.tint)), made: min(a.made, b.made), date: code.date, html: code.html, files: code.files, carry: code.carry, doc: a.doc, scene: code.scene)
         for k in Set(a.data.keys).union(b.data.keys) {
             let x = a.data[k], y = b.data[k], o = base.map { $0.data[k] }
             if x == y || o == .some(y) { w.data[k] = x } else if o == .some(x) { w.data[k] = y }
@@ -311,8 +312,8 @@ nonisolated extension SyncDesk {
 // MARK: 跟 App 接起来
 
 extension Home {
-    /// 归这一步管的：自己做的应用。背景、自带的不算
-    func syncs(_ t: Thing) -> Bool { !t.scene && !stock(t) }
+    /// 归这一步管的：自己做的应用、动态背景。自带的不算
+    func syncs(_ t: Thing) -> Bool { !stock(t) }
 
     /// 几台都认的编号。以前做的没有：照头一版的编号和日子算，从同一份备份来的两台算出来一样
     private func uid(_ t: Thing) -> UUID? {
@@ -324,12 +325,12 @@ extension Home {
 
     /// 现在什么样。读不全的、读的这会儿又变了的回 nil：不当成空的，也不拿旧代码配新数据
     private func snapshot(_ t: Thing) async -> Sync.Work? {
-        guard let s = await contents(t), things.last(where: { $0.root == t.root })?.id == t.id, stash.sure(t.root) == s,
+        guard let s = t.scene ? [:] : await contents(t), things.last(where: { $0.root == t.root })?.id == t.id, t.scene || stash.sure(t.root) == s,
               let html = try? String(contentsOf: box.page(t.id), encoding: .utf8), let files = box.whole(t.id), let icon = packed(t.icon) else { return nil }
-        return Sync.Work(name: t.called ?? t.name, icon: icon.isEmpty ? nil : icon, tint: t.tint, made: first(t.root).timeIntervalSince1970, date: t.date.timeIntervalSince1970, html: html, files: files, carry: t.carry, data: s)
+        return Sync.Work(name: t.called ?? t.name, icon: icon.isEmpty ? nil : icon, tint: t.tint, made: first(t.root).timeIntervalSince1970, date: t.date.timeIntervalSince1970, html: html, files: files, carry: t.carry, data: s, scene: t.scene ? true : nil)
     }
-    /// 正开着、正要打开的
-    private func inUse(_ t: Thing) -> Bool { stash.open(t.root) || playing?.root == t.root || playNext?.thing.root == t.root }
+    /// 正开着、正要打开的。铺着的背景不算：它一直开着，换上来的又是另一版，碍不着它
+    private func inUse(_ t: Thing) -> Bool { !t.scene && (stash.open(t.root) || playing?.root == t.root || playNext?.thing.root == t.root) }
 
     /// 本机改了什么，记进账。开着的不记：数据天天在变，关了再传一份
     private func noteWorks(_ book: SyncBook, _ off: () -> Bool) async throws {
@@ -337,12 +338,12 @@ extension Home {
         for id in gone { try await book.noteWork(id, nil, at: .now) }
         emptied(.work, gone)
         func sig(_ u: URL) -> String { (try? FileManager.default.attributesOfItem(atPath: u.path(percentEncoded: false))).map { "\(($0[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0)|\($0[.size] ?? 0)" } ?? "" }
-        for t in apps where syncs(t) && !inUse(t) {
+        for t in newest where syncs(t) && !inUse(t) {
             guard !off(), let id = uid(t) else { return }
             stash.flush()
-            let trace = [String(t.id), t.name, t.icon ?? "", t.tint ?? "", sig(box.page(t.id)), sig(box.data(t.root))].joined(separator: "|")
+            let trace = [String(t.id), t.name, t.icon ?? "", t.tint ?? "", sig(box.page(t.id)), t.scene ? "scene" : sig(box.data(t.root))].joined(separator: "|")
             guard deck.works[id] != trace, let w = await snapshot(t), !off(), !inUse(t) else { continue }
-            try await book.noteWork(id, w, at: Backup.exists(box.data(t.root)) ? max(t.date, wrote(t)) : t.date)
+            try await book.noteWork(id, w, at: !t.scene && Backup.exists(box.data(t.root)) ? max(t.date, wrote(t)) : t.date)
             deck.works[id] = trace
         }
         try await noteDocs(book, off)
@@ -367,9 +368,9 @@ extension Home {
                 try await book.laidWork(id, tag: n.op.tag, mark: nil)
                 continue
             }
-            guard n.op.dead || w != nil, t.map({ syncs($0) && !inUse($0) }) ?? !Sync.shunned.contains(id.uuidString) else { continue }      // 在这台上改成背景了的（和那以后删掉的），不动
+            guard n.op.dead || w != nil, t.map({ syncs($0) && !inUse($0) }) ?? !Sync.shunned.contains(id.uuidString) else { continue }      // shunned：背景还不同步的时候（0.1.0 (1798824152) 和以前），在这台上改成背景又删掉的，不再装回来
             if let t {      // 刚又改了的：下一趟先记下来
-                guard let now = await snapshot(t), now.mark == n.face, !off(), !writing, drifting == 0, !inUse(t), things.last(where: { $0.root == t.root }) == t, stash.sure(t.root) == now.data else { continue }
+                guard let now = await snapshot(t), now.mark == n.face, !off(), !writing, drifting == 0, !inUse(t), things.last(where: { $0.root == t.root }) == t, t.scene || stash.sure(t.root) == now.data else { continue }
                 guard let w else {
                     bin(t, told: true)
                     if !things.contains(where: { $0.root == t.root }) { try await book.laidWork(id, tag: n.op.tag, mark: nil) }
@@ -391,8 +392,9 @@ extension Home {
     private func put(_ w: Sync.Work, _ uid: UUID, _ tag: String, over t: Thing?, sameCode: Bool) -> Bool {
         var icon = w.icon
         if let i = icon, i.hasPrefix("pic:") { let got = unpacked(i); guard got.ok else { return false }; icon = got.mark }
+        let scene = w.scene == true
         if sameCode, let t {
-            guard stash.restore(t.root, w.data), keepThings({ all in for i in all.indices where all[i].root == t.root { (all[i].icon, all[i].tint, all[i].based) = (icon, w.tint, tag) } }) else { return false }
+            guard scene || stash.restore(t.root, w.data), keepThings({ all in for i in all.indices where all[i].root == t.root { (all[i].icon, all[i].tint, all[i].based) = (icon, w.tint, tag) } }) else { return false }
             reshoot(t.root)
             return true
         }
@@ -407,13 +409,13 @@ extension Home {
                 try c.write(to: u, atomically: true, encoding: .utf8)
             }
         } catch { return false }
-        guard stash.restore(root, w.data) else { return false }
+        guard scene || stash.restore(root, w.data) else { return false }
         if t == nil { stash.arrived(root) }
         var name = t?.name ?? w.name, n = 1
         while t == nil, things.contains(where: { $0.name == name }) { n += 1; name = "\(w.name) \(n)" }      // 名字是 AI 认应用的办法，不能重
         var date = Date(timeIntervalSince1970: w.date)
         if let last = things.last(where: { $0.root == root })?.date, last >= date { date = last.addingTimeInterval(0.001) }
-        let one = Thing(id: id, root: root, name: name, scene: false, date: date, carry: w.carry, icon: icon, tint: w.tint, uid: uid.uuidString, called: name == w.name ? nil : w.name, based: tag)
+        let one = Thing(id: id, root: root, name: name, scene: scene, date: date, carry: w.carry, icon: icon, tint: w.tint, uid: uid.uuidString, called: name == w.name ? nil : w.name, based: tag)
         guard keepThings({ all in
             for i in all.indices where all[i].root == root { (all[i].icon, all[i].tint) = (icon, w.tint) }
             all.insert(one, at: t == nil ? all.firstIndex { $0.date > one.date } ?? all.count : all.count)      // 头一回过来的几十个旧应用，照日子插进去，不顶到最前面

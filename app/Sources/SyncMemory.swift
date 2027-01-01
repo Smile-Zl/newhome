@@ -89,6 +89,7 @@ extension Home {
         try await noteJots(book, off)
         try await noteLore(book, off)
         try await notePapers(desk, off)
+        try await noteFilms(book, off)
         try await noteTerms(book, off)
         try await noteFaces(book, off)
         try await noteApps(book, off)
@@ -202,6 +203,7 @@ extension Home {
         }
         try await placeFaces(book, loose, off)
         try await placePapers(desk)
+        try await placeFilms(book, off)
         guard !off() else { return }
         if !jotStuck {
             var all = jots

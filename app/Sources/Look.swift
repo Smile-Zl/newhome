@@ -843,7 +843,7 @@ struct Trace: View {
         } else if act.name == "draw", let shot = act.shot {
             DrawnPicture(name: shot)
         } else if act.name == "film", let name = Reel.named(act.result) {
-            if bubble.far { Away(name: name).padding(12).card() } else { FilmCard(name: name) }
+            FilmCard(name: name, uid: act.uid, far: bubble.far)
         } else if act.name == "start_group", let g = Home.groupMade(act.result) {
             if home.entries.contains(where: { $0.id == g }) || home.id == g { Button("打开群聊", systemImage: "person.2") { home.open(g) }.font(.ui(.subheadline)) }
             else { Label("群聊已删除", systemImage: "person.2").font(.ui(.subheadline)).foregroundStyle(.secondary) }

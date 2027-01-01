@@ -7,13 +7,13 @@ extension Home {
     nonisolated struct DocTag: Codable, Equatable { var uid: String; var called: String? = nil; var based: String? = nil }
 
     private var tagFile: URL { fileDir.appending(path: ".sync.json") }      // 跟文档放一起：备份、恢复都跟着走。点开头的列表里看不见
-    private var tags: [String: DocTag] {
+    var tags: [String: DocTag] {
         if let t = docTags { return t }
         let t = (try? Data(contentsOf: tagFile)).flatMap { try? JSONDecoder().decode([String: DocTag].self, from: $0) } ?? [:]
         docTags = t
         return t
     }
-    @discardableResult private func tag(_ name: String, _ t: DocTag?) -> Bool {
+    @discardableResult func tag(_ name: String, _ t: DocTag?) -> Bool {
         var all = tags
         all[name] = t
         try? FileManager.default.createDirectory(at: fileDir, withIntermediateDirectories: true)
@@ -41,9 +41,13 @@ extension Home {
 
     /// 删一份文档。told：别的设备上删的。回删成了没有
     @discardableResult func tossDoc(_ u: URL, told: Bool = false) -> Bool {
-        let name = u.lastPathComponent, id = docID(name)
+        let name = u.lastPathComponent, film = u.pathExtension.lowercased() == "mp4", id = film ? filmID(u) : docID(name)
+        if film, !told { Sync.toss(.film, [id]) }      // 先记下是对方删的再动手：做到一半被关掉，下一趟接着删，不会又从别处取回来
         try? FileManager.default.removeItem(at: u)
-        if Backup.exists(u) { return false }      // 没删成：上一版留着，也不记成删了
+        if Backup.exists(u) {      // 没删成：上一版留着，也不记成删了
+            if film, !told { Sync.tossed.removeAll { $0 == Sync.Kind.film.rawValue + id.uuidString } }
+            return false
+        }
         try? FileManager.default.removeItem(at: past(u))
         Home.goneFiles.append(name)
         if !told, Home.fileKinds.contains(u.pathExtension.lowercased()) { Sync.toss(.work, [id]) }
