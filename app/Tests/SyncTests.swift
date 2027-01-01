@@ -269,7 +269,8 @@ struct SyncTests {
             for c in ids { #expect(r.said(c) == first.said(c), "\(seed)：同一段两台不一样"); #expect(r.crew(c) == first.crew(c) && r.by(c) == first.by(c), "\(seed)：成员、谁说的不一样 \(r.crew(c)) \(first.crew(c))") }
         }
         let left = ids.flatMap { first.lines($0) }, words = Set(left.map(\.text))
-        #expect(words.isDisjoint(with: gone.subtracting(hidden)), "\(seed)：删掉的回来了 \(words.intersection(gone))")
+        let back = words.intersection(gone).subtracting(hidden)      // 一台删了一句、另一台没见过那句就把整段删了：说那句的那台还没听说，会连它一起救出来（方案里写了）
+        #expect(back.allSatisfy { dead.contains(said[$0]!) }, "\(seed)：删掉的回来了 \(back.filter { !dead.contains(said[$0]!) })")
         #expect(ids.isDisjoint(with: dead), "\(seed)：删掉的整段回来了")
         let lost = said.filter { w, c in !dead.contains(c) && !gone.contains(w) && !hidden.contains(w) && !words.contains(w) }.map(\.key)
         #expect(lost.isEmpty, "\(seed)：丢了 \(lost)")

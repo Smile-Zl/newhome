@@ -195,6 +195,49 @@ struct SyncWorksTests {
         #expect(now == ops, "停得下来")
     }
 
+    /// 赢的那台先看见、已经替这台另存过了：这台开着接着写，也归到那份副本。合好的还没放进来、又连着记了两笔的，不算两边都改
+    @Test func winnerMayHaveSavedIt() async throws {
+        let wire = SyncFake(), a = try Rig("甲", wire), b = try Rig("乙", wire), id = UUID()
+        a.apps[id] = Self.work("喝水", "<p>一</p>", ["items": #"["1"]"#, "x": "0"])
+        for r in [a, b] { try await r.settle() }
+        b.open = [id]
+        a.change(id) { $0.data["items"] = #"["1","甲"]"# }
+        for r in [a, b] { try await r.settle() }      // 乙开着：收到了甲那份，还没换
+        b.change(id) { $0.data["items"] = #"["1","乙"]"# }
+        b.open = []
+        a.open = [id]
+        for r in [b, a] { try await r.settle() }
+        for i in 1...2 {
+            a.change(id) { $0.data["items"] = Self.add($0.data["items"], "甲\(i)") }
+            a.open = []
+            try await a.desk.book.noteWork(id, a.apps[id], at: .now)
+            a.open = [id]
+            for r in [b, a] { try await r.settle() }
+        }
+        a.open = []
+        for r in [a, b, a, b] { try await r.settle() }
+        for r in [a, b] { #expect(r.names == ["喝水", "喝水（冲突副本）"] && r.apps[id]?.data["items"] == #"["1","乙"]"# && r.apps.first { $0.key != id }?.value.data["items"] == #"["1","甲","甲1","甲2"]"#, "\(r.name)：\(r.apps.values.map(\.data))") }
+        // 乙改开关，甲开着连记两笔
+        b.change(id) { $0.data["x"] = "9" }
+        try await b.settle()
+        for i in 3...5 {
+            a.change(id) { $0.data["items"] = Self.add($0.data["items"], "甲\(i)") }
+            try await a.desk.book.noteWork(id, a.apps[id], at: .now)
+            a.open = [id]
+            try await a.settle()
+        }
+        a.open = []
+        for r in [a, b, a] { try await r.settle() }
+        for r in [a, b] { #expect(r.apps.count == 2 && r.apps[id]?.data == ["items": #"["1","乙","甲3","甲4","甲5"]"#, "x": "9"], "\(r.name)：\(r.apps[id]?.data ?? [:])") }
+        // 甲删了原来那个；又来一台，是从甲输掉那时候的备份来的：照删
+        a.apps[id] = nil; a.bin = [id]
+        for r in [a, b] { try await r.settle() }
+        let c = try Rig("丙", wire)
+        c.apps[id] = Self.work("喝水", "<p>一</p>", ["items": #"["1","甲"]"#, "x": "0"])
+        for r in [c, a, b, c] { try await r.settle() }
+        for r in [a, b, c] { #expect(r.names == ["喝水（冲突副本）"], "\(r.name)：\(r.names)") }
+    }
+
     /// 随机折腾：做、改代码、记一笔、改开关、删、开着、断网、做到一半被关。最后都连上：几台一样；记过的每一笔都在哪一份里，除非看见过它的人把那个应用删了
     @Test(arguments: 0..<24) func shaken(_ seed: Int) async throws {
         var g = Dice(UInt64(seed) + 31), n = 0

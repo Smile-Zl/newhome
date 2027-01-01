@@ -49,8 +49,11 @@ nonisolated struct Box: Sendable {
     }
     /// 拆开的文件，读得全才算：有一个读不出来回 nil
     func whole(_ id: Int) -> [String: String]? {
-        let all = (FileManager.default.enumerator(at: files(id), includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []).filter { !$0.hasDirectoryPath && Box.kinds[$0.pathExtension.lowercased()] != nil }, got = read(id)
-        return got.count == all.count ? got : nil
+        guard Backup.exists(files(id)) else { return [:] }
+        var bad = false
+        let all = FileManager.default.enumerator(at: files(id), includingPropertiesForKeys: nil, options: [], errorHandler: { _, _ in bad = true; return true })?.allObjects as? [URL]
+        let got = read(id)
+        return !bad && all?.filter({ !$0.hasDirectoryPath && Box.kinds[$0.pathExtension.lowercased()] != nil }).count == got.count ? got : nil
     }
     /// 小程序存的数据：一个小程序（连同它改过的每一版）一个文件，跟着备份走
     func data(_ root: Int) -> URL { home.appending(path: "data/\(root).json") }
@@ -1073,7 +1076,9 @@ extension Home {
         let gone = things.filter { $0.root == t.root }, stock = preset(t)?.name
         let shun = stock.map { Sync.apps.contains($0) } == true, was = Sync.shunned
         if shun, let stock { Sync.shunned.append(stock) }      // 别的设备上还有数据：这台不自己装回来。先记下再删
-        if !told, let u = t.uid.flatMap(UUID.init(uuidString:)) { Sync.toss(.work, [u]) }      // 自己做的：几台都删
+        if !told, let u = t.uid.flatMap(UUID.init(uuidString:)) {
+            if syncs(t) { Sync.toss(.work, [u]) } else if t.scene || t.carry != nil { Sync.shunned.append(u.uuidString) }      // 自己做的：几台都删。同步过、后来改成背景或带上资料的：只删这台，也不再装回来
+        }
         guard keepThings({ $0.removeAll { $0.root == t.root } }) else {
             if shun { Sync.shunned = was }
             if let u = t.uid { Sync.tossed.removeAll { $0 == Sync.Kind.work.rawValue + u } }

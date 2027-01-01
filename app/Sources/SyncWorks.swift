@@ -12,6 +12,7 @@ nonisolated extension Sync {
         var html: String, files: [String: String] = [:]
         var data: [String: String] = [:]        // 存的数据：一项一项原样，不拆
         var from: [String] = []                 // 从哪几份一路改过来的（每份的 mark，最近的在后）：合的时候拿它找两边共同的那一份
+        var apart: [String] = []                // 合不了、另存成副本的是哪几份：那台看见了，就知道自己手上那份已经在副本里
         var code: String { Sync.print(html + "\u{0}" + Sync.write(files)) }
         /// 同不同看这个：日期、来历不算
         var mark: String { Sync.print([name, icon ?? "", tint ?? "", code, Sync.write(data)].joined(separator: "\u{0}")) }
@@ -29,6 +30,11 @@ nonisolated extension Sync {
         return author(w.stamp) == who && w.stamp >= stamp || w.born.split(separator: ",").contains { author(String($0)) == who && $0 >= stamp }
     }
     static func later(_ from: [String], _ one: String) -> [String] { Array((from.filter { $0 != one } + [one]).suffix(depth)) }
+    /// 两份名单合成一份，重的留后面那个
+    static func union(_ a: [String], _ b: [String]) -> [String] {
+        var seen = Set<String>()
+        return Array((a + b).reversed().filter { seen.insert($0).inserted }.prefix(depth).reversed())
+    }
     /// 删掉的时候见过哪几份：从旧备份来的、跟它们一样的，也算删掉的，不当成别处的新改动
     static func grave(_ line: [String]) -> String { write(["seen": line]) }
     static func buried(_ o: Op, _ w: Work?) -> Bool { o.dead && w.map { ((try? JSONDecoder().decode([String: [String]].self, from: Data(o.body.utf8)))?["seen"] ?? []).contains($0.mark) } == true }
@@ -49,8 +55,8 @@ nonisolated extension Sync {
                 w.data[k] = later ? x : y
             } else { w.data[k] = x ?? y }      // 一边拿掉、一边改过：留改过的
         }
-        var seen = Set<String>()
-        w.from = Array((a.from + b.from + [a.mark, b.mark]).reversed().filter { seen.insert($0).inserted }.prefix(depth).reversed())
+        w.from = union(a.from + b.from, [a.mark, b.mark])
+        w.apart = union(a.apart, b.apart)
         return w
     }
     /// 开关、时间、颜色这种：后改的盖掉也不心疼。有空格、中文的可能是对方写的字，不算
@@ -67,10 +73,16 @@ extension SyncBook {
     private func pasts(_ id: UUID) throws -> [Sync.Past] {
         try db.rows("SELECT * FROM nodes WHERE kind='B' AND chat=? ORDER BY stamp DESC", [.text(id.uuidString)]).compactMap(SyncBook.read).compactMap { try? JSONDecoder().decode(Sync.Past.self, from: Data($0.op.body.utf8)) }
     }
-    /// 记下这台见过的这一份。只留最近四份
-    private func keep(_ id: UUID, _ stamp: String, _ w: Sync.Work) throws {
+    /// 记下这台见过的这一份，连同它另存过哪几份。留最近二十来份，数据大的少留几份。over：没传出去过的那份，别处不会有人照着它改，不用留
+    private func keep(_ id: UUID, _ w: Sync.Work, over: String? = nil) throws {
+        let stamp = clock.tick()
+        if !w.apart.isEmpty { try set(aparts: Sync.union(try aparts(id), w.apart), id) }
         try write(Sync.Node(op: Sync.Op(kind: .past, chat: id, id: Sync.derive(id, stamp), tag: stamp, stamp: stamp, born: stamp, body: Sync.write(w.past)), sent: true, placed: true))
-        for r in try db.rows("SELECT id FROM nodes WHERE kind='B' AND chat=? ORDER BY stamp DESC LIMIT -1 OFFSET 4", [.text(id.uuidString)]) { try db.run("DELETE FROM nodes WHERE kind='B' AND id=?", .text(r["id"].s ?? "")) }
+        var n = 0, size = 0
+        for r in try db.rows("SELECT id, length(body) AS size, json_extract(body, '$.mark') AS mark FROM nodes WHERE kind='B' AND chat=? ORDER BY stamp DESC", [.text(id.uuidString)]) {
+            (n, size) = (n + 1, size + (r["size"].i ?? 0))
+            if n > 24 || n > 3 && size > 4_000_000 || n > 1 && over != nil && r["mark"].s == over { try db.run("DELETE FROM nodes WHERE kind='B' AND id=?", .text(r["id"].s ?? "")) }
+        }
     }
     /// 两边共同的那一份：都是从它改过来的，光是见过不算
     private func base(_ id: UUID, _ a: Sync.Work, _ b: Sync.Work) throws -> Sync.Past? {
@@ -83,6 +95,8 @@ extension SyncBook {
         var c = w
         if !c.name.hasSuffix(tail) { c.name += tail }
         c.from = Sync.later(w.from, w.mark)
+        c.apart = []
+        try set(aparts: Sync.later(try aparts(id), w.mark), id)
         if try work(new) == nil { try write(Sync.Node(op: Sync.Op(kind: .work, chat: new, id: new, tag: clock.tick(), stamp: stamp, born: stamp, body: Sync.write(c)), applied: false)) }
         return c
     }
@@ -90,6 +104,8 @@ extension SyncBook {
     private nonisolated struct Aside: Codable { var copy: UUID, mine: String, theirs: String }      // 哪个副本、这台上那份的样子、副本当时的样子
     private func aside(_ id: UUID) throws -> Aside? { try meta("aside." + id.uuidString).flatMap { try? JSONDecoder().decode(Aside.self, from: Data($0.utf8)) } }
     private func set(aside a: Aside?, _ id: UUID) throws { try put("aside." + id.uuidString, a.map { Sync.write($0) }) }
+    private func aparts(_ id: UUID) throws -> [String] { try meta("apart." + id.uuidString).flatMap { try? JSONDecoder().decode([String].self, from: Data($0.utf8)) } ?? [] }
+    private func set(aparts a: [String], _ id: UUID) throws { try put("apart." + id.uuidString, a.isEmpty ? nil : Sync.write(a)) }
 
     /// 另写一条
     private func turn(_ n: inout Sync.Node, _ body: String, dead: Bool = false, _ stamp: String, knowing: String) {
@@ -109,7 +125,7 @@ extension SyncBook {
                 if !n.op.dead {
                     if !n.applied { (n.placed, n.face) = (false, ""); return try write(n) }      // 别处有对方在这台上没见过的改动：留着，再放回来
                     let t = when(n.op.stamp)
-                    turn(&n, Sync.grave(last.map { Sync.later($0.from, $0.mark) } ?? []), dead: true, t, knowing: seen)
+                    turn(&n, Sync.grave(Sync.union(try aparts(id), last.map { Sync.later($0.from, $0.mark) } ?? [])), dead: true, t, knowing: seen)
                     n.mask = Sync.known(seen, t)
                 }
                 (n.face, n.applied, n.placed) = ("", true, false)
@@ -119,22 +135,23 @@ extension SyncBook {
             }
             let mark = w.mark
             w.from = last.map { $0.mark == mark ? $0.from : Sync.later($0.from, $0.mark) } ?? []
+            w.apart = try aparts(id)
             guard var n = had else {
                 let t = stamp(at), tag = clock.tick()
                 clock.see(t)
                 try write(Sync.Node(op: Sync.Op(kind: .work, chat: id, id: id, tag: tag, stamp: t, born: stamp(nil), body: Sync.write(w)), face: mark, mask: t, placed: true))
-                return try keep(id, t, w)
+                return try keep(id, w)
             }
             guard !n.placed || n.face != mark else { return }
             let far = n.op, there = far.dead ? nil : Sync.work(far.body), was = n.face, known = n.placed
             (n.face, n.placed) = (mark, true)
+            try keep(id, w, over: n.applied && !n.sent ? there?.mark : nil)      // 合的时候要当底：还没换成别处那份、又接着写的，也得从这一份算起
             if there?.mark == mark { return try write(n) }      // 跟账上一样：同一份备份来的、上回放完没来得及记账的
             if n.applied {      // 照着账上这份改的
                 let t = when(far.stamp)
                 turn(&n, Sync.write(w), t, knowing: seen)
                 n.mask = Sync.known(seen, t)
-                try write(n)
-                return try keep(id, t, w)
+                return try write(n)
             }
             // 账上有别处来的、还没放：两台各改了各的
             let t = stamp(at), all = Sync.known(seen, t, far.born, far.stamp)
@@ -144,8 +161,7 @@ extension SyncBook {
                 let now = when(far.stamp)      // 别处删了，这台有它没见过的改动：活过来
                 turn(&n, Sync.write(w), now, knowing: all)
                 (n.applied, n.mask) = (true, Sync.known(all, now))
-                try write(n)
-                return try keep(id, now, w)
+                return try write(n)
             }
             if var a = try aside(id), a.mine == was, var k = try work(a.copy), !k.op.dead, var c = Sync.work(k.op.body), c.mark == a.theirs {
                 let old = c
@@ -163,13 +179,13 @@ extension SyncBook {
                 if both.mark != there.mark {      // 别处那份里没有我的改动：合好的另写一条
                     turn(&n, Sync.write(both), clock.tick(), knowing: all)
                     n.applied = both.mark == mark
-                    if n.applied { n.mask = Sync.known(all, n.op.stamp); try keep(id, n.op.stamp, both) }
+                    if n.applied { n.mask = Sync.known(all, n.op.stamp) }
                 }
             } else if later {
                 try fork(id, there, far.stamp)
+                w.apart = try aparts(id)      // 写上另存过谁：那台要是正开着它的那份接着写，就知道该写到副本上
                 turn(&n, Sync.write(w), t, knowing: all)
                 (n.applied, n.mask) = (true, Sync.known(all, t))
-                try keep(id, t, w)
             } else {
                 let c = try fork(id, w, t)
                 try set(aside: Aside(copy: Sync.derive(id, mark), mine: mark, theirs: c.mark), id)
@@ -209,7 +225,7 @@ extension SyncBook {
                             n.was.append(r.tag)
                             turn(&n, Sync.write(both), clock.tick(), knowing: all)
                             n.applied = n.placed && both.mark == n.face
-                            if n.applied { n.mask = Sync.known(n.mask, all, n.op.stamp); try keep(r.id, n.op.stamp, both) }
+                            if n.applied { n.mask = Sync.known(n.mask, all, n.op.stamp); try keep(r.id, both) }
                             try write(n)
                             continue
                         }
@@ -219,6 +235,10 @@ extension SyncBook {
                             if win, n.placed, n.face == a.mark { try set(aside: Aside(copy: Sync.derive(r.id, a.mark), mine: a.mark, theirs: c.mark), r.id) }
                         }
                     }
+                }
+                if win, let a, let b, b.apart.contains(a.mark), n.placed, n.face == a.mark, try aside(r.id) == nil {      // 那台先看见、已经替这台另存过了：这台接着写的归到那份副本
+                    let c = try fork(r.id, a, o.op.stamp)
+                    try set(aside: Aside(copy: Sync.derive(r.id, a.mark), mine: a.mark, theirs: c.mark), r.id)
                 }
                 if win { n.was.append(o.op.tag); n.op = r; n.sent = true } else { n.was.append(r.tag) }
                 n.applied = n.op.dead ? !n.placed : n.placed && (win ? b : a)?.mark == n.face
@@ -236,7 +256,7 @@ extension SyncBook {
             (n.applied, n.placed, n.face, n.mask) = (true, mark != nil, mark ?? "", Sync.known(n.mask, n.op.born, n.op.stamp))
             try write(n)
             try set(aside: nil, id)
-            if mark != nil, let w = Sync.work(n.op.body) { try keep(id, n.op.stamp, w) } else { try db.run("DELETE FROM nodes WHERE kind='B' AND chat=?", .text(id.uuidString)) }
+            if mark != nil, let w = Sync.work(n.op.body) { try keep(id, w) } else { try db.run("DELETE FROM nodes WHERE kind='B' AND chat=?", .text(id.uuidString)) }
         }
     }
 }
@@ -279,7 +299,7 @@ extension Home {
         return Sync.Work(name: t.called ?? t.name, icon: icon.isEmpty ? nil : icon, tint: t.tint, made: first(t.root).timeIntervalSince1970, date: t.date.timeIntervalSince1970, html: html, files: files, data: s)
     }
     /// 正开着、正要打开的
-    private func inUse(_ t: Thing) -> Bool { stash.open(t.root) || playing?.root == t.root }
+    private func inUse(_ t: Thing) -> Bool { stash.open(t.root) || playing?.root == t.root || playNext?.root == t.root }
 
     /// 本机改了什么，记进账。开着的不记：数据天天在变，关了再传一份
     private func noteWorks(_ book: SyncBook, _ off: () -> Bool) async throws {
@@ -304,7 +324,7 @@ extension Home {
         for n in try await book.looseWorks() {
             guard !off(), !writing, drifting == 0 else { return }
             let id = n.op.id, t = things.last { $0.uid == id.uuidString }, w = n.op.dead ? nil : Sync.work(n.op.body)
-            guard n.op.dead || w != nil, t.map({ syncs($0) && !inUse($0) }) ?? true else { continue }      // 在这台上改成背景、带上资料了的，不动
+            guard n.op.dead || w != nil, t.map({ syncs($0) && !inUse($0) }) ?? !Sync.shunned.contains(id.uuidString) else { continue }      // 在这台上改成背景、带上资料了的（和那以后删掉的），不动
             if let t {      // 刚又改了的：下一趟先记下来
                 guard let now = await snapshot(t), now.mark == n.face, !off(), !writing, drifting == 0, !inUse(t), things.last(where: { $0.root == t.root }) == t, stash.sure(t.root) == now.data else { continue }
                 guard let w else {
