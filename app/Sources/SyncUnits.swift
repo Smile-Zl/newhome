@@ -210,7 +210,7 @@ extension SyncBook {
     /// 收到的一批，跟收到哪儿了一起记下
     func takeUnits(_ ops: [Sync.Op], token: Data?) throws {
         try tx {
-            for r in ops where [.memo, .jot, .lore, .terms, .entry, .face].contains(r.kind) {
+            for r in ops where [.memo, .jot, .lore, .terms, .entry, .face, .paper].contains(r.kind) {
                 clock.see(r.tag)
                 clock.see(r.stamp)
                 guard let o = try unit(r.kind, r.id, in: r.chat) else { try write(Sync.Node(op: r, sent: true, out: true, applied: false)); continue }
@@ -263,7 +263,7 @@ extension SyncBook {
     }
 
     /// 收来的、还没放进本机的
-    func looseUnits() throws -> [Sync.Node] { try db.rows("SELECT * FROM nodes WHERE applied=0 AND kind IN ('M','J','K','W','P')").compactMap(SyncBook.read) }
+    func looseUnits() throws -> [Sync.Node] { try db.rows("SELECT * FROM nodes WHERE applied=0 AND kind IN ('M','J','K','W','P','C')").compactMap(SyncBook.read) }
 
     /// 放好了。face：放好以后本机那份的样子；lack：还有几处原话没找到。放的这会儿账又变了的不算，下一趟再放
     func laid(_ k: Sync.Kind, _ id: UUID, tag: String, face: String?, lack: Int = 0) throws {

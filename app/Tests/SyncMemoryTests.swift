@@ -12,6 +12,7 @@ struct SyncMemoryTests {
         let name: String, dir = SyncMemoryTests.tmp(), vault: Vault, desk: SyncDesk, wire: SyncFake
         var jots: [Jot] = [], lore: [Lore] = [], bin: [Sync.Kind: Set<UUID>] = [:], terms: [String: Companion.Memory] = [:], chosen: [String: Date] = [:]
         var faces: [String: String] = [:], faced: [String: Date] = [:]      // 「编号|哪一样」
+        var hold: Hold { Hold(home: dir.appending(path: "chats/carried")) }
         var apps: [String: [String: String]] = [:], roots: [String: Int] = [:], wrote: [String: Date] = [:], open = Set<String>()
         init(_ name: String, _ wire: SyncFake, from other: URL? = nil) throws {
             (self.name, self.wire) = (name, wire)
@@ -34,6 +35,7 @@ struct SyncMemoryTests {
             try await desk.noteMemos(vault)
             try at()
             let j = try await book.note(.jot, jots, gone: bin[.jot] ?? []) { $0.at }, l = try await book.note(.lore, lore, gone: bin[.lore] ?? []) { $0.at }
+            try await desk.notePapers(hold, try #require(hold.sure), gone: bin[.paper] ?? [])
             bin = [:]
             for i in jots.indices { jots[i].id = j[jots[i].id] ?? jots[i].id }
             for i in lore.indices { lore[i].id = l[lore[i].id] ?? lore[i].id }
@@ -84,8 +86,19 @@ struct SyncMemoryTests {
                 try at()
                 try await book.laid(app, tags: tags, now: then.units)
             }
+            _ = try await desk.placePapers(hold) { true }
             try await desk.push { true }
+            try await book.retry()
+            if try await desk.ferryFiles(by: 2, { true }) > 0 { _ = try await desk.placePapers(hold) { true } }
         }
+        /// 收一个文件进「资料」
+        func file(_ name: String, _ text: String) throws -> Carried {
+            let u = dir.appending(path: "in/" + name)
+            try FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(text.utf8).write(to: u)
+            return try hold.take(u, from: "自己放的")
+        }
+        func files() -> [String: String] { Dictionary(hold.all().map { ($0.name, hold.read($0) ?? "") }, uniquingKeysWith: { a, _ in a }) }
         static func face(_ key: String, _ v: String) -> Sync.Face { let p = key.split(separator: "|", omittingEmptySubsequences: false); return .init(ai: String(p[0]), k: .init(rawValue: String(p[1]))!, v: v) }
         func set(_ key: String, _ v: String, at: Date = .now) { (faces[key], faced[key]) = (v, at) }
         /// 应用里的一摞，读成好比的样子
@@ -105,6 +118,39 @@ struct SyncMemoryTests {
         var s: UInt64
         init(_ seed: UInt64) { s = seed &* 0x9E37_79B9_7F4A_7C15 | 1 }
         mutating func below(_ n: Int) -> Int { s ^= s << 13; s ^= s >> 7; s ^= s << 17; return Int(s % UInt64(max(n, 1))) }
+    }
+
+    /// 「资料」：几台都有；同名不同样的排个号、聊天里的卡片各认各的；转好的字跟着走；没下全的重取；删了几台都没了，iCloud 上也不留
+    @Test func filesTravel() async throws {
+        let wire = SyncFake(), a = try Rig("甲", wire), b = try Rig("乙", wire)
+        let one = try a.file("报价.txt", "甲的报价"), two = try b.file("报价.txt", "乙的报价"), tape = try a.file("会.m4a", "\u{0}\u{1}")
+        a.hold.keepText(tape, "（录音里说的话）\n周三交")
+        for r in [a, b, a] { try await r.pass() }
+        #expect(a.files() == ["报价.txt": "甲的报价", "报价 2.txt": "乙的报价", "会.m4a": "（录音里说的话）\n周三交"], "\(a.files())")
+        #expect(b.files() == ["报价.txt": "乙的报价", "报价 2.txt": "甲的报价", "会.m4a": "（录音里说的话）\n周三交"], "\(b.files())")
+        let all = b.hold.all()
+        #expect(Home.paper("报价.txt", id: one.id, far: true, in: all)?.name == "报价 2.txt" && Home.paper("报价.txt", id: nil, far: true, in: all)?.id == one.id && Home.paper("报价.txt", id: two.id, far: false, in: all)?.id == two.id)
+        #expect(Home.paper("报价.txt", id: nil, far: false, in: all)?.id == two.id && Home.paper("报价.txt", id: UUID().uuidString, far: true, in: all) == nil && Home.paper("别的.txt", id: nil, far: true, in: all) == nil, "没过来的不拿同名的顶")
+        let was = await wire.names
+        for r in [a, b, a, b] { try await r.pass() }
+        #expect(await wire.names == was, "没变就不再传")
+        // 在那台上转好了字、这台还没有
+        b.hold.keepText(try #require(b.hold.find("会.m4a")), "（录音里说的话）\n改到周四")
+        for r in [b, a, b] { try await r.pass() }
+        #expect(a.files()["会.m4a"] == "（录音里说的话）\n改到周四" && a.hold.all().count == 3)
+        // 刚打开同步的第三台：上回只取到一半
+        let c = try Rig("丙", wire), key = try #require(UUID(uuidString: one.id))
+        try FileManager.default.createDirectory(at: c.hold.spot(key).deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("甲".utf8).write(to: c.hold.spot(key))
+        for _ in 0..<3 { try await c.pass() }
+        #expect(c.files().count == 3 && Set(c.files().values) == Set(a.files().values), "\(c.files())")
+        // 删
+        a.bin[.paper] = [key]
+        try a.hold.drop(one, told: true)
+        for r in [a, b, c, a] { try await r.pass() }
+        for r in [a, b, c] { #expect(r.hold.all().count == 2 && !r.files().values.contains("甲的报价"), "\(r.name)：\(r.files())") }
+        let left = await wire.fileNames, ops = await wire.ops
+        #expect(left.count == 2 && !left.contains(Sync.Paper.blob(key)) && !ops.values.contains { $0.body.contains(one.id.uppercased()) })
     }
 
     /// 合两份：先后、重复都没关系

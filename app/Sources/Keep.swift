@@ -68,6 +68,7 @@ nonisolated struct Page: Codable, Identifiable, Equatable, Sendable {
         var cue: Bool?            // 新家替 AI 起的头，不是她说的
         var log: String?          // 通话记录小气泡
         var files: [String]?      // 这句带的文件（「资料」里的文件名）
+        var fileIDs: [String]?    // 它们的编号，一一对着（Carried.id）：在别的设备上可能改了名
         var meme: String?         // 这句是一张表情（表情包库里的编号）
         var marks: [FaceMark]?    // 对方给这句（AI 说的）贴的表情
         var gave: FaceNote?       // AI 这段回复给对方哪句贴了什么

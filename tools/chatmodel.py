@@ -80,6 +80,13 @@ def scan(rs,nodes,chat,c,sure=False):
             touch(n,b,c)
         n.mask=mk; n.face,n.placed=body,True; nodes[id]=n; ch=True
     return 'changed' if ch else 'same'
+def mend(rs,nodes,put):      # 上回写进了文件、没来得及记账：先补上，不然对方删掉的那句又补回来
+    have={r[0]:r[1] for r in rs if r[0] in put}; wrote=any(put[i][3] for i in have)
+    for i,(f,mk,hush,fresh) in put.items():
+        n=nodes.get(i)
+        if n is None or not(wrote or have.get(i)==f): continue
+        if not n.op.dead: n.placed,n.face,n.mask,n.hush=True,f,mk,hush
+        elif i in have and not n.placed: n.placed,n.applied=True,False
 def square(n,r,c):
     if r[1]!=n.op.body:
         if r[2]!=n.mask and r[2]!='': n.op.veil+=1
@@ -178,9 +185,7 @@ class Book:
         t=s.T.get(chat)
         if t and t.op.dead: return 'same'
         now=s.lines(chat); ids=s.laying.get(chat,{})
-        if ids.keys()&{x[0] for x in rs}:      # 上回写进了文件、没来得及记账：先补上，不然对方删掉的那句又补回来
-            for i in ids:
-                if i in now and not now[i].op.dead and not now[i].placed: now[i].placed=True; now[i].face=ids[i]
+        mend(rs,now,ids)
         f=scan(rs,now,chat,s.c,s.doubt.get(chat)==sig)
         if f=='doubtful': s.doubt[chat]=sig; return f
         s.store(chat,now)
@@ -235,7 +240,7 @@ class Book:
         for d in (s.L.get(chat,{}).values(),[s.T[chat]] if chat in s.T else []):
             for n in d:
                 if not n.op.dead: n.applied,n.placed,n.face=False,False,''
-        s.sigs.pop(chat,None)
+        s.sigs.pop(chat,None); s.laying.pop(chat,None)
     def castaways(s,chat,ids):
         t=s.T.get(chat)
         if not t or not t.op.dead: return set()
@@ -304,7 +309,7 @@ class Rig:
             else:
                 f['members']=None
                 if said[1]: f['owner']=said[1]
-        was={l.id for l in base}; s.b.laying[c]={i:nodes[i].op.body for i in done if i not in was and not nodes[i].op.dead}
+        was={l.id for l in base}; s.b.laying[c]={r[0]:(r[1],r[2],nodes[r[0]].op.veil+(r[1]!=nodes[r[0]].op.body and r[2]!=nodes[r[0]].mask and r[2]!=''),r[0] not in was) for r in rows(out,s.M) if r[0] in done and not nodes[r[0]].applied}
         same=c in s.F and out==base and all(f[k]==s.F[c][k] for k in('owner','members','name'))
         return dict(c=c,sig=g,out=out,done=done,back=back,nodes=nodes,t=t.cp() if t else None,f=f,same=same)
     def go(s,stop=10**9):

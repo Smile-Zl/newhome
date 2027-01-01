@@ -30,7 +30,7 @@ nonisolated enum Sync {
 
     // MARK: 账上的一行
 
-    enum Kind: String, Codable, Sendable { case line = "L", talk = "T", memo = "M", jot = "J", lore = "K", terms = "W", entry = "D", face = "P", work = "A", past = "B" }      // 一句话；一整段（名字、跟谁聊、置顶）；一条记忆、手记、知识库、一个 AI 的记忆跟别家分不分（SyncUnits.swift）；自带应用里的一笔（SyncApps.swift）；一个 AI 的名字、头像、Prompt（SyncFaces.swift）；自己做的一个应用、这台见过的它的一版（只留在本机，SyncWorks.swift）
+    enum Kind: String, Codable, Sendable { case line = "L", talk = "T", memo = "M", jot = "J", lore = "K", terms = "W", entry = "D", face = "P", work = "A", past = "B", paper = "C" }      // 一句话；一整段（名字、跟谁聊、置顶）；一条记忆、手记、知识库、一个 AI 的记忆跟别家分不分（SyncUnits.swift）；自带应用里的一笔（SyncApps.swift）；一个 AI 的名字、头像、Prompt（SyncFaces.swift）；自己做的一个应用、这台见过的它的一版（只留在本机，SyncWorks.swift）
 
     /// 传出去的一条：某样东西现在是什么样。写好就不再改，变了就另写一条、把旧的那条删掉——两台永远不会抢着改同一条
     struct Op: Sendable, Equatable {
@@ -124,6 +124,21 @@ nonisolated enum Sync {
             changed = true
         }
         return changed ? .changed : .same
+    }
+
+    /// 正要放进文件的一句，放好以后什么样。fresh：原来文件里没有它
+    struct Laid: Codable, Sendable { var face: String, mask: String, hush: Int, fresh: Bool }
+    /// 上回写进了文件、没来得及记账就被关掉：照当时记下的补上，再去扫。不补的话，对方接着删掉其中一句，会当成从没放过、又补回来
+    /// 头一回放进去的在文件里见到了一句，才说明真写成了；没见到就只补对得上的那几句，别的不当成写过
+    static func mend(_ rows: [Row], _ nodes: inout [UUID: Node], _ put: [UUID: Laid]) {
+        let have = Dictionary(rows.filter { put[$0.id] != nil }.map { ($0.id, print($0.body)) }, uniquingKeysWith: { a, _ in a })
+        let wrote = have.keys.contains { put[$0]?.fresh == true }
+        for (id, p) in put {
+            guard var n = nodes[id], wrote || have[id] == p.face else { continue }
+            if !n.op.dead { (n.placed, n.face, n.mask, n.hush) = (true, p.face, p.mask, p.hush) }
+            else if have[id] != nil, !n.placed { (n.placed, n.applied) = (true, false) }      // 这会儿别处又把它删了：等着从文件里拿掉
+            nodes[id] = n
+        }
     }
 
     /// 换成新样子
@@ -314,7 +329,7 @@ nonisolated enum Sync {
         func take<T: Equatable>(_ k: WritableKeyPath<Page.Line, T>) { if seen[keyPath: k] != b[keyPath: k] { l[keyPath: k] = b[keyPath: k] } }
         take(\.text); take(\.trouble); take(\.model); take(\.base); take(\.searched); take(\.sources); take(\.pictures); take(\.sight); take(\.at); take(\.when)
         take(\.quote); take(\.quoteOf); take(\.edited); take(\.versions); take(\.pick); take(\.faces); take(\.kin); take(\.voice); take(\.seconds); take(\.call)
-        take(\.cue); take(\.log); take(\.files); take(\.meme); take(\.marks); take(\.gave)
+        take(\.cue); take(\.log); take(\.files); take(\.fileIDs); take(\.meme); take(\.marks); take(\.gave)
         if let w = b.who { l.who = w }      // 没写的是那台也不知道：这台记着的不动
         if let e = b.ears { l.ears = e }
         if seen.text != b.text {      // 那些是照原来的字写的
@@ -340,6 +355,7 @@ nonisolated enum Sync {
     static func spot(_ name: String, _ home: URL) -> URL? {
         if name.hasSuffix(".jpg"), Hold.ok(String(name.dropLast(4))) { return home.appending(path: "pictures/" + name) }
         if name.hasSuffix(".m4a"), Hold.ok(String(name.dropLast(4))) { return home.appending(path: "voices/" + name) }
+        if name.hasSuffix(".paper"), let id = UUID(uuidString: String(name.dropLast(6))) { return Hold(home: home.appending(path: "carried")).spot(id) }
         return MemeBox.ok(name) ? home.appending(path: "memes/" + name) : nil
     }
 

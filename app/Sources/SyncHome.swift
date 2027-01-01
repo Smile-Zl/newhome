@@ -156,10 +156,15 @@ nonisolated struct SyncDesk: Sendable {
         let used = Set(out.flatMap(Sync.files))
         plan.want = Array(used.filter { n in Sync.spot(n, shelf.home).map { !Backup.exists($0) } ?? false })
         plan.toss = Array(Set(base.lines.flatMap(Sync.files)).subtracting(used).filter { !MemeBox.ok($0) })
-        let here = Set(base.lines.map(\.id))
-        var faces: [UUID: String] = [:]
-        for id in done where !here.contains(id) { if let n = nodes[id], !n.op.dead { faces[id] = Sync.print(n.op.body) } }
-        try await book.lay(faces, chat)
+        var put: [UUID: Sync.Laid] = [:]
+        if there || c == nil {      // 文件丢了、屏幕上还开着的那段不记：开着的那份随时会自己存回来，见到旧的那几句说明不了什么
+            let here = Set(base.lines.map(\.id))
+            for r in Sync.rows(out, masks, veiled: Sync.veiled(nodes, masks)) where done.contains(r.id) {
+                guard let n = nodes[r.id], !n.applied else { continue }
+                put[r.id] = Sync.Laid(face: Sync.print(r.body), mask: r.mask, hush: n.op.veil + (r.body != n.op.body && r.mask != n.mask && !r.mask.isEmpty ? 1 : 0), fresh: !here.contains(r.id))
+            }
+        }
+        try await book.lay(put, chat)
         return plan
     }
 
@@ -260,10 +265,10 @@ nonisolated struct SyncDesk: Sendable {
         }
     }
 
-    /// 传图和录音、把缺的取回来。一趟最多各四十个，剩下的紧接着下一趟（中间让新说的话先走）。回：取到了几个
-    @concurrent func ferryFiles(_ ok: @Sendable () async -> Bool) async throws -> Int {
+    /// 传图和录音、把缺的取回来。一趟最多各四批，剩下的紧接着下一趟（中间让新说的话先走）。回：取到了几个
+    @concurrent func ferryFiles(by batch: Int = 10, _ ok: @Sendable () async -> Bool) async throws -> Int {
         for _ in 0..<4 {
-            let some = try await book.rising(10)
+            let some = try await book.rising(batch)
             if some.isEmpty { break }
             guard await ok() else { return 0 }
             let there = Dictionary(some.compactMap { n in Sync.spot(n, shelf.home).flatMap { Backup.exists($0) ? (n, $0) : nil } }, uniquingKeysWith: { a, _ in a })
@@ -273,7 +278,7 @@ nonisolated struct SyncDesk: Sendable {
         }
         var n = 0
         for _ in 0..<4 {
-            let names = try await book.wanted(10)
+            let names = try await book.wanted(batch)
             if names.isEmpty { break }
             guard await ok() else { return n }
             let need = names.filter { Sync.spot($0, shelf.home).map { !Backup.exists($0) } ?? false }, got = need.isEmpty ? [:] : try await wire.fetch(need)
@@ -320,6 +325,7 @@ nonisolated struct SyncDesk: Sendable {
     @ObservationIgnored var pulse: Int?       // 上一趟看过以后，记忆库、手记、知识库动过没有
     @ObservationIgnored var jots: [Jot]?
     @ObservationIgnored var lore: String?
+    @ObservationIgnored var papers: [Carried]?
     @ObservationIgnored var apps: [String: String] = [:]
     @ObservationIgnored var faces: [String]?             // 上一趟看过的名字、头像、Prompt
     @ObservationIgnored var marks: [String: String] = [:]      // 头像那张图传出去的样子：不用每趟读一遍
@@ -361,7 +367,7 @@ nonisolated struct SyncDesk: Sendable {
         appsKept = d
         return d
     }
-    private func drop() { (kept, memoryKept, appsKept, pulse, jots, lore, apps, faces, marks, works) = (nil, nil, nil, nil, nil, nil, [:], nil, [:], [:]) }
+    private func drop() { (kept, memoryKept, appsKept, pulse, jots, lore, papers, apps, faces, marks, works) = (nil, nil, nil, nil, nil, nil, nil, [:], nil, [:], [:]) }
 
     func open() {
         turn += 1
@@ -507,8 +513,13 @@ extension Home {
             do { try await syncWorks(me, off) } catch {      // 应用那边出了事，不挡着对话和记忆
                 if bad == nil || [.account, .gone].contains(SyncCloud.why(error)) { bad = error }
             }
+            guard !off() else { return }
+            var papers = (left: 0, ready: 0)
+            do { papers = try await ferryPapers(me, fresh: fresh, off) } catch {
+                if bad == nil || [.account, .gone].contains(SyncCloud.why(error)) { bad = error }
+            }
             if let bad { throw bad }
-            let left = try await book.left(), ready = try await book.rising(1).count + book.wanted(1).count
+            let left = try await book.left() + papers.left, ready = try await book.rising(1).count + book.wanted(1).count + papers.ready
             guard !off() else { return }
             (deck.left, deck.was) = (left, ready > 0 ? 0 : left)
             deck.done()
@@ -628,7 +639,7 @@ struct SyncSection: View {
         }
     }
     private var note: String {
-        let what = String(localized: "通过 iCloud 同步对话、记忆、AI 资料、应用和文档，首次开启时会合并。外观、发送的文件和密钥不同步。")
+        let what = String(localized: "通过 iCloud 同步对话、记忆、AI 资料、应用和文件，首次开启时会合并。外观和密钥不同步。")
         guard !on else { return what }
         return switch deck.why {
         case .account: String(localized: "Apple 账户已更改，同步已关闭。") + what

@@ -541,7 +541,9 @@ Sources	同步出错，将自动重试		Sync Error, Retrying
 Sources	正在同步		Syncing
 Sources	正在同步，剩余 %lld 项		one:Syncing, %lld item left|other:Syncing, %lld items left
 Sources	上次同步		Last Synced
-Sources	通过 iCloud 同步对话、记忆、AI 资料、应用和文档，首次开启时会合并。外观、发送的文件和密钥不同步。		Syncs conversations, memories, AI profiles, apps, and documents through iCloud, merging them the first time you turn this on. Appearance, files you send, and keys aren’t synced.
+Sources	通过 iCloud 同步对话、记忆、AI 资料、应用和文件，首次开启时会合并。外观和密钥不同步。		Syncs conversations, memories, AI profiles, apps, and files through iCloud, merging them the first time you turn this on. Appearance and keys aren’t synced.
+Sources	将从所有同步的设备上删除，AI 将无法再查看。		This will be deleted from all synced devices, and the AI will no longer be able to see it.
+Sources	将从所有同步的设备上删除，AI 将无法再查看；已导入应用的数据不受影响。		This will be deleted from all synced devices, and the AI will no longer be able to see it. Data already imported into apps is not affected.
 Sources	将从所有同步的设备上删除，无法恢复。		This will be deleted from all synced devices. This can’t be undone.
 Sources	不在此设备上		Not on This Device
 Sources	应用的所有版本和其中的数据都将从所有同步的设备上删除，无法恢复。		All versions of this app and its data will be deleted from all synced devices. This can’t be undone.

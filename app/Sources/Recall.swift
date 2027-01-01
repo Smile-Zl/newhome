@@ -608,8 +608,9 @@ extension Home {
             // 她说的每句前面写上什么时候说的（存着不变，缓存接得上）
             // 时间跟手机现在的时区走（换了时区，以前那几句也按新时区写；那一次缓存接不上，不要紧）
             let when = b.at.map(Home.stamp) ?? b.when
-            let way = b.far ? "。是在对方的另一台设备上发的，文件不在这台上，读不了〕\n" : canReadCarried ? "。在资料里，用 read_carried 按名字读〕\n" : "。在资料里；「读取导入资料」关着，现在读不了〕\n"
-            let filed = b.mine && !b.files.isEmpty ? "〔附了文件：" + b.files.joined(separator: "、") + way : ""
+            let way = canReadCarried ? "。在资料里，用 read_carried 按名字读〕\n" : "。在资料里；「读取导入资料」关着，现在读不了〕\n"
+            let (docs, lost) = b.mine ? attached(b) : ([], [])
+            let filed = (docs.isEmpty ? "" : "〔附了文件：" + docs.joined(separator: "、") + way) + (lost.isEmpty ? "" : "〔附了文件：" + lost.joined(separator: "、") + "。是在对方的另一台设备上发的，文件还没传到这台上，读不了〕\n")
             let said0 = b.mine && !b.meme.isEmpty ? memeWords(b.meme) : ""
             let faced = b.mine && !b.meme.isEmpty ? "〔对方发了个表情" + (said0.isEmpty ? "" : "：" + said0) + "〕" : ""
             let nods = b.felt.isEmpty ? "" : felt(b, masks: masks, speaker: speaker)

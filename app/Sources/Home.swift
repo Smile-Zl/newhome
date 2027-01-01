@@ -72,7 +72,7 @@ import UserNotifications
         (usage, model, base) = (l.usage, l.model ?? "", l.base ?? "")
         (memo, memoAt, memoBy, searched) = (l.memo ?? "", l.memoAt ?? 0, l.memoBy ?? "", l.searched ?? false)
         (pictures, sight, at) = (l.pictures ?? [], l.sight ?? "", l.at)
-        files = l.files ?? []
+        (files, fileIDs) = (l.files ?? [], l.fileIDs ?? [])
         sources = l.sources ?? []
         meme = l.meme ?? ""
         (marks, gave, felt) = (l.marks ?? [], l.gave, l.felt ?? [])
@@ -1104,7 +1104,7 @@ import UserNotifications
         if !cue, let q = quoting { b.quote = cited(q.of, mine: q.mine) + Home.head(q.text); b.quoteOf = q.of; quoting = nil }
         if !cue { b.felt = untold() }      // 这之前给它的话贴了什么表情
         b.pictures = kept
-        b.files = files
+        (b.files, b.fileIDs) = (files, files.map { hold.find($0)?.id ?? "" })
         b.meme = meme
         if isGroup { b.ears = members }
         // 自己发给它的文件：就是让它看的，不用再问一遍同不同意
@@ -2213,6 +2213,7 @@ import UserNotifications
         if !b.ears.isEmpty { l.ears = b.ears }
         if !b.felt.isEmpty { l.felt = b.felt }
         if b.far { l.far = true }
+        if !b.fileIDs.isEmpty { l.fileIDs = b.fileIDs }
         l.hid = b.hid
         return l
     }
@@ -2910,7 +2911,7 @@ extension Home {
         (n.memo, n.memoAt, n.pictures, n.sight, n.at, n.when, n.quote) = (b.memo, b.memoAt, b.pictures, b.sight, b.at, b.when, b.quote)
         (n.quoteOf, n.memoBy, n.searched, n.ears, n.sources) = (b.quoteOf, b.memoBy, b.searched, b.ears, b.sources)
         (n.who, n.voice, n.seconds, n.files, n.meme) = (b.who, b.voice, b.seconds, b.files, b.meme)
-        (n.marks, n.gave, n.felt, n.far) = (b.marks, b.gave, b.felt, b.far)
+        (n.marks, n.gave, n.felt, n.far, n.fileIDs) = (b.marks, b.gave, b.felt, b.far, b.fileIDs)
         if b.mine { n.memo = "" }      // 按旧的那句翻出来的记忆：不跟着新的走
         if let vault {      // 忘掉的字还留在这句里的，照样盖着：搬到新编号上，发给 AI 之前等它搬完
             let was = b.text, from = b.id.uuidString, to = n.id.uuidString, before = maskMoving

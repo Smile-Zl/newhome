@@ -5,7 +5,8 @@ import SwiftUI
 struct AttachmentCard: View {
     @Environment(Home.self) private var home
     let name: String
-    var far = false      // 在别的设备上发的：文件没跟着过来，这台上同名的不是它
+    var id: String? = nil      // 它的编号（Carried.id）。以前发的没有
+    var far = false      // 在别的设备上发的：还没传过来的时候，这台上同名的不是它
     @State private var info: Carried?
     @State private var locked = false
     @State private var gone = false      // 在资料里删掉了
@@ -32,12 +33,12 @@ struct AttachmentCard: View {
                 .surface(14)
                 .contentShape(.rect)
             }
-            .buttonStyle(.plain).disabled(gone || far)
+            .buttonStyle(.plain).disabled(info == nil && (gone || far))
             .accessibilityLabel(String(localized: "文件，\(name)"))
             if locked { Button("输入密码", systemImage: "lock.open") { (password, wrong, asking) = ("", false, true) }.font(.ui(.footnote)) }
         }
         .doc($showing)
-        .task(id: name) { await load() }
+        .task(id: [name, String(home.filesVersion)]) { await load() }
         .alert(wrong ? "密码不正确" : "输入密码", isPresented: $asking) {
             SecureField("密码", text: $password)
             Button("确定") {
@@ -53,10 +54,9 @@ struct AttachmentCard: View {
     }
 
     private func load() async {
-        guard !far else { return }
-        let hold = home.hold, n = name
+        let hold = home.hold, n = name, id = id, far = far
         let got = await Task.detached { () -> (Carried?, Bool) in
-            guard let c = hold.find(n) else { return (nil, false) }
+            guard let c = Home.paper(n, id: id, far: far, in: hold.all()) else { return (nil, false) }
             let shut = !c.text && n.lowercased().hasSuffix(".pdf") && (hold.file(c).flatMap { try? Data(contentsOf: $0) }.map(FileText.locked) ?? false)
             return (c, shut)
         }.value

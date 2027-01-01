@@ -14,6 +14,7 @@ nonisolated struct Carried: Codable, Identifiable, Hashable, Sendable {
     var lines: Int
     var at: Date
     var used: [String] = [] // 倒进了哪些小程序
+    var called: String? = nil      // 从别的设备同步来的：在那台上叫什么（这台上重名的排了号）
 
     nonisolated enum Trouble: Error { case tooBig(String), unreadable(String) }
     static let most = 20 * 1024 * 1024
@@ -72,19 +73,13 @@ nonisolated struct Hold: Sendable {
             return near.first { c in file(c).flatMap { try? Data(contentsOf: $0) }.map(Move.sha) == sum }
         }
         if let one = had(all()) { return one }
-        // 不是纯文字的（PDF、Word、表格、图片…），还有网页、RTF：把里面的字取出来另存一份，AI 读的是这一份
-        let raw = String(data: d, encoding: .utf8)
-        let pulled = raw == nil || FileText.marked(name) ? FileText.text(d, name: name) : nil
-        let s = pulled ?? raw
-        let lines = s.map { $0.split(whereSeparator: \.isNewline).count } ?? 0
+        let (pulled, text, lines) = Hold.gist(d, name)
         return try Hold.gate.withLock {      // 取字可能要一会儿：这期间别处可能收了别的、删了别的，重新读一遍目录再起名、往里加
             var l = all()
             if let one = had(l) { return one }
             // 同名但不是同一份：名字后面排个号。消息里记的是名字，重名了旧消息会指到新文件上；删掉的名字也不再给别的文件用
-            let taken = Set(goneNames).union(l.map(\.name))
-            var free = name, k = 2
-            while taken.contains(free) { free = "\(stem) \(k)\(ext)"; k += 1 }
-            let c = Carried(id: UUID().uuidString.lowercased(), name: free, about: String((about ?? free).prefix(80)), from: String(from.prefix(60)), size: d.count, text: s != nil, lines: lines, at: .now)
+            let own = free(name, l)
+            let c = Carried(id: UUID().uuidString.lowercased(), name: own, about: String((about ?? own).prefix(80)), from: String(from.prefix(60)), size: d.count, text: text, lines: lines, at: .now)
             guard let f = file(c) else { throw Carried.Trouble.unreadable(free) }
             try fm.createDirectory(at: f.deletingLastPathComponent(), withIntermediateDirectories: true)
             try d.write(to: f, options: .atomic)
@@ -93,6 +88,62 @@ nonisolated struct Hold: Sendable {
             do { try keep(l) } catch { try? fm.removeItem(at: f.deletingLastPathComponent()); throw error }
             return c
         }
+    }
+
+    /// 不是纯文字的（PDF、Word、表格、图片…），还有网页、RTF：把里面的字取出来另存一份，AI 读的是这一份
+    private static func gist(_ d: Data, _ name: String) -> (pulled: String?, text: Bool, lines: Int) {
+        let raw = String(data: d, encoding: .utf8)
+        let pulled = raw == nil || FileText.marked(name) ? FileText.text(d, name: name) : nil
+        let s = pulled ?? raw
+        return (pulled, s != nil, s.map { $0.split(whereSeparator: \.isNewline).count } ?? 0)
+    }
+
+    /// 没人用着、也没删过的名字
+    private func free(_ name: String, _ l: [Carried]) -> String {
+        let taken = Set(goneNames).union(l.map(\.name)), dot = name.lastIndex(of: "."), stem = dot.map { String(name[..<$0]) } ?? name, ext = dot.map { String(name[$0...]) } ?? ""
+        var free = name, k = 2
+        while taken.contains(free) { free = "\(stem) \(k)\(ext)"; k += 1 }
+        return free
+    }
+
+    // MARK: 在设备间同步（SyncPapers.swift）
+
+    /// 目录读出来是什么。有这个文件却读不出来的回 nil：不能当成一份都没有
+    var sure: [Carried]? { Backup.exists(list) ? (try? JSONDecoder().decode([Carried].self, from: Data(contentsOf: list)))?.filter { Hold.ok($0.id) } : [] }
+    func spot(_ id: UUID) -> URL { home.appending(path: id.uuidString.lowercased()).appending(path: "data") }
+
+    /// 给别的设备看的那一份。原件不在了的回 nil
+    func paper(_ c: Carried) -> Sync.Paper? {
+        guard let id = UUID(uuidString: c.id), Backup.exists(spot(id)) else { return nil }
+        return Sync.Paper(id: id, name: c.called ?? c.name, about: c.about, from: c.from, size: c.size, at: c.at, words: c.text && FileText.media(c.name) != nil ? read(c) : nil)
+    }
+
+    /// 收来的一份记进目录：原件已经取到它的文件夹里了。名字跟这台上的重了就排个号
+    func adopt(_ p: Sync.Paper) throws -> Carried {
+        let key = p.id.uuidString.lowercased(), at = spot(p.id)
+        if let c = all().first(where: { $0.id == key }) {
+            if let w = p.words, read(c) != w { keepText(c, w) }
+            return all().first { $0.id == key } ?? c
+        }
+        let d = try Hold.load(at)
+        guard d.count == p.size else { clear(p.id); throw Carried.Trouble.unreadable(p.name) }      // 没下全：扔掉重取
+        let got: (pulled: String?, text: Bool, lines: Int)
+        if let w = p.words { got = (w, true, w.split(whereSeparator: \.isNewline).count) } else { got = Hold.gist(d, p.name) }
+        if let pulled = got.pulled { try Data(pulled.utf8).write(to: at.deletingLastPathComponent().appending(path: "text"), options: .atomic) }
+        return try Hold.gate.withLock {
+            var l = all()
+            if let c = l.first(where: { $0.id == key }) { return c }
+            let c = Carried(id: key, name: free(p.name, l), about: p.about, from: p.from, size: p.size, text: got.text, lines: got.lines, at: p.at, called: p.name)
+            l.insert(c, at: l.firstIndex { $0.at > c.at } ?? l.count)      // 照什么时候收的排：越往后越新
+            try keep(l)
+            return c
+        }
+    }
+
+    /// 原件取来了，还没记进目录，别处又删了
+    func clear(_ id: UUID) {
+        guard sure?.contains(where: { $0.id == id.uuidString.lowercased() }) == false else { return }
+        try? FileManager.default.removeItem(at: spot(id).deletingLastPathComponent())
     }
 
     /// 一个文件夹里的都收（搬家包自己的那几个除外），子文件夹里的也收
@@ -170,8 +221,8 @@ nonisolated struct Hold: Sendable {
         try? keep(l)
     }
 
-    /// 删掉：先把原件挪进 chats/trash（找得回来），挪成了再从目录里去掉
-    func drop(_ c: Carried) throws {
+    /// 删掉：先把原件挪进 chats/trash（找得回来），挪成了再从目录里去掉。told：别的设备上删的
+    func drop(_ c: Carried, told: Bool = false) throws {
         guard Hold.ok(c.id) else { return }
         Hold.gate.lock(); defer { Hold.gate.unlock() }
         let fm = FileManager.default
@@ -183,6 +234,7 @@ nonisolated struct Hold: Sendable {
         l.removeAll { $0.id == c.id }
         do { try keep(l) } catch { try? fm.moveItem(at: trash, to: home.appending(path: c.id)); throw error }      // 目录没写成：原件放回去，不留一条点不开的
         if !goneNames.contains(c.name) { try? JSONEncoder().encode(Array((goneNames + [c.name]).suffix(500))).write(to: goneList, options: .atomic) }
+        if !told, let id = UUID(uuidString: c.id) { Sync.toss(.paper, [id]) }
     }
 
     private var goneList: URL { home.appending(path: "gone.json") }
@@ -368,7 +420,7 @@ struct CarriedSection: View {
             } header: { Group {
                 Text("资料") }.head() } footer: { Group {
                 Text("AI 先看到标题，打开内容前会征得你的同意。也可以让 AI 将文件做成应用。") }.foot() }
-            .askDelete($erasing, title: { String(localized: "删除「\($0.about)」？") }, message: { c in c.used.isEmpty ? String(localized: "此资料将从 Yowo 中删除，AI 将无法再查看。") : String(localized: "此资料将从 Yowo 中删除，AI 将无法再查看；已导入应用的数据不受影响。") }) { c in
+            .askDelete($erasing, title: { String(localized: "删除「\($0.about)」？") }, message: DeleteNote.paper) { c in
                 do { try home.hold.drop(c) } catch { home.flash(String(localized: "未能删除，请检查存储空间")) }
                 changed()
             }

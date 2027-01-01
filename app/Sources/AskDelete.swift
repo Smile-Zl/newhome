@@ -43,6 +43,15 @@ enum DeleteNote {
     static let file = String(localized: "删除后无法恢复。")
     /// 文档：开着同步的几台都删。视频不同步
     static func doc(_ u: URL) -> String { Sync.on && Home.fileKinds.contains(u.pathExtension.lowercased()) ? String(localized: "将从所有同步的设备上删除，无法恢复。") : file }
+    /// 资料：开着同步的几台都删
+    static func paper(_ c: Carried) -> String {
+        switch (Sync.on, c.used.isEmpty) {
+        case (false, true): String(localized: "此资料将从 Yowo 中删除，AI 将无法再查看。")
+        case (false, false): String(localized: "此资料将从 Yowo 中删除，AI 将无法再查看；已导入应用的数据不受影响。")
+        case (true, true): String(localized: "将从所有同步的设备上删除，AI 将无法再查看。")
+        case (true, false): String(localized: "将从所有同步的设备上删除，AI 将无法再查看；已导入应用的数据不受影响。")
+        }
+    }
     static let memory = String(localized: "此记忆及其历史版本都将被删除，无法恢复。")
 }
 

@@ -10,11 +10,12 @@ nonisolated extension Sync {
         var made: Double                        // 头一版是哪天做的
         var date: Double                        // 现在这一版代码是什么时候的
         var html: String, files: [String: String] = [:]
+        var carry: String? = nil                // 用着哪份「资料」（Carried.id）：跟代码是一起的
         var data: [String: String] = [:]        // 存的数据：一项一项原样，不拆
         var from: [String] = []                 // 从哪几份一路改过来的（每份的 mark，最近的在后）：合的时候拿它找两边共同的那一份
         var doc: Bool? = nil                    // 是一份文档：name 带后缀，html 里是正文
         var apart: [String] = []                // 合不了、另存成副本的是哪几份：那台看见了，就知道自己手上那份已经在副本里
-        var code: String { Sync.print(html + "\u{0}" + Sync.write(files)) }
+        var code: String { Sync.print(html + "\u{0}" + Sync.write(files) + (carry.map { "\u{0}" + $0 } ?? "")) }
         /// 同不同看这个：日期、来历不算
         var mark: String { Sync.print([name, icon ?? "", tint ?? "", code, Sync.write(data)].joined(separator: "\u{0}")) }
         var line: [String] { from + [mark] }
@@ -50,7 +51,7 @@ nonisolated extension Sync {
         let one = a.code, two = b.code
         let code = one == two || base?.code == two ? a : base?.code == one ? b : (a.date, one) >= (b.date, two) ? a : b
         if one != two, a.data != b.data || a.doc == true, base?.code != one, base?.code != two { return nil }      // 两边都改了代码、数据也不一样：哪份数据配哪份代码说不准。文档两边都改了字的也不猜
-        var w = Work(name: pick(a.name, b.name, base?.name), icon: pick(a.icon, b.icon, base.map(\.icon)), tint: pick(a.tint, b.tint, base.map(\.tint)), made: min(a.made, b.made), date: code.date, html: code.html, files: code.files, doc: a.doc)
+        var w = Work(name: pick(a.name, b.name, base?.name), icon: pick(a.icon, b.icon, base.map(\.icon)), tint: pick(a.tint, b.tint, base.map(\.tint)), made: min(a.made, b.made), date: code.date, html: code.html, files: code.files, carry: code.carry, doc: a.doc)
         for k in Set(a.data.keys).union(b.data.keys) {
             let x = a.data[k], y = b.data[k], o = base.map { $0.data[k] }
             if x == y || o == .some(y) { w.data[k] = x } else if o == .some(x) { w.data[k] = y }
@@ -310,8 +311,8 @@ nonisolated extension SyncDesk {
 // MARK: 跟 App 接起来
 
 extension Home {
-    /// 归这一步管的：自己做的应用。背景、带着「资料」的（资料只在这台上）、自带的不算
-    func syncs(_ t: Thing) -> Bool { !t.scene && t.carry == nil && !stock(t) }
+    /// 归这一步管的：自己做的应用。背景、自带的不算
+    func syncs(_ t: Thing) -> Bool { !t.scene && !stock(t) }
 
     /// 几台都认的编号。以前做的没有：照头一版的编号和日子算，从同一份备份来的两台算出来一样
     private func uid(_ t: Thing) -> UUID? {
@@ -325,7 +326,7 @@ extension Home {
     private func snapshot(_ t: Thing) async -> Sync.Work? {
         guard let s = await contents(t), things.last(where: { $0.root == t.root })?.id == t.id, stash.sure(t.root) == s,
               let html = try? String(contentsOf: box.page(t.id), encoding: .utf8), let files = box.whole(t.id), let icon = packed(t.icon) else { return nil }
-        return Sync.Work(name: t.called ?? t.name, icon: icon.isEmpty ? nil : icon, tint: t.tint, made: first(t.root).timeIntervalSince1970, date: t.date.timeIntervalSince1970, html: html, files: files, data: s)
+        return Sync.Work(name: t.called ?? t.name, icon: icon.isEmpty ? nil : icon, tint: t.tint, made: first(t.root).timeIntervalSince1970, date: t.date.timeIntervalSince1970, html: html, files: files, carry: t.carry, data: s)
     }
     /// 正开着、正要打开的
     private func inUse(_ t: Thing) -> Bool { stash.open(t.root) || playing?.root == t.root || playNext?.thing.root == t.root }
@@ -366,7 +367,7 @@ extension Home {
                 try await book.laidWork(id, tag: n.op.tag, mark: nil)
                 continue
             }
-            guard n.op.dead || w != nil, t.map({ syncs($0) && !inUse($0) }) ?? !Sync.shunned.contains(id.uuidString) else { continue }      // 在这台上改成背景、带上资料了的（和那以后删掉的），不动
+            guard n.op.dead || w != nil, t.map({ syncs($0) && !inUse($0) }) ?? !Sync.shunned.contains(id.uuidString) else { continue }      // 在这台上改成背景了的（和那以后删掉的），不动
             if let t {      // 刚又改了的：下一趟先记下来
                 guard let now = await snapshot(t), now.mark == n.face, !off(), !writing, drifting == 0, !inUse(t), things.last(where: { $0.root == t.root }) == t, stash.sure(t.root) == now.data else { continue }
                 guard let w else {
@@ -412,13 +413,14 @@ extension Home {
         while t == nil, things.contains(where: { $0.name == name }) { n += 1; name = "\(w.name) \(n)" }      // 名字是 AI 认应用的办法，不能重
         var date = Date(timeIntervalSince1970: w.date)
         if let last = things.last(where: { $0.root == root })?.date, last >= date { date = last.addingTimeInterval(0.001) }
-        let one = Thing(id: id, root: root, name: name, scene: false, date: date, icon: icon, tint: w.tint, uid: uid.uuidString, called: name == w.name ? nil : w.name, based: tag)
+        let one = Thing(id: id, root: root, name: name, scene: false, date: date, carry: w.carry, icon: icon, tint: w.tint, uid: uid.uuidString, called: name == w.name ? nil : w.name, based: tag)
         guard keepThings({ all in
             for i in all.indices where all[i].root == root { (all[i].icon, all[i].tint) = (icon, w.tint) }
             all.insert(one, at: t == nil ? all.firstIndex { $0.date > one.date } ?? all.count : all.count)      // 头一回过来的几十个旧应用，照日子插进去，不顶到最前面
         }) else { return false }
         quiet(root, html: w.html, files: w.files)
         reshoot(root)
+        if w.carry != nil { markCarried() }
         return true
     }
 

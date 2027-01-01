@@ -1078,7 +1078,7 @@ extension Home {
         let shun = stock.map { Sync.apps.contains($0) } == true, was = Sync.shunned
         if shun, let stock { Sync.shunned.append(stock) }      // 别的设备上还有数据：这台不自己装回来。先记下再删
         if !told, let u = t.uid.flatMap(UUID.init(uuidString:)) {
-            if syncs(t) { Sync.toss(.work, [u]) } else if t.scene || t.carry != nil { Sync.shunned.append(u.uuidString) }      // 自己做的：几台都删。同步过、后来改成背景或带上资料的：只删这台，也不再装回来
+            if syncs(t) { Sync.toss(.work, [u]) } else if t.scene { Sync.shunned.append(u.uuidString) }      // 自己做的：几台都删。同步过、后来改成背景的：只删这台，也不再装回来
         }
         guard keepThings({ $0.removeAll { $0.root == t.root } }) else {
             if shun { Sync.shunned = was }

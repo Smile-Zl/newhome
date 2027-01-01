@@ -427,6 +427,43 @@ struct SyncTests {
         for r in [a, b] { #expect(r.said(c) == ["第1句", "第2句改过"] + (3...10).map { "第\($0)句" }, "\(r.name)：\(r.said(c))") }
     }
 
+    /// 同一个时候，写进去的还有改过的旧话；等的这会儿那台又改了一回、还删了一句没扫到的：都听那台的
+    @Test func changedWhileInDoubt() async throws {
+        let wire = SyncFake(), a = try Rig("甲", wire), b = try Rig("乙", wire), c = UUID()
+        try a.save(c, [Self.l("一", 1), Self.l("二", mine: false, 2)])
+        for r in [a, b] { try await r.pass() }
+        var now = a.lines(c)
+        now[1].text = "改一回"
+        try a.save(c, now + (1...40).map { Self.l("第\($0)句", mine: $0 % 2 == 1, Double($0 + 2)) })
+        try await a.pass()
+        do { try await b.pass(stop: 3) } catch is Sync.Snag {}
+        #expect(b.said(c).count == 42 && b.said(c)[1] == "改一回")
+        try b.save(c, Array(b.lines(c).prefix(12)))
+        now = a.lines(c)
+        now[1].text = "改两回"
+        now.remove(at: 6)
+        try a.save(c, now)
+        for r in [a, b, b, a, b] { try await r.pass() }
+        for r in [a, b] { #expect(r.said(c) == ["一", "改两回"] + [1, 2, 3, 4, 6, 7, 8, 9, 10].map { "第\($0)句" }, "\(r.name)：\(r.said(c))") }
+    }
+
+    /// 文件丢了，正要照账上的重写，屏幕上开着的那份先自己存了回来：还没放进去过的不当成删了
+    @Test func reopenedFromScreen() async throws {
+        let wire = SyncFake(), a = try Rig("甲", wire), b = try Rig("乙", wire), c = UUID()
+        try a.save(c, [Self.l("一", 1), Self.l("二", mine: false, 2)])
+        for r in [a, b] { try await r.pass() }
+        try a.save(c, a.lines(c) + [Self.l("三", 3)])
+        try await a.pass()
+        let screen = b.lines(c)
+        try FileManager.default.removeItem(at: b.shelf.home.appending(path: c.uuidString + ".json"))
+        try await b.desk.book.lose(c)
+        try await b.desk.pull()
+        #expect(try await b.desk.plan(c, SyncDesk.Chat(b.entries[0]), forgets: 0, masks: [:])?.whole.count == 3)
+        try b.save(c, screen)
+        for r in [b, a, b] { try await r.pass() }
+        for r in [a, b] { #expect(r.said(c) == ["一", "二", "三"], "\(r.name)：\(r.said(c))") }
+    }
+
     /// 引用了一句，那句在别处忘掉了：这台待发的、存着的都不能再带着
     @Test func quotesForgetToo() async throws {
         let wire = SyncFake(), a = try Rig("甲", wire), b = try Rig("乙", wire), c = UUID(), x = Self.l("〔秘密〕")
@@ -817,6 +854,38 @@ struct SyncTests {
             try await a.pass()
             for _ in 0..<10 where !names().isEmpty { await home.syncOnce() }
             #expect(names().isEmpty && a.apps.isEmpty)
+        }
+
+        /// 发的文件走 Home 那一趟：那台发的这台打得开、告诉 AI 在这台上叫什么；用着它的应用也过来；这台删了那台也没了
+        @MainActor @Test func sentFilesTravel() async throws {
+            let wire = SyncFake(), apps = SyncFake(), a = try SyncMemoryTests.Rig("甲", wire), w = try SyncWorksTests.Rig("甲", apps), dir = SyncTests.tmp(), home = Home(shelf: Shelf(dir)), deck = SyncDeck.shared
+            defer { deck.close(); (deck.wire, deck.memoryWire, deck.appsWire) = (nil, nil, nil); try? FileManager.default.removeItem(at: dir) }
+            (deck.wire, deck.memoryWire, deck.appsWire) = (SyncFake(), wire, apps)
+            deck.open()
+            let own = dir.appending(path: "账单.csv")
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try Data("这台的".utf8).write(to: own)
+            _ = try home.hold.take(own, from: "自己放的")
+            let bill = try a.file("账单.csv", "日期,金额\n1月2日,12"), id = UUID()
+            w.apps[id] = Sync.Work(name: "看账单", made: 1_798_000_000, date: 1_798_000_000, html: "<p>账单</p>", carry: bill.id)
+            try await a.pass()
+            try await w.pass()
+            for _ in 0..<10 where home.hold.all().count < 2 || home.things.isEmpty { await home.syncOnce() }
+            #expect(deck.why == nil && home.hold.all().map(\.name).sorted() == ["账单 2.csv", "账单.csv"])
+            let t = try #require(home.things.last { $0.uid == id.uuidString })
+            #expect(t.carry == bill.id && home.syncs(t) && home.hold.all().first { $0.id == bill.id }?.used == ["看账单"])
+            let b = Bubble(mine: true, text: "看看这个")
+            (b.files, b.fileIDs, b.far) = (["账单.csv", "没到.pdf"], [bill.id, UUID().uuidString.lowercased()], true)
+            let said = home.attached(b)
+            #expect(said.here == ["账单 2.csv"] && said.lost == ["没到.pdf"])
+            #expect(home.line(b).fileIDs == b.fileIDs && Bubble(home.line(b)).fileIDs == b.fileIDs)
+            for _ in 0..<2 { await home.syncOnce(); try await a.pass(); try await w.pass() }
+            #expect(a.files().count == 2 && w.apps[id]?.carry == bill.id && w.apps.count == 1)
+            try home.hold.drop(try #require(home.hold.find(bill.id)))
+            for _ in 0..<10 where a.hold.all().count > 1 { await home.syncOnce(); try await a.pass() }
+            #expect(a.files() == ["账单 2.csv": "这台的"] && home.hold.all().count == 1)
+            let left = await wire.fileNames
+            #expect(left.count == 1)
         }
 
         /// 自带应用走 Home 那一趟：别处记过账的，这台自己装上、放进去；这台记的过去；这台删了不再自己装，装回来数据就回来；AI 清空的不会又补回来
