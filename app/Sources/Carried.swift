@@ -110,11 +110,13 @@ nonisolated struct Hold: Sendable {
 
     /// 目录读出来是什么。有这个文件却读不出来的回 nil：不能当成一份都没有
     var sure: [Carried]? { Backup.exists(list) ? (try? JSONDecoder().decode([Carried].self, from: Data(contentsOf: list)))?.filter { Hold.ok($0.id) } : [] }
+    /// 原件有多大。没有的回 nil
+    func size(_ id: UUID) -> Int? { (try? FileManager.default.attributesOfItem(atPath: spot(id).path(percentEncoded: false)))?[.size] as? Int }
     func spot(_ id: UUID) -> URL { home.appending(path: id.uuidString.lowercased()).appending(path: "data") }
 
-    /// 给别的设备看的那一份。原件不在了的回 nil
+    /// 给别的设备看的那一份。原件不在了、缺了一截的回 nil
     func paper(_ c: Carried) -> Sync.Paper? {
-        guard let id = UUID(uuidString: c.id), Backup.exists(spot(id)) else { return nil }
+        guard let id = UUID(uuidString: c.id), size(id) == c.size else { return nil }
         return Sync.Paper(id: id, name: c.called ?? c.name, about: c.about, from: c.from, size: c.size, at: c.at, words: c.text && FileText.media(c.name) != nil ? read(c) : nil)
     }
 
@@ -224,6 +226,14 @@ nonisolated struct Hold: Sendable {
     /// 删掉：先把原件挪进 chats/trash（找得回来），挪成了再从目录里去掉。told：别的设备上删的
     func drop(_ c: Carried, told: Bool = false) throws {
         guard Hold.ok(c.id) else { return }
+        let mark = told ? nil : UUID(uuidString: c.id)      // 先记下是对方删的再动手：做到一半被关掉，下一趟接着删，不会又从别处放回来
+        if let mark { Sync.toss(.paper, [mark]) }
+        do { try bin(c) } catch {
+            if let mark { Sync.tossed.removeAll { $0 == Sync.Kind.paper.rawValue + mark.uuidString } }
+            throw error
+        }
+    }
+    private func bin(_ c: Carried) throws {
         Hold.gate.lock(); defer { Hold.gate.unlock() }
         let fm = FileManager.default
         try? fm.removeItem(at: fm.temporaryDirectory.appending(path: "preview").appending(path: c.id))      // 预览时抄的那份
@@ -234,7 +244,6 @@ nonisolated struct Hold: Sendable {
         l.removeAll { $0.id == c.id }
         do { try keep(l) } catch { try? fm.moveItem(at: trash, to: home.appending(path: c.id)); throw error }      // 目录没写成：原件放回去，不留一条点不开的
         if !goneNames.contains(c.name) { try? JSONEncoder().encode(Array((goneNames + [c.name]).suffix(500))).write(to: goneList, options: .atomic) }
-        if !told, let id = UUID(uuidString: c.id) { Sync.toss(.paper, [id]) }
     }
 
     private var goneList: URL { home.appending(path: "gone.json") }

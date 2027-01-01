@@ -36,7 +36,8 @@ extension Home {
     /// 聊天里说的那份文件是「资料」里的哪一份。有编号的只认编号；以前发的没有编号：在这台上发的认名字，在别的设备上发的认收来的那几份里原来叫这个名字的
     nonisolated static func paper(_ name: String, id: String?, far: Bool, in all: [Carried]) -> Carried? {
         if let id, !id.isEmpty { return all.last { $0.id == id } }
-        return all.last { far ? $0.called == name : $0.name == name }
+        let some = all.filter { far ? $0.called == name : $0.name == name }
+        return far && some.count > 1 ? nil : some.last      // 两台各发过一份同名的：说不准是哪台的，不猜
     }
 
     /// 告诉 AI 这句附了什么：在这台上叫什么；还没传过来的是哪几份
@@ -59,7 +60,7 @@ extension Home {
 
     func placePapers(_ desk: SyncDesk) async throws {
         let deck = SyncDeck.shared, turn = deck.turn
-        if try await desk.placePapers(hold, { await MainActor.run { turn == deck.turn && !Task.isCancelled } }) {
+        if try await desk.placePapers(hold, { await MainActor.run { turn == deck.turn && !Task.isCancelled ? Sync.binned(.paper) : nil } }) {
             markCarried()
             filesVersion += 1
         }
@@ -85,17 +86,18 @@ extension Home {
 
 nonisolated extension SyncDesk {
     @concurrent func notePapers(_ hold: Hold, _ all: [Carried], gone: Set<UUID>) async throws {
-        let here = all.compactMap(hold.paper), again = try await book.note(.paper, here, gone: gone) { $0.at }
+        let here = all.compactMap(hold.paper).filter { !gone.contains($0.id) }, again = try await book.note(.paper, here, gone: gone) { $0.at }
         try await book.lift(here.map(\.id), gone: gone)
-        for c in all where again.keys.contains(where: { $0.uuidString.lowercased() == c.id }) { try? hold.drop(c, told: true) }      // 别处删掉的，这台上还在：照删
+        for c in all { if let id = UUID(uuidString: c.id), gone.contains(id) || again[id] != nil { try? hold.drop(c, told: true) } }      // 删到一半被关掉的、别处删掉了这台上还在的：照删
     }
 
-    /// 收来的放进「资料」。原件还没到的先去取，取到了再放。回：动过没有
-    @concurrent func placePapers(_ hold: Hold, _ live: @Sendable () async -> Bool) async throws -> Bool {
+    /// 收来的放进「资料」。原件还没到的先去取，取到了再放。gone：这会儿对方又删了哪几份（不再放回来）；nil 是这一趟不作数了。回：动过没有
+    @concurrent func placePapers(_ hold: Hold, _ gone: @Sendable () async -> Set<UUID>?) async throws -> Bool {
         var moved = false
         for n in try await book.looseUnits() where n.op.kind == .paper {
-            guard await live(), let all = hold.sure else { return moved }
+            guard let bin = await gone(), let all = hold.sure else { return moved }
             let id = n.op.id, c = all.first { $0.id == id.uuidString.lowercased() }
+            if bin.contains(id) { continue }
             if n.op.dead {
                 if let c { guard (try? hold.drop(c, told: true)) != nil else { continue } } else { hold.clear(id) }
                 try await book.lift([], gone: [id])
@@ -104,7 +106,11 @@ nonisolated extension SyncDesk {
                 continue
             }
             guard let p = try? JSONDecoder().decode(Sync.Paper.self, from: Data(n.op.body.utf8)), p.id == id else { continue }
-            guard Backup.exists(hold.spot(id)) else { try await book.want(id); continue }
+            guard hold.size(id) == p.size else {      // 还没到，或者缺了一截的：取一份完整的
+                try? FileManager.default.removeItem(at: hold.spot(id))
+                try await book.want(id)
+                continue
+            }
             if let c, !n.face.isEmpty, hold.paper(c).map({ Sync.write($0) }) != n.face { continue }      // 这台刚又转好了字：下一趟先记下来
             guard let now = (try? hold.adopt(p)).flatMap(hold.paper) else { continue }
             try await book.laid(.paper, id, tag: n.op.tag, face: Sync.write(now))

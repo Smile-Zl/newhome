@@ -72,6 +72,7 @@ nonisolated extension Sync {
     }
     /// 整条「后改的赢」的那几样，谁赢。开同步以前就有、说不准什么时候改的，时间是一串 0：分不分记忆的，挑严的那份
     static func weight(_ o: Op) -> [String] {
+        if o.kind == .paper { return [o.dead ? "1" : "0", o.body.contains("\"words\":") ? "1" : "0", o.stamp, o.body, o.tag] }      // 一份文件只会多出转好的字：有字的赢没字的
         let old = o.stamp.hasPrefix("0000000000000-")
         var strict = ""
         if old, o.kind == .terms, let t = try? JSONDecoder().decode(Terms.self, from: Data(o.body.utf8)) { strict = t.memory == .own ? "2" : t.memory == .split ? "1" : "0" }
@@ -101,6 +102,7 @@ nonisolated extension Sync {
 
     /// 手记、知识库里对方（或 AI 自己）删掉、还没记进账的：只认这里记着的，不从「文件里没有」推出来
     static var tossed: [String] { get { UserDefaults.standard.stringArray(forKey: "sync.tossed") ?? [] } set { UserDefaults.standard.set(newValue.isEmpty ? nil : newValue, forKey: "sync.tossed") } }
+    static func binned(_ k: Kind) -> Set<UUID> { Set(tossed.filter { $0.hasPrefix(k.rawValue) }.compactMap { UUID(uuidString: String($0.dropFirst())) }) }
     static func toss(_ k: Kind, _ ids: [UUID]) {
         guard on, !ids.isEmpty else { return }
         tossed += ids.map { k.rawValue + $0.uuidString }

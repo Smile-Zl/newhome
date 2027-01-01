@@ -24,6 +24,7 @@ import UserNotifications
     @ObservationIgnored var ears: [String] = []      // 群聊：说这句时在场的有谁（之后拉进来、请出去都不变）
     var pictures: [String] = []                // 带的图（pictures/ 里的文件名）
     var files: [String] = []                   // 带的文件（「资料」里的文件名）
+    @ObservationIgnored var fileIDs: [String] = []      // 它们的编号，一一对着；以前发的没有
     var meme = ""                              // 发的是一张表情（表情包库里的编号）
     var marks: [FaceMark] = []                 // 对方给这句（AI 说的）贴的表情
     var gave: FaceNote?                         // AI 这段回复给对方哪句贴了什么（跟着回复走：删了、重新说，贴的也跟着没）

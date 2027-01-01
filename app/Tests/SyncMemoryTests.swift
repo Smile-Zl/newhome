@@ -86,10 +86,10 @@ struct SyncMemoryTests {
                 try at()
                 try await book.laid(app, tags: tags, now: then.units)
             }
-            _ = try await desk.placePapers(hold) { true }
+            _ = try await desk.placePapers(hold) { [] }
             try await desk.push { true }
             try await book.retry()
-            if try await desk.ferryFiles(by: 2, { true }) > 0 { _ = try await desk.placePapers(hold) { true } }
+            if try await desk.ferryFiles(by: 2, { true }) > 0 { _ = try await desk.placePapers(hold) { [] } }
         }
         /// 收一个文件进「资料」
         func file(_ name: String, _ text: String) throws -> Carried {
@@ -144,6 +144,16 @@ struct SyncMemoryTests {
         try Data("甲".utf8).write(to: c.hold.spot(key))
         for _ in 0..<3 { try await c.pass() }
         #expect(c.files().count == 3 && Set(c.files().values) == Set(a.files().values), "\(c.files())")
+        // 目录还在、原件缺了一截的：不往外传，取一份完整的回来
+        try Data("甲".utf8).write(to: b.hold.spot(key))
+        for _ in 0..<2 { try await b.pass() }
+        #expect(b.hold.size(key) == one.size && b.hold.all().count == 3)
+        // 从同一份备份来的两台，一台早就转好了字：有字的赢
+        let p = Sync.Paper(id: UUID(), name: "课.m4a", about: "课.m4a", from: "", size: 2, at: .now)
+        var q = p
+        q.words = "第一讲"
+        func op(_ x: Sync.Paper, _ dev: String) -> Sync.Op { .init(kind: .paper, chat: x.id, id: x.id, tag: "0001-00000-" + dev, stamp: "0001-00000-" + dev, born: "0001-00000-" + dev, body: Sync.write(x)) }
+        #expect(Sync.beats(op(q, "aaaaaaaa"), op(p, "bbbbbbbb")) && !Sync.beats(op(p, "bbbbbbbb"), op(q, "aaaaaaaa")))
         // 删
         a.bin[.paper] = [key]
         try a.hold.drop(one, told: true)
