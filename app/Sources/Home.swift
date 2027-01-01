@@ -198,7 +198,7 @@ import UserNotifications
     @ObservationIgnored var pageWanted = ""
     private(set) var things: [Thing]
     var playing: Thing?            // 正开着哪个小程序
-    @ObservationIgnored private var playNext: (thing: Thing, from: String?)?      // 等眼前这一页收好了再打开的小程序
+    @ObservationIgnored private(set) var playNext: (thing: Thing, from: String?)?      // 等眼前这一页收好了再打开的小程序
     @ObservationIgnored var playUp = false      // 小程序那一页还在屏幕上：从弹出来到完全收好
     @ObservationIgnored private var playAt: ContinuousClock.Instant?      // 不看墙上的钟：手机时间往回调过也不受影响
     @ObservationIgnored private var playHop = 0      // 第几次等：计时只管自己那次

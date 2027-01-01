@@ -322,7 +322,7 @@ extension Home {
         return Sync.Work(name: t.called ?? t.name, icon: icon.isEmpty ? nil : icon, tint: t.tint, made: first(t.root).timeIntervalSince1970, date: t.date.timeIntervalSince1970, html: html, files: files, data: s)
     }
     /// 正开着、正要打开的
-    private func inUse(_ t: Thing) -> Bool { stash.open(t.root) || playing?.root == t.root || playNext?.root == t.root }
+    private func inUse(_ t: Thing) -> Bool { stash.open(t.root) || playing?.root == t.root || playNext?.thing.root == t.root }
 
     /// 本机改了什么，记进账。开着的不记：数据天天在变，关了再传一份
     private func noteWorks(_ book: SyncBook, _ off: () -> Bool) async throws {
