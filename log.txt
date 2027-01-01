@@ -1,0 +1,53 @@
+PSModulePath C:\\Modules\az_15.6.1;C:\Users\packer\Documents\WindowsPowerShell\Modules;C:\Program Files\WindowsPowerShell\Modules;C:\Windows\system32\WindowsPowerShell\v1.0\Modules;C:\Program Files\Microsoft SQL Server\130\Tools\PowerShell\Modules\
+过 收起所有窗口，岛还在
+屏幕 1024 768 最前面 Taker 岛 True
+—— 焦点
+过 旁边的程序打得进字
+过 点开就能打字：整理成一份 再短一点
+过 打字时不自己收
+过 发出去以后，焦点还给刚才的程序：Taker
+过 接着打的字进了刚才的程序：ab
+—— 拖出去
+过 纸拖进别的程序，收到的是文件：D:\a\newhome\newhome\host\try\room\真手-32090\data\runs\5glmbdT4gD8.E6sQHw\本周资料.md
+过 拖走了纸就收起来
+—— 拖到桌面
+过 纸拖到桌面，桌面上就有这份文件
+['desktop.ini', '本周资料.md']
+—— 拖进来
+过 拖到顶上，岛张开
+过 没放手拖走，岛合上
+过 放手就收下，拿得到原件在哪：C:\Users\runneradmin\Desktop\本周资料.md
+—— 单子
+过 打开选 AI 的单子，岛不收
+选了 DeepSeek → Kimi
+过 选完了岛还在
+过 点别处就收
+过 点别处就去别处：Taker
+过 写到一半的还在
+过 按 Esc 收起
+过 Esc 以后焦点还回去：Taker
+—— 点到后面
+过 岛下面空着的地方，点得到后面的程序
+—— 跑命令
+直接跑一条 原样 0.4 秒
+直接跑一条 只留后台给的那些 23.8 秒
+到等点头用了 5.2 秒
+   22:06:00.527 note 收到任务：写到一半看看资料
+   22:06:00.532 started 开始：写到一半看看资料
+   22:06:01.736 step 执行命令：Get-ChildItem 资料
+   22:06:03.199 step 写入文件：本周资料.md
+   22:06:04.402 step 执行命令：Remove-Item "D:\a\newhome\newhome\host\try\ro
+   22:06:04.403 waiting 等你批准：执行命令：Remove-Item "D:\a\newhome\newhome\host\t
+  AI ['[0, "写到一半看看资料\\n\\n用户交来的文件，已经抄了一份放在当前文件夹的「资料」里：\\n- 资料/本周资料.md（', '[1, "写到一半看看资料\\n\\n用户交来的文件，已经抄了一份放在当前文件夹的「资料」里：\\n- 资料/本周资料.md（', '[2, "写到一半看看资料\\n\\n用户交来的文件，已经抄了一份放在当前文件夹的「资料」里：\\n- 资料/本周资料.md（']
+过 点完「允许」，焦点还给刚才的程序：Taker
+过 它跑命令的时候不冒黑窗口：[]
+—— 接着做
+过 点「接着做」打开，不又收起来：talk
+过 打开就能接着说：再说说
+—— 全屏
+过 别的程序占满屏幕，岛躲起来
+过 退出全屏，岛回来
+过 浏览器只是最大化，岛还在
+过 浏览器全屏（看片），岛躲起来
+过 退出浏览器全屏，岛回来
+没过的 0
