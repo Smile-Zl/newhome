@@ -59,8 +59,13 @@ import WebKit
         guard Backup.exists(box.data(root)) else { return [:] }
         return (try? Data(contentsOf: box.data(root))).flatMap { try? JSONDecoder().decode([String: String].self, from: $0) }
     }
-    /// 有没有页面正开着
-    func open(_ root: Int) -> Bool { pages[root]?.contains { $0.plug != nil } == true }
+    /// 有没有页面正开着。铺着的背景不算：它一直开着
+    func open(_ root: Int) -> Bool { pages[root]?.contains { $0.plug.map { !$0.thing.scene } == true } == true }
+
+    /// 应用改成动态背景的那一刻，里面存着什么。背景自己还一直在存东西，那些各台是各台的；同步只认冻住的这一份，改回应用时才不会丢（design/同步方案.md 第九步）
+    private func ice(_ root: Int) -> URL { box.home.appending(path: "data/\(root).scene.json") }
+    func frozen(_ root: Int) -> [String: String]? { (try? Data(contentsOf: ice(root))).flatMap { try? JSONDecoder().decode([String: String].self, from: $0) } }
+    func freeze(_ root: Int, _ s: [String: String]) -> Bool { write(s, to: ice(root)) }
 
     /// 只看不动：试跑用，碰到读不懂的也不挪
     func peek(_ root: Int) -> [String: String] {
@@ -190,9 +195,9 @@ import WebKit
     }
 
     /// 只写这一个小程序（先落盘，成了再换内存；别的小程序写不成不连累它）
-    private func write(_ root: Int, _ s: [String: String]) -> Bool {
+    private func write(_ root: Int, _ s: [String: String]) -> Bool { write(s, to: box.data(root)) }
+    private func write(_ s: [String: String], to: URL) -> Bool {
         guard let d = try? JSONEncoder().encode(s) else { return false }
-        let to = box.data(root)
         return Box.disk.sync { () -> Bool in
             (try? FileManager.default.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)) != nil
                 && (try? d.write(to: to, options: .atomic)) != nil
@@ -242,7 +247,7 @@ import WebKit
         held[root] = nil; used[root] = nil; dirty.remove(root); warned.remove(root); pages[root] = nil
         let dir = box.data(root).deletingLastPathComponent(), name = "\(root).json"
         Box.disk.async {
-            for f in (try? FileManager.default.contentsOfDirectory(atPath: dir.path(percentEncoded: false))) ?? [] where f == name || f.hasPrefix(name + ".bad") {
+            for f in (try? FileManager.default.contentsOfDirectory(atPath: dir.path(percentEncoded: false))) ?? [] where f == name || f.hasPrefix(name + ".bad") || f == "\(root).scene.json" {
                 try? FileManager.default.removeItem(at: dir.appending(path: f))
             }
         }

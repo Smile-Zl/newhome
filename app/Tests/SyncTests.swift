@@ -906,7 +906,7 @@ struct SyncTests {
             // 铺着，它自己也存了东西：照样传出去，存的不带
             #expect(home.stash.change(t.root, set: ["x": "1"], remove: [], clear: false).hasPrefix("改好了"))
             let plug = Plug(t, Paint(home.look, dark: false), home.stash), view = plug.make()
-            #expect(home.stash.open(t.root))
+            #expect(!home.stash.open(t.root), "铺着的背景不算正开着")
             #expect(await home.make(["name": "星空", "html": page("雨")]).hasPrefix("做好了"))
             for _ in 0..<10 where a.apps[id]?.html != page("雨") { await home.syncOnce(); try await a.pass() }
             #expect(a.apps.count == 1 && a.apps[id]?.html == page("雨") && a.apps[id]?.scene == true && a.apps[id]?.data == [:])
@@ -926,6 +926,18 @@ struct SyncTests {
             #expect(await home.make(["name": "星空", "kind": "page", "html": page("星星")]).hasPrefix("做好了"))
             for _ in 0..<10 where a.apps[id]?.scene == true { await home.syncOnce(); try await a.pass() }
             #expect(a.apps[id]?.scene == nil && a.apps[id]?.html == page("星星") && a.apps[id]?.data == ["x": "1"] && home.apps.count == 1)
+            // 这台改成背景、那台同时又记了一样：改回应用，两边记的都在；背景自己后来存的不掺进去
+            #expect(await home.make(["name": "星空", "kind": "background", "html": page("夜")]).hasPrefix("做好了"))
+            #expect(home.stash.change(t.root, set: ["live": "9"], remove: [], clear: false).hasPrefix("改好了"))
+            a.apps[id]?.data["y"] = "2"
+            a.at[id] = .now
+            try await a.pass()
+            for _ in 0..<10 where a.apps[id]?.scene != true { await home.syncOnce(); try await a.pass() }
+            await home.syncOnce()
+            #expect(a.apps.count == 1 && a.apps[id]?.data == ["x": "1", "y": "2"] && home.stash.state(t.root) == ["x": "1", "y": "2", "live": "9"])
+            #expect(await home.make(["name": "星空", "kind": "page", "html": page("昼")]).hasPrefix("做好了"))
+            for _ in 0..<10 where a.apps[id]?.scene == true { await home.syncOnce(); try await a.pass() }
+            #expect(a.apps[id]?.data == ["x": "1", "y": "2", "live": "9"])
             // 再改回背景、在那台删掉：这台也没了
             a.apps[id]?.scene = true
             a.at[id] = .now

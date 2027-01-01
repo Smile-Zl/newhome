@@ -1,5 +1,5 @@
 """自己做的应用怎么同步（app/Sources/SyncWorks.swift 账本那一层），照着搬成 Python，随机跑几万组：
-两三台设备，做应用、记一笔、改开关、改代码、删、开着、断网、半路被杀、乱序。看丢没丢、几台一不一样、停不停得下来。
+两三台设备，做应用、记一笔、改开关、改代码、改成背景又改回来、删、开着、断网、半路被杀、乱序。看丢没丢、几台一不一样、停不停得下来。
 跑：python tools/syncmodel.py 1 1000（从第几号到第几号，一号跑七种）。没过的会列出号，再用 run(号, 步数, 几台, True) 看每一步。
 改合并的规矩：先改这里跑过，再动 Swift。两边要一样。"""
 import random, hashlib, json, copy, sys
@@ -13,6 +13,8 @@ class Work:
     def mark(s): return H(json.dumps([s.name,s.html,sorted(s.data.items())],ensure_ascii=False))
     @property
     def line(s): return s.frm+[s.mark]
+    @property
+    def scene(s): return s.html[0]=='S'      # 动态背景：算进代码里，改成背景、改回应用都是新的一版
 def later(frm,one): return ([x for x in frm if x!=one]+[one])[-DEPTH:]
 def union(a,b):
     seen=set(); out=[]
@@ -230,7 +232,7 @@ class Book:
         else: s.pasts.pop(id,None)
 class Stop(Exception): pass
 class Rig:
-    def __init__(s,name,wire): s.name,s.wire,s.book=name,wire,Book(name*8); s.apps={}; s.based={}; s.at={}; s.bin=set(); s.open=set()
+    def __init__(s,name,wire): s.name,s.wire,s.book=name,wire,Book(name*8); s.apps={}; s.frozen={}; s.based={}; s.at={}; s.bin=set(); s.open=set()
     def pull(s):
         again=False
         while True:
@@ -258,6 +260,12 @@ class Rig:
                 if o.name in kept and b.nodes[o.id].op.tag==o.tag: b.nodes[o.id].sent=True
             if len(kept)<len(out): raise Snag
         sweep()
+    def look(s,id):
+        """这台上现在什么样。背景自己一直在存东西，不算；改成背景那一刻的数据冻住，跟着走"""
+        w=s.apps.get(id)
+        if w and w.scene:
+            w=w.cp(); w.data=dict(s.frozen.get(id,{}))
+        return w
     def go(s,stop=10**9):
         st=[0]
         def at():
@@ -270,16 +278,20 @@ class Rig:
         for i in sorted(s.bin): b.noteWork(i,None,T[0])
         s.bin=set()
         for i in sorted(s.apps):
-            if i not in s.open: b.noteWork(i,s.apps[i],s.at.get(i,T[0]),s.based.get(i))
+            if i not in s.open or s.apps[i].scene: b.noteWork(i,s.look(i),s.at.get(i,T[0]),s.based.get(i))
         b.missing(set(s.apps)); at(); s.pull(); at()
         for id,n in sorted(((i,n.cp()) for i,n in b.nodes.items() if not n.applied),key=lambda t:t[1].op.stamp):
-            if id in s.open: continue
-            cur=s.apps.get(id)
+            if id in s.open and not (id in s.apps and s.apps[id].scene): continue      # 铺着的背景照样收
+            cur=s.look(id)
             if n.op.dead:
                 if cur and cur.mark!=n.face and n.face: continue
                 s.apps.pop(id,None); at(); b.laid(id,n.op.tag,None); continue
             if cur and cur.mark!=n.face: continue
-            s.apps[id]=n.op.body.cp(); s.based[id]=n.op.tag; at(); b.laid(id,n.op.tag,n.op.body.mark)
+            new=n.op.body.cp()
+            if new.scene:      # 背景自己存的各台是各台的：只盖跟着来的那几项
+                if id in s.apps: new.data={**s.apps[id].data,**new.data}
+                s.frozen[id]=dict(n.op.body.data)
+            s.apps[id]=new; s.based[id]=n.op.tag; at(); b.laid(id,n.op.tag,n.op.body.mark)
         at(); s.push()
     def settle(s):
         for _ in range(80):
@@ -293,11 +305,13 @@ def run(seed,steps=60,rigs=3,trace=False):
     def say(*a):
         if trace: print(*a)
     for _ in range(steps):
-        T[0]+=g.randrange(1,60); r=g.choice(R); n+=1; w=f'字{n}'; L=sorted(r.apps); id=g.choice(L) if L else None; k=g.randrange(17); when=T[0]
+        T[0]+=g.randrange(1,60); r=g.choice(R); n+=1; w=f'字{n}'; L=sorted(r.apps); id=g.choice(L) if L else None; k=g.randrange(20); when=T[0]; bg=bool(id) and r.apps[id].scene
         if k<2 and len(L)<3: ids+=1; i=f'A{ids}'; r.apps[i]=Work(f'应用{ids}',f'h{n}',{'items':add(None,w),'x':'0'},n); r.at[i]=when; words.add(w); say(r.name,'做',i,w)
+        elif 2<=k<7 and bg: r.apps[id].data['live']=str(n)      # 背景自己存的
         elif 2<=k<7 and id: a=r.apps[id].cp(); a.data['items']=add(a.data.get('items'),w); r.apps[id]=a; r.at[id]=when; words.add(w); say(r.name,'记',id,w,'开着' if id in r.open else '')
-        elif k==7 and id: a=r.apps[id].cp(); a.data['x']=str(n); r.apps[id]=a; r.at[id]=when; say(r.name,'开关',id,n)
-        elif k==8 and id: a=r.apps[id].cp(); a.html,a.date=f'h{n}',n; r.apps[id]=a; r.at[id]=when; say(r.name,'代码',id,n)
+        elif k==7 and id and not bg: a=r.apps[id].cp(); a.data['x']=str(n); r.apps[id]=a; r.at[id]=when; say(r.name,'开关',id,n)
+        elif k==8 and id: a=r.apps[id].cp(); a.html,a.date=('S' if bg else 'h')+str(n),n; r.apps[id]=a; r.at[id]=when; say(r.name,'代码',id,n)
+        elif k in(17,18) and id and id not in r.open: a=r.apps[id].cp(); a.html,a.date=('h' if bg else 'S')+str(n),n; r.frozen[id]=dict(a.data); r.apps[id]=a; r.at[id]=when; say(r.name,'改回应用' if bg else '改成背景',id,n)
         elif k==9 and id and g.random()<.4:
             gone|=set(json.loads(r.apps[id].data.get('items','[]'))); r.apps.pop(id); r.bin.add(id); r.open.discard(id); say(r.name,'删',id)
         elif k in(10,11) and id: r.open={id} if g.random()<.6 else set(); say(r.name,'开着',r.open)
@@ -313,6 +327,11 @@ def run(seed,steps=60,rigs=3,trace=False):
         for r in R: r.settle()
     wire.flaky=0
     for _ in range(3):
+        for r in R: r.settle()
+    for i in sorted(R[0].apps):      # 背景都改回应用，随便哪一台改：以前记的得都在
+        r=g.choice(R); T[0]+=60
+        if i in r.apps and r.apps[i].scene: a=r.apps[i].cp(); a.html,a.date='h'+str(T[0]),T[0]; r.apps[i]=a; r.at[i]=T[0]
+    for _ in range(4):
         for r in R: r.settle()
     M=[{i:w.mark for i,w in r.apps.items()} for r in R]
     bad=[]
@@ -332,20 +351,22 @@ def run(seed,steps=60,rigs=3,trace=False):
 def run2(seed,steps,rigs,backup):
     g=random.Random(seed); T[0]=1000000; wire=Wire(random.Random(seed+1)); R=[Rig('abc'[i],wire) for i in range(rigs)]; n=0; words=set(); gone=set(); ids=0; gen=0; saved={}
     for _ in range(steps):
-        T[0]+=g.randrange(1,60); r=g.choice(R); n+=1; w=f'字{n}'; L=sorted(r.apps); id=g.choice(L) if L else None; k=g.randrange(19); when=T[0]
+        T[0]+=g.randrange(1,60); r=g.choice(R); n+=1; w=f'字{n}'; L=sorted(r.apps); id=g.choice(L) if L else None; k=g.randrange(22); when=T[0]; bg=bool(id) and r.apps[id].scene
         if k<2 and len(L)<3: ids+=1; i=f'A{ids}'; r.apps[i]=Work(f'应用{ids}',f'h{n}',{'items':add(None,w),'x':'0'},n); r.at[i]=when; words.add(w)
+        elif 2<=k<7 and bg: r.apps[id].data['live']=str(n)
         elif 2<=k<7 and id: a=r.apps[id].cp(); a.data['items']=add(a.data.get('items'),w); r.apps[id]=a; r.at[id]=when; words.add(w)
-        elif k==7 and id: a=r.apps[id].cp(); a.data['x']=str(n); r.apps[id]=a; r.at[id]=when
-        elif k==8 and id: a=r.apps[id].cp(); a.html,a.date=f'h{n}',n; r.apps[id]=a; r.at[id]=when
+        elif k in(19,20) and id and id not in r.open: a=r.apps[id].cp(); a.html,a.date=('h' if bg else 'S')+str(n),n; r.frozen[id]=dict(a.data); r.apps[id]=a; r.at[id]=when
+        elif k==7 and id and not bg: a=r.apps[id].cp(); a.data['x']=str(n); r.apps[id]=a; r.at[id]=when
+        elif k==8 and id: a=r.apps[id].cp(); a.html,a.date=('S' if bg else 'h')+str(n),n; r.apps[id]=a; r.at[id]=when
         elif k==9 and id and g.random()<.4: gone|=set(json.loads(r.apps[id].data.get('items','[]'))); r.apps.pop(id); r.based.pop(id,None); r.bin.add(id); r.open.discard(id)
         elif k in(10,11) and id: r.open={id} if g.random()<.6 else set()
         elif k==12: wire.flaky=g.choice([0,.1,.4]); wire.chunk=g.choice([3,7,400])
-        elif k==13: saved[r.name]=({i:x.cp() for i,x in r.apps.items()},dict(r.based),dict(r.at))
+        elif k==13: saved[r.name]=({i:x.cp() for i,x in r.apps.items()},dict(r.based),dict(r.at),copy.deepcopy(r.frozen))
         elif k==14 and g.random()<.35:      # 关了再开；或者换回备份
             gen+=1; 
             if backup and r.name in saved and g.random()<.6:
                 for x in r.apps.values(): gone|=set(json.loads(x.data.get('items','[]')))      # 换回备份：这台上之后写的本来就没了
-                A,B,C=saved[r.name]; r.apps={i:x.cp() for i,x in A.items()}; r.based=dict(B); r.at=dict(C)
+                A,B,C,D=saved[r.name]; r.apps={i:x.cp() for i,x in A.items()}; r.based=dict(B); r.at=dict(C); r.frozen=copy.deepcopy(D)
             r.bin=set(); r.open=set(); r.book=Book(r.name*4+f'{gen:04d}')
         else:
             stop=g.randrange(1,7) if g.random()<.3 else 10**9
@@ -357,6 +378,11 @@ def run2(seed,steps,rigs,backup):
         for r in R: r.settle()
     wire.flaky=0
     for _ in range(3):
+        for r in R: r.settle()
+    for i in sorted(R[0].apps):
+        r=g.choice(R); T[0]+=60
+        if i in r.apps and r.apps[i].scene: a=r.apps[i].cp(); a.html,a.date='h'+str(T[0]),T[0]; r.apps[i]=a; r.at[i]=T[0]
+    for _ in range(4):
         for r in R: r.settle()
     X=[{i:w.mark for i,w in r.apps.items()} for r in R]; bad=[]
     if any(m!=X[0] for m in X): bad.append('不一样')

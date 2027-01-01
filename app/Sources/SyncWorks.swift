@@ -14,7 +14,7 @@ nonisolated extension Sync {
         var data: [String: String] = [:]        // 存的数据：一项一项原样，不拆
         var from: [String] = []                 // 从哪几份一路改过来的（每份的 mark，最近的在后）：合的时候拿它找两边共同的那一份
         var doc: Bool? = nil                    // 是一份文档：name 带后缀，html 里是正文
-        var scene: Bool? = nil                  // 是动态背景。它自己存的东西各台是各台的，不带
+        var scene: Bool? = nil                  // 是动态背景。它自己存的东西各台是各台的，不带；data 里是它还是应用的时候记下的（Stash.frozen）
         var apart: [String] = []                // 合不了、另存成副本的是哪几份：那台看见了，就知道自己手上那份已经在副本里
         var code: String { Sync.print(html + "\u{0}" + Sync.write(files) + (carry.map { "\u{0}" + $0 } ?? "") + (scene == true ? "\u{0}scene" : "")) }
         /// 同不同看这个：日期、来历不算
@@ -325,17 +325,32 @@ extension Home {
 
     /// 现在什么样。读不全的、读的这会儿又变了的回 nil：不当成空的，也不拿旧代码配新数据
     private func snapshot(_ t: Thing) async -> Sync.Work? {
-        guard let s = t.scene ? [:] : await contents(t), things.last(where: { $0.root == t.root })?.id == t.id, t.scene || stash.sure(t.root) == s,
+        guard let s = t.scene ? iced(t) : await contents(t), things.last(where: { $0.root == t.root })?.id == t.id, t.scene || stash.sure(t.root) == s,
               let html = try? String(contentsOf: box.page(t.id), encoding: .utf8), let files = box.whole(t.id), let icon = packed(t.icon) else { return nil }
         return Sync.Work(name: t.called ?? t.name, icon: icon.isEmpty ? nil : icon, tint: t.tint, made: first(t.root).timeIntervalSince1970, date: t.date.timeIntervalSince1970, html: html, files: files, carry: t.carry, data: s, scene: t.scene ? true : nil)
     }
+    /// 背景带着走的那份数据。这一版以前就改成了背景的没冻过：这会儿冻一份
+    private func iced(_ t: Thing) -> [String: String]? {
+        if let s = stash.frozen(t.root) { return s }
+        guard things.contains(where: { $0.root == t.root && !$0.scene }) else { return [:] }      // 一直是背景
+        guard let s = stash.sure(t.root), stash.freeze(t.root, s) else { return nil }
+        return s
+    }
+    /// 收来的数据放进去。背景自己存的不动，只盖跟着来的那几项
+    private func pour(_ w: Sync.Work, _ root: Int) -> Bool {
+        guard w.scene == true else { return stash.restore(root, w.data) }
+        return stash.freeze(root, w.data) && (w.data.isEmpty || stash.restore(root, (stash.sure(root) ?? [:]).merging(w.data) { $1 }))
+    }
     /// 正开着、正要打开的。铺着的背景不算：它一直开着，换上来的又是另一版，碍不着它
-    private func inUse(_ t: Thing) -> Bool { !t.scene && (stash.open(t.root) || playing?.root == t.root || playNext?.thing.root == t.root) }
+    private func inUse(_ t: Thing) -> Bool { stash.open(t.root) || playing?.root == t.root || playNext?.thing.root == t.root }
 
     /// 本机改了什么，记进账。开着的不记：数据天天在变，关了再传一份
     private func noteWorks(_ book: SyncBook, _ off: () -> Bool) async throws {
         let deck = SyncDeck.shared, gone = binned(.work)
-        for id in gone { try await book.noteWork(id, nil, at: .now) }
+        for id in gone {
+            if let t = things.last(where: { $0.uid == id.uuidString }) { bin(t, told: true) }      // 删到一半被关掉的：接着删
+            try await book.noteWork(id, nil, at: .now)
+        }
         emptied(.work, gone)
         func sig(_ u: URL) -> String { (try? FileManager.default.attributesOfItem(atPath: u.path(percentEncoded: false))).map { "\(($0[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0)|\($0[.size] ?? 0)" } ?? "" }
         for t in newest where syncs(t) && !inUse(t) {
@@ -392,9 +407,8 @@ extension Home {
     private func put(_ w: Sync.Work, _ uid: UUID, _ tag: String, over t: Thing?, sameCode: Bool) -> Bool {
         var icon = w.icon
         if let i = icon, i.hasPrefix("pic:") { let got = unpacked(i); guard got.ok else { return false }; icon = got.mark }
-        let scene = w.scene == true
         if sameCode, let t {
-            guard scene || stash.restore(t.root, w.data), keepThings({ all in for i in all.indices where all[i].root == t.root { (all[i].icon, all[i].tint, all[i].based) = (icon, w.tint, tag) } }) else { return false }
+            guard pour(w, t.root), keepThings({ all in for i in all.indices where all[i].root == t.root { (all[i].icon, all[i].tint, all[i].based) = (icon, w.tint, tag) } }) else { return false }
             reshoot(t.root)
             return true
         }
@@ -409,13 +423,13 @@ extension Home {
                 try c.write(to: u, atomically: true, encoding: .utf8)
             }
         } catch { return false }
-        guard scene || stash.restore(root, w.data) else { return false }
+        guard pour(w, root) else { return false }
         if t == nil { stash.arrived(root) }
         var name = t?.name ?? w.name, n = 1
         while t == nil, things.contains(where: { $0.name == name }) { n += 1; name = "\(w.name) \(n)" }      // 名字是 AI 认应用的办法，不能重
         var date = Date(timeIntervalSince1970: w.date)
         if let last = things.last(where: { $0.root == root })?.date, last >= date { date = last.addingTimeInterval(0.001) }
-        let one = Thing(id: id, root: root, name: name, scene: scene, date: date, carry: w.carry, icon: icon, tint: w.tint, uid: uid.uuidString, called: name == w.name ? nil : w.name, based: tag)
+        let one = Thing(id: id, root: root, name: name, scene: w.scene == true, date: date, carry: w.carry, icon: icon, tint: w.tint, uid: uid.uuidString, called: name == w.name ? nil : w.name, based: tag)
         guard keepThings({ all in
             for i in all.indices where all[i].root == root { (all[i].icon, all[i].tint) = (icon, w.tint) }
             all.insert(one, at: t == nil ? all.firstIndex { $0.date > one.date } ?? all.count : all.count)      // 头一回过来的几十个旧应用，照日子插进去，不顶到最前面
@@ -442,6 +456,10 @@ extension Home {
         try await noteWorks(book, off)
         guard !off() else { return }
         try await desk.pullWorks()
+        if !deck.covered {      // 上回收下了、还没拍封面就被关掉的：打开后补一回
+            deck.covered = true
+            for t in newest where syncs(t) && !Backup.exists(box.shot(t.id)) { reshoot(t.root) }
+        }
         try await placeWorks(book, off)
         guard !off() else { return }
         try await desk.push { await MainActor.run { turn == deck.turn && !Task.isCancelled } }

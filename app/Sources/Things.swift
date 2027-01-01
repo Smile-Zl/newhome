@@ -1018,6 +1018,7 @@ extension Home {
         }
         if parts == nil { drafts[name] = html }
         try? shot?.pngData()?.write(to: box.shot(id))
+        if let old, !old.scene, t.scene, !stash.freeze(t.root, stash.state(t.root)) { return "手机没地方存了" }      // 应用改成背景：这一刻记着的冻住一份
         guard keepThings({ $0.append(t) }) else { return "手机没地方存了" }
         drafts[name] = nil
         draftFiles[name] = nil
@@ -1052,7 +1053,7 @@ extension Home {
             guard await Task.detached(operation: { (try? String(contentsOf: page, encoding: .utf8)).map { bare || !$0.contains("/lib/") } == true }).value, !Task.isCancelled else { return }      // 用引擎的游戏：封面就是开头那一屏，有了就不为它再跑一遍
             let was = stash.peek(root), had = Board.glance.notes[String(root)]
             let (oops, shot, said) = await Plug.trial(t, Paint(look, dark: Home.darkNow), stash, data: true)
-            guard !Task.isCancelled, things.last(where: { $0.root == root })?.id == t.id, stash.peek(root) == was else { return }      // 跑着的时候又变了：这份作废，改的那头会再叫一次
+            guard !Task.isCancelled, things.last(where: { $0.root == root })?.id == t.id, t.scene || stash.peek(root) == was else { return }      // 跑着的时候又变了：这份作废，改的那头会再叫一次
             if let said, Board.glance.notes[String(root)] == had { note(root, title: said.title, value: said.value, later: said.later) }
             guard oops.isEmpty, let d = shot?.pngData() else { return }
             try? d.write(to: box.shot(t.id), options: .atomic)

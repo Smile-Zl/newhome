@@ -327,6 +327,7 @@ nonisolated struct SyncDesk: Sendable {
     @ObservationIgnored var lore: String?
     @ObservationIgnored var papers: [Carried]?
     @ObservationIgnored var films: [String]?
+    @ObservationIgnored var covered = false      // 这回打开以后，缺封面的补过了
     @ObservationIgnored var apps: [String: String] = [:]
     @ObservationIgnored var faces: [String]?             // 上一趟看过的名字、头像、Prompt
     @ObservationIgnored var marks: [String: String] = [:]      // 头像那张图传出去的样子：不用每趟读一遍

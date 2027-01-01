@@ -42,7 +42,7 @@ extension Home {
     /// 删一份文档。told：别的设备上删的。回删成了没有
     @discardableResult func tossDoc(_ u: URL, told: Bool = false) -> Bool {
         let name = u.lastPathComponent, film = u.pathExtension.lowercased() == "mp4", id = film ? filmID(u) : docID(name)
-        if film, !told { Sync.toss(.film, [id]) }      // 先记下是对方删的再动手：做到一半被关掉，下一趟接着删，不会又从别处取回来
+        if film, !told, Reel.syncs(u) { Sync.toss(.film, [id]) }      // 先记下是对方删的再动手：做到一半被关掉，下一趟接着删，不会又从别处取回来
         try? FileManager.default.removeItem(at: u)
         if Backup.exists(u) {      // 没删成：上一版留着，也不记成删了
             if film, !told { Sync.tossed.removeAll { $0 == Sync.Kind.film.rawValue + id.uuidString } }

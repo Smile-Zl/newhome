@@ -10,6 +10,10 @@ nonisolated extension Reel {
     static let most = 50_000_000      // 再大的不同步（720p 十秒的一般十几兆）
     static func size(_ u: URL) -> Int? { (try? FileManager.default.attributesOfItem(atPath: u.path(percentEncoded: false)))?[.size] as? Int }
     static func syncs(_ u: URL) -> Bool { u.pathExtension.lowercased() == "mp4" && (1...most).contains(size(u) ?? 0) }
+    /// 以前做的没有编号：照名字和内容算，从同一份备份来的两台算出来一样
+    static func oldID(_ u: URL) -> UUID? {
+        (try? Data(contentsOf: u, options: .mappedIfSafe)).map { Sync.derive(UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)), "film|" + u.lastPathComponent + "|" + Move.sha($0)) }
+    }
     /// 这一段的文件在哪。已经在「文档」里的给那一份；没有的，取来先搁在临时的地方，放的时候再挪进去
     static func spot(_ id: UUID, _ dir: URL) -> URL {
         let tags = (try? Data(contentsOf: dir.appending(path: ".sync.json"))).flatMap { try? JSONDecoder().decode([String: Home.DocTag].self, from: $0) } ?? [:]
@@ -19,20 +23,18 @@ nonisolated extension Reel {
 }
 
 extension Home {
-    /// 几台都认的编号。以前做的没有：照名字和大小算，从同一份备份来的两台算出来一样
-    func filmID(_ u: URL) -> UUID {
-        tags[u.lastPathComponent].flatMap { UUID(uuidString: $0.uid) } ?? Sync.derive(UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)), "film|\(u.lastPathComponent)|\(Reel.size(u) ?? 0)")
-    }
+    /// 几台都认的编号
+    func filmID(_ u: URL) -> UUID { tags[u.lastPathComponent].flatMap { UUID(uuidString: $0.uid) } ?? Reel.oldID(u) ?? UUID() }
     private func film(here id: UUID) -> URL? {
         for (n, t) in tags where t.uid == id.uuidString { if let u = fileURL(n) { return u } }
         return nil
     }
 
-    /// 聊天里那张卡片说的是哪一段。在别的设备上做的：认编号；以前做的卡片上没有编号，认收来的那几段里原来叫这个名字的，有两段就不猜
+    /// 聊天里那张卡片说的是哪一段。有编号的只认编号。以前做的卡片上没有：在这台上做的认名字；在别的设备上做的，认收来的那几段里原来叫这个名字的，有两段就不猜
     func filmURL(_ name: String, uid: String?, far: Bool) -> URL? {
-        if let id = uid.flatMap(UUID.init(uuidString:)), let u = film(here: id) { return u }
+        if let id = uid.flatMap(UUID.init(uuidString:)) { return film(here: id) }
         guard far else { return fileURL(name) }
-        let some = uid == nil ? tags.filter { $0.value.called == name }.keys.compactMap(fileURL) : []
+        let some = tags.filter { $0.value.called == name }.keys.compactMap(fileURL)
         return some.count == 1 ? some[0] : nil
     }
 
@@ -41,22 +43,27 @@ extension Home {
         let deck = SyncDeck.shared, bin = binned(.film), all = files().filter(Reel.syncs)
         let trace = all.map { "\($0.lastPathComponent)|\(Reel.size($0) ?? 0)" }
         guard !off(), deck.films != trace || !bin.isEmpty else { return }
+        for u in all where tags[u.lastPathComponent] == nil {
+            let id = await Task.detached { Reel.oldID(u) }.value
+            guard !off() else { return }
+            if let id, Backup.exists(u), tags[u.lastPathComponent] == nil { tag(u.lastPathComponent, DocTag(uid: id.uuidString)) }
+        }
         let known = Dictionary(try await book.units(.film).map { ($0.op.id, $0.op) }, uniquingKeysWith: { a, _ in a })
         guard !off() else { return }
-        var here: [Sync.Film] = []
+        var here: [Sync.Film] = [], stuck = Set<UUID>()
         for u in all {
-            let id = filmID(u), name = u.lastPathComponent, size = Reel.size(u) ?? 0
-            if bin.contains(id) { tossDoc(u, told: true); continue }      // 删到一半被关掉的：接着删
-            guard tags[name] != nil || tag(name, DocTag(uid: id.uuidString)) else { continue }
-            if let o = known[id], !o.dead, let f = Sync.film(o.body) { if f.size == size { here.append(f) }; continue }      // 账上有的照账上的写；缺了一截的不算有，会重取一份
+            let name = u.lastPathComponent
+            guard let id = tags[name].flatMap({ UUID(uuidString: $0.uid) }), let size = Reel.size(u), size > 0 else { continue }      // 等的这会儿刚删掉的，不算有
+            if bin.contains(id) { if !tossDoc(u, told: true) { stuck.insert(id) }; continue }      // 删到一半被关掉的：接着删。没删成的下一趟再来
+            if let o = known[id], !o.dead, let f = Sync.film(o.body) { if f.size <= size { here.append(f) }; continue }      // 账上有的照账上的写；缺了一截的不算有，会重取一份
             let at = (try? FileManager.default.attributesOfItem(atPath: u.path(percentEncoded: false)))?[.modificationDate] as? Date ?? .now
             here.append(Sync.Film(id: id, name: tags[name]?.called ?? name, size: size, at: at))
         }
-        let again = try await book.note(.film, here, gone: bin) { $0.at }
-        try await book.lift(.film, here.map(\.id), gone: bin)
+        let gone = bin.subtracting(stuck), again = try await book.note(.film, here, gone: gone) { $0.at }
+        try await book.lift(.film, here.map(\.id), gone: gone)
         for id in again.keys { if let u = film(here: id) { tossDoc(u, told: true) } }      // 别处删掉了、这台上还在的：照删
         deck.films = trace
-        emptied(.film, bin)
+        emptied(.film, gone)
     }
 
     /// 收来的放进「文档」。原件还没到的先去取，取到了再放
@@ -73,12 +80,15 @@ extension Home {
                 continue
             }
             guard let f = Sync.film(n.op.body), f.id == id else { continue }
-            guard Reel.size(from) == f.size else {      // 还没到，或者缺了一截的：取一份完整的
+            let size = Reel.size(from)
+            if let there, size ?? 0 >= f.size {      // 这台上就有。比那台的还长，是那台传上来的缺了一截：不拿它换掉完整的
+                let name = there.lastPathComponent
+                if var t = tags[name], t.called == nil { t.called = f.name; tag(name, t) }
+            } else if size != f.size {
                 try? FileManager.default.removeItem(at: from)
-                try await book.want(.film, id)
+                if there == nil, size != nil { try await book.laid(.film, id, tag: n.op.tag, face: nil) } else { try await book.want(.film, id) }      // 取来的就跟记着的不一样大：那台传上来的是坏的，再取还是它，不反复取。没有的、这台上缺了一截的，取一份
                 continue
-            }
-            guard there != nil || shelve(f, from) else { continue }
+            } else if !shelve(f, from) { continue }
             filesVersion += 1
             try await book.laid(.film, id, tag: n.op.tag, face: Sync.write(f))
         }
