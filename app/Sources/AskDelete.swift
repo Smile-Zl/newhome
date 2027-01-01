@@ -41,6 +41,8 @@ enum DeleteNote {
     /// 开着同步的、自己做的应用：几台都删
     static let everywhere = String(localized: "应用的所有版本和其中的数据都将从所有同步的设备上删除，无法恢复。")
     static let file = String(localized: "删除后无法恢复。")
+    /// 文档：开着同步的几台都删。视频不同步
+    static func doc(_ u: URL) -> String { Sync.on && Home.fileKinds.contains(u.pathExtension.lowercased()) ? String(localized: "将从所有同步的设备上删除，无法恢复。") : file }
     static let memory = String(localized: "此记忆及其历史版本都将被删除，无法恢复。")
 }
 

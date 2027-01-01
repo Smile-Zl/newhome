@@ -5,6 +5,7 @@ import SwiftUI
 struct AttachmentCard: View {
     @Environment(Home.self) private var home
     let name: String
+    var far = false      // 在别的设备上发的：文件没跟着过来，这台上同名的不是它
     @State private var info: Carried?
     @State private var locked = false
     @State private var gone = false      // 在资料里删掉了
@@ -23,7 +24,7 @@ struct AttachmentCard: View {
                     Image(systemName: locked ? "lock.doc" : AttachmentCard.icon(name)).font(.ui(.title3)).foregroundStyle(.secondary).frame(width: 28)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(name).font(.ui(.subheadline)).lineLimit(1).truncationMode(.middle)
-                        Text(info.map { ByteCountFormatter.string(fromByteCount: Int64($0.size), countStyle: .file) } ?? (gone ? String(localized: "已删除") : String(localized: "文件"))).font(.ui(.caption)).foregroundStyle(.secondary)
+                        Text(info.map { ByteCountFormatter.string(fromByteCount: Int64($0.size), countStyle: .file) } ?? (far ? String(localized: "不在此设备上") : gone ? String(localized: "已删除") : String(localized: "文件"))).font(.ui(.caption)).foregroundStyle(.secondary)
                     }
                 }
                 .padding(.horizontal, 12).padding(.vertical, 10)
@@ -31,7 +32,7 @@ struct AttachmentCard: View {
                 .surface(14)
                 .contentShape(.rect)
             }
-            .buttonStyle(.plain).disabled(gone)
+            .buttonStyle(.plain).disabled(gone || far)
             .accessibilityLabel(String(localized: "文件，\(name)"))
             if locked { Button("输入密码", systemImage: "lock.open") { (password, wrong, asking) = ("", false, true) }.font(.ui(.footnote)) }
         }
@@ -52,6 +53,7 @@ struct AttachmentCard: View {
     }
 
     private func load() async {
+        guard !far else { return }
         let hold = home.hold, n = name
         let got = await Task.detached { () -> (Carried?, Bool) in
             guard let c = hold.find(n) else { return (nil, false) }

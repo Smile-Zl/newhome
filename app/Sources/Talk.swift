@@ -779,7 +779,7 @@ private struct Row: View {
                 }
                 if !bubble.pictures.isEmpty { PictureStrip(names: bubble.pictures).allowsHitTesting(!home.editingChat).modifier(Tappable(bit: .mine, corner: paint.corner + 5)) }
                 if !bubble.meme.isEmpty { MemeView(id: bubble.meme).allowsHitTesting(false) }
-                ForEach(bubble.files, id: \.self) { AttachmentCard(name: $0).allowsHitTesting(!home.editingChat).modifier(Tappable(bit: .surface, corner: 16)) }
+                ForEach(bubble.files, id: \.self) { AttachmentCard(name: $0, far: bubble.far).allowsHitTesting(!home.editingChat).modifier(Tappable(bit: .surface, corner: 16)) }
                 if !bubble.voice.isEmpty { VoiceNote(bubble: bubble) }
                 else if !bubble.text.isEmpty {
                     Mine(text: bubble.text).foregroundStyle(paint.mineInk.color)

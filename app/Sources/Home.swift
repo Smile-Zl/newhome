@@ -415,6 +415,7 @@ import UserNotifications
     var dropTurn = 0
     var browsing = false      // 内置浏览器开着
     var profile: String?      // 聊天页点了顶上的名字：看哪个 AI 的那一页
+    @ObservationIgnored var docTags: [String: DocTag]?      // 哪份文档是哪个编号（见 SyncDocs）：读过一次就记着
     @ObservationIgnored var tending: String?      // 正开着哪个 AI 的资料页：别的设备上改的名字、Prompt 等关了再放
     @ObservationIgnored var browserOver = false      // 浏览器是升起来盖住聊天的（iPad 宽屏放在旁边，不算盖）
     /// 盖在上面的页。从通知、小组件、灵动岛、Siri 带去别处时先收起来，不然看着还是原来那一页，约好的电话、小应用也弹不上去。
@@ -1779,7 +1780,8 @@ import UserNotifications
                     b.acts = acts      // 先把要做的几步摆出来（还没结果的显示「进行中」）
                     for i in acts.indices {
                         if Tool.twice(acts[i], made.flatMap(\.acts)) { acts[i].result = "这件刚才已经办好了，不用再办一遍，直接告诉对方" } else { acts[i].result = await act(acts[i], in: b) }
-                        if acts[i].name == "make", acts[i].result.hasPrefix("做好了") { acts[i].root = self.made(acts[i].thing)?.root }
+                        if acts[i].name == "make", acts[i].result.hasPrefix("做好了") { let t = self.made(acts[i].thing); (acts[i].root, acts[i].uid) = (t?.root, t?.uid) }
+                        if acts[i].name == "make_file", let n = Home.madeFile(acts[i].result) { acts[i].uid = self.docID(n).uuidString }
                         if let t = ticketFor.removeValue(forKey: acts[i].id) { (acts[i].ticket, acts[i].at, acts[i].rule) = (t.id, t.at.timeIntervalSince1970, t.rule) }
                         if let t = spotFor.removeValue(forKey: acts[i].id) { acts[i].spot = t }
                         if let r = roadFor.removeValue(forKey: acts[i].id) { acts[i].road = r }

@@ -2621,6 +2621,22 @@
         }
       }
     },
+    "不在此设备上": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not on This Device"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不在此设备上"
+          }
+        }
+      }
+    },
     "不抠图，使用整张照片。": {
       "localizations": {
         "en": {
@@ -10857,6 +10873,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "将于 %@ 结束通话"
+          }
+        }
+      }
+    },
+    "将从所有同步的设备上删除，无法恢复。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This will be deleted from all synced devices. This can’t be undone."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将从所有同步的设备上删除，无法恢复。"
           }
         }
       }
@@ -28929,18 +28961,18 @@
         }
       }
     },
-    "通过 iCloud 同步对话、记忆、AI 资料和应用，首次开启时会合并。文档、外观和密钥不同步。": {
+    "通过 iCloud 同步对话、记忆、AI 资料、应用和文档，首次开启时会合并。外观、发送的文件和密钥不同步。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Syncs conversations, memories, AI profiles, and apps through iCloud, merging them the first time you turn this on. Documents, appearance, and keys aren’t synced."
+            "value": "Syncs conversations, memories, AI profiles, apps, and documents through iCloud, merging them the first time you turn this on. Appearance, files you send, and keys aren’t synced."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "通过 iCloud 同步对话、记忆、AI 资料和应用，首次开启时会合并。文档、外观和密钥不同步。"
+            "value": "通过 iCloud 同步对话、记忆、AI 资料、应用和文档，首次开启时会合并。外观、发送的文件和密钥不同步。"
           }
         }
       }

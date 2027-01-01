@@ -13,6 +13,7 @@ nonisolated struct Act: Codable, Equatable, Identifiable, Sendable {
     var gone: Bool? = nil        // 她在聊天里取消了
     var spot: String? = nil      // 到地方提醒排上的那条通知：没有时间可改，不摆回执，删掉这句时照着撤
     var root: Int? = nil         // make 做出来的是哪一个：后来删了、又做了同名的，卡片不会指到新的那个
+    var uid: String? = nil       // 做出来的应用、写的文档，几台设备都认的编号：在别的设备上打开这段，卡片也找得到它
     var meme: String? = nil      // send_sticker 发出去的那张表情
     var job: Job? = nil          // hand_off 交给电脑的那件事（见 Job.swift）
     var road: String? = nil      // maps 算过时间的那条路：地图链接

@@ -97,6 +97,7 @@ extension Home {
                 try fm.createDirectory(at: fileDir, withIntermediateDirectories: true)
                 try Home.pack(content, ext).write(to: fileDir.appending(path: name), options: .atomic)
             } catch { return "手机没地方存了" }
+            tagNew(name)
         }
         filesVersion += 1
         return "存好了「\(name)」，" + (over ? "原来那份换掉了，对方要换回去就写 back" : "对方在「作品」→「文档」里能预览、编辑、分享")
@@ -178,7 +179,7 @@ struct Works: View {
     private var page: some View {
         chosen
             .askDelete($binning, title: { String(localized: "删除「\($0.name)」？") }, message: { home.deleteNote($0) }) { home.bin($0) }
-            .askDelete($tossing, title: { String(localized: "删除「\($0.deletingPathExtension().lastPathComponent)」？") }, message: { _ in DeleteNote.file }) { toss([$0]) }
+            .askDelete($tossing, title: { String(localized: "删除「\($0.deletingPathExtension().lastPathComponent)」？") }, message: { DeleteNote.doc($0) }) { toss([$0]) }
             .navigationTitle(only?.title ?? String(localized: "作品")).navigationBarTitleDisplayMode(.inline)
             .toolbar(tabbed && only == nil && !home.editing("works") ? .hidden : .automatic, for: .navigationBar)      // 点着改这一页时顶栏要在：「完成」在上面
             .task(id: home.filesVersion) { if only == nil || only == .media { await home.findMedia() } }
@@ -190,10 +191,7 @@ struct Works: View {
     private func toss(_ all: [URL]) {
         var left: [URL] = []
         for u in all {
-            try? FileManager.default.removeItem(at: u)
-            if FileManager.default.fileExists(atPath: u.path(percentEncoded: false)) { left.append(u); continue }      // 没删成：上一版留着，也不记成删了
-            try? FileManager.default.removeItem(at: home.past(u))
-            Home.goneFiles.append(u.lastPathComponent)
+            if !home.tossDoc(u) { left.append(u) }
         }
         home.filesVersion += 1
         if !left.isEmpty { home.flash(String(localized: "\(left.count) 份文档未能删除，请重试")) }
@@ -206,7 +204,7 @@ struct Works: View {
             .environment(\.editMode, .constant(selecting ? .active : .inactive))
             .navigationBarBackButtonHidden(selecting)
             .toolbar { if only == .out, !home.files().isEmpty { picking } }
-            .askDelete($tossingAll, title: { String(localized: "删除所选的 \($0.count) 份文档？") }, message: { _ in DeleteNote.file }) { toss($0) }
+            .askDelete($tossingAll, title: { String(localized: "删除所选的 \($0.count) 份文档？") }, message: { DeleteNote.doc($0[0]) }) { toss($0) }
             .onChange(of: home.filesVersion) {      // 挑着的时候少了几份：只留还在的；一份都没了就退出来，不然没有「完成」可点
                 guard selecting else { return }
                 let now = home.files()
@@ -640,15 +638,35 @@ struct FileRow: View {
 struct FileCard: View {
     @Environment(Home.self) private var home
     let name: String
+    var uid: String? = nil
+    var far = false      // 在别的设备上写的
     @State private var open: URL?
 
     var body: some View {
-        if let u = home.fileURL(name) {
+        let _ = home.filesVersion      // 刚同步过来的：卡片当场变成点得开的
+        if let u = home.docURL(name, uid: uid, far: far) {
             Button { open = u } label: { FileRow(url: u) }.buttonStyle(.plain)      // 分享、编辑都在点开的那一页
                 .padding(12)
                 .card()
                 .doc($open, own: true)
+        } else if far {
+            Away(name: name).padding(12).card()
         }
+    }
+}
+
+/// 在别的设备上的文件：写明名字，点不开
+struct Away: View {
+    let name: String
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: AttachmentCard.icon(name)).font(.ui(.title3)).foregroundStyle(.secondary).frame(width: 28)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).font(.ui(.subheadline)).lineLimit(1).truncationMode(.middle)
+                Text("不在此设备上").font(.ui(.caption)).foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 

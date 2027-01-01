@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 同步的第六步：对方让 AI 做的应用（规矩和为什么这么定：design/同步方案.md「第六步：自己做的应用」）。
+/// 同步的第六步：对方让 AI 做的应用（规矩和为什么这么定：design/同步方案.md「第六步：自己做的应用」）。AI 写的文档也走这一套（SyncDocs.swift）。
 /// 代码和数据绑成一份走，不会新代码配着旧数据落下。两台各改了各的：分得清的合在一起；同一项两边都改了、分不清的，另存成「冲突副本」，不猜、不丢。
 /// iCloud 里另开一个区 Apps，本机另一本账：这边出了事，对话和记忆照常
 nonisolated extension Sync {
@@ -12,6 +12,7 @@ nonisolated extension Sync {
         var html: String, files: [String: String] = [:]
         var data: [String: String] = [:]        // 存的数据：一项一项原样，不拆
         var from: [String] = []                 // 从哪几份一路改过来的（每份的 mark，最近的在后）：合的时候拿它找两边共同的那一份
+        var doc: Bool? = nil                    // 是一份文档：name 带后缀，html 里是正文
         var apart: [String] = []                // 合不了、另存成副本的是哪几份：那台看见了，就知道自己手上那份已经在副本里
         var code: String { Sync.print(html + "\u{0}" + Sync.write(files)) }
         /// 同不同看这个：日期、来历不算
@@ -48,8 +49,8 @@ nonisolated extension Sync {
         func pick<T: Equatable>(_ x: T, _ y: T, _ o: T?) -> T { x == y ? x : o == x ? y : o == y ? x : later ? x : y }
         let one = a.code, two = b.code
         let code = one == two || base?.code == two ? a : base?.code == one ? b : (a.date, one) >= (b.date, two) ? a : b
-        if one != two, a.data != b.data, base?.code != one, base?.code != two { return nil }      // 两边都改了代码、数据也不一样：哪份数据配哪份代码说不准
-        var w = Work(name: pick(a.name, b.name, base?.name), icon: pick(a.icon, b.icon, base.map(\.icon)), tint: pick(a.tint, b.tint, base.map(\.tint)), made: min(a.made, b.made), date: code.date, html: code.html, files: code.files)
+        if one != two, a.data != b.data || a.doc == true, base?.code != one, base?.code != two { return nil }      // 两边都改了代码、数据也不一样：哪份数据配哪份代码说不准。文档两边都改了字的也不猜
+        var w = Work(name: pick(a.name, b.name, base?.name), icon: pick(a.icon, b.icon, base.map(\.icon)), tint: pick(a.tint, b.tint, base.map(\.tint)), made: min(a.made, b.made), date: code.date, html: code.html, files: code.files, doc: a.doc)
         for k in Set(a.data.keys).union(b.data.keys) {
             let x = a.data[k], y = b.data[k], o = base.map { $0.data[k] }
             if x == y || o == .some(y) { w.data[k] = x } else if o == .some(x) { w.data[k] = y }
@@ -61,6 +62,11 @@ nonisolated extension Sync {
         w.from = union(a.from + b.from, [a.mark, b.mark])
         w.apart = union(a.apart, b.apart)
         return w
+    }
+    /// 冲突副本叫什么：文档加在后缀前面
+    static func copied(_ name: String, doc: Bool) -> String {
+        let tail = String(localized: "（冲突副本）"), ext = doc ? (name as NSString).pathExtension : "", stem = ext.isEmpty ? name : String(name.dropLast(ext.count + 1))
+        return stem.hasSuffix(tail) ? name : stem + tail + (ext.isEmpty ? "" : "." + ext)
     }
     /// 开关、时间、颜色这种：后改的盖掉也不心疼。有空格、中文的可能是对方写的字，不算
     private static func small(_ s: String) -> Bool { ["[]", "{}", "\"\""].contains(s) || s.count <= 32 && s.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "\"-+_.:/#%".contains($0)) } }
@@ -94,9 +100,9 @@ extension SyncBook {
     }
     /// 合不了的那一份另存成一个应用。编号照内容算，几台各存一回、同一份存两回也是同一个
     @discardableResult private func fork(_ id: UUID, _ w: Sync.Work, _ stamp: String) throws -> Sync.Work {
-        let new = Sync.derive(id, w.mark), tail = String(localized: "（冲突副本）")
+        let new = Sync.derive(id, w.mark)
         var c = w
-        if !c.name.hasSuffix(tail) { c.name += tail }
+        c.name = Sync.copied(w.name, doc: w.doc == true)
         c.from = Sync.later(w.from, w.mark)
         c.apart = []
         try set(aparts: Sync.later(try aparts(id), w.mark), id)
@@ -338,8 +344,9 @@ extension Home {
             try await book.noteWork(id, w, at: Backup.exists(box.data(t.root)) ? max(t.date, wrote(t)) : t.date)
             deck.works[id] = trace
         }
+        try await noteDocs(book, off)
         guard !off() else { return }
-        try await book.missingWorks(here: Set(things.compactMap { $0.uid.flatMap(UUID.init(uuidString:)) }))
+        try await book.missingWorks(here: Set(things.compactMap { $0.uid.flatMap(UUID.init(uuidString:)) } + docIDs))
     }
 
     /// 收来的放进本机。正开着的、AI 正在回话的先不放（跟自带应用一样）
@@ -347,6 +354,18 @@ extension Home {
         for n in try await book.looseWorks() {
             guard !off(), !writing, drifting == 0 else { return }
             let id = n.op.id, t = things.last { $0.uid == id.uuidString }, w = n.op.dead ? nil : Sync.work(n.op.body)
+            if let w, w.doc == true {
+                guard let mark = putDoc(w, id, n.op.tag, face: n.face) else { continue }
+                SyncDeck.shared.works[id] = nil
+                try await book.laidWork(id, tag: n.op.tag, mark: mark)
+                continue
+            }
+            if n.op.dead, let name = docName(id), let u = fileURL(name) {
+                guard sameDoc(u, n.face), tossDoc(u, told: true) else { continue }
+                filesVersion += 1
+                try await book.laidWork(id, tag: n.op.tag, mark: nil)
+                continue
+            }
             guard n.op.dead || w != nil, t.map({ syncs($0) && !inUse($0) }) ?? !Sync.shunned.contains(id.uuidString) else { continue }      // 在这台上改成背景、带上资料了的（和那以后删掉的），不动
             if let t {      // 刚又改了的：下一趟先记下来
                 guard let now = await snapshot(t), now.mark == n.face, !off(), !writing, drifting == 0, !inUse(t), things.last(where: { $0.root == t.root }) == t, stash.sure(t.root) == now.data else { continue }
@@ -410,7 +429,7 @@ extension Home {
             guard try await book.meta("me") == nil, try await desk.wire.ready(fresh: true) == me else { throw Sync.Snag.account }
             try await book.set("me", me)
         }
-        try await book.landedWorks(Dictionary(things.compactMap { t in t.uid.flatMap(UUID.init(uuidString:)).flatMap { u in t.based.map { (u, $0) } } }, uniquingKeysWith: { $1 }))
+        try await book.landedWorks(Dictionary(things.compactMap { t in t.uid.flatMap(UUID.init(uuidString:)).flatMap { u in t.based.map { (u, $0) } } }, uniquingKeysWith: { $1 }).merging(docBases) { $1 })
         if try await book.meta("primed") == nil {      // 头一回先收：早就删掉的，才不会从旧备份里又传回去
             try await desk.pullWorks()
             try await book.set("primed", "1")

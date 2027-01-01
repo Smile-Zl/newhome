@@ -85,6 +85,15 @@ struct SyncWorksTests {
         #expect(Sync.merge(c, d, base: base.past, later: true) == nil)
     }
 
+    /// 文档：两边都改了字的不合；副本的名字加在后缀前面
+    @Test func docsAreNotGuessed() {
+        func doc(_ t: String, _ d: Double) -> Sync.Work { Sync.Work(name: "周报.md", made: 1, date: d, html: t, doc: true) }
+        let base = doc("一", 1), a = doc("一二", 2), b = doc("一三", 3)
+        #expect(Sync.merge(a, b, base: base.past, later: true) == nil && Sync.merge(a, base, base: base.past, later: false)?.html == "一二" && Sync.merge(a, a, base: nil, later: true)?.html == "一二")
+        let one = Sync.copied("周报.md", doc: true)
+        #expect(one.hasPrefix("周报") && one.hasSuffix(".md") && one != "周报.md" && Sync.copied(one, doc: true) == one && Sync.copied("v1.2 计划", doc: false).hasPrefix("v1.2 计划"))
+    }
+
     /// 做好一个，那台也有；那台记一笔，这台也有。没联网各改各的：分得清的合上，分不清的另存一份，几台都只有一份
     @Test func appsTravel() async throws {
         let wire = SyncFake(), a = try Rig("甲", wire), b = try Rig("乙", wire), c = try Rig("丙", wire), id = UUID(), t = Date.now

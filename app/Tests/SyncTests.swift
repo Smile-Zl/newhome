@@ -743,6 +743,51 @@ struct SyncTests {
             #expect(a.apps.isEmpty && home.things.isEmpty)
         }
 
+        /// 文档走 Home 那一趟：别处写的过来、卡片点得开；这台上刚好同名的不顶替；改了的留上一份；两台都改了字的另存；删了几台都没了
+        @MainActor @Test func docsTravel() async throws {
+            let wire = SyncFake(), a = try SyncWorksTests.Rig("甲", wire), dir = SyncTests.tmp(), home = Home(shelf: Shelf(dir)), deck = SyncDeck.shared, gone = Home.goneFiles
+            defer { deck.close(); Home.goneFiles = gone; (deck.wire, deck.memoryWire, deck.appsWire) = (nil, nil, nil); try? FileManager.default.removeItem(at: dir) }
+            (deck.wire, deck.memoryWire, deck.appsWire) = (SyncFake(), SyncFake(), wire)
+            Home.goneFiles = []
+            deck.open()
+            func text(_ n: String) -> String? { home.fileURL(n).flatMap { try? Data(contentsOf: $0) }.map(Home.unpack) }
+            func names() -> [String] { home.files().map(\.lastPathComponent).sorted() }
+            #expect(home.makeFile(["name": "周报.md", "content": "这台自己写的"]).hasPrefix("存好了「周报.md」"))
+            let id = UUID(), mine = home.docID("周报.md")
+            a.apps[id] = Sync.Work(name: "周报.md", made: 1_798_000_000, date: 1_798_000_000, html: "那台写的", doc: true)
+            try await a.pass()
+            for _ in 0..<10 where names().count < 2 { await home.syncOnce() }
+            #expect(deck.why == nil && names() == ["周报 (2).md", "周报.md"] && text("周报 (2).md") == "那台写的" && text("周报.md") == "这台自己写的")
+            #expect(home.docURL("周报.md", uid: id.uuidString, far: true)?.lastPathComponent == "周报 (2).md" && home.docURL("周报.md", uid: mine.uuidString, far: false)?.lastPathComponent == "周报.md")
+            #expect(home.docURL("周报.md", uid: UUID().uuidString, far: true) == nil && home.docURL("别的.md", uid: nil, far: true) == nil, "没过来的不拿同名的顶")
+            for _ in 0..<2 { await home.syncOnce(); try await a.pass() }
+            #expect(a.apps[id]?.name == "周报.md" && a.apps[mine]?.html == "这台自己写的" && a.apps.count == 2, "改过的名字不传回去")
+            // 那台改了：这台跟着换，原来那份留作上一份
+            a.apps[id]?.html = "那台改过"
+            a.at[id] = .now
+            try await a.pass()
+            for _ in 0..<10 where text("周报 (2).md") != "那台改过" { await home.syncOnce() }
+            #expect(home.makeFile(["name": "周报 (2).md", "back": true]).contains("换回了上一份") && text("周报 (2).md") == "那台写的")
+            for _ in 0..<10 where a.apps[id]?.html != "那台写的" { await home.syncOnce(); try await a.pass() }
+            // 两台都改了字：另存一份，两份都在
+            #expect(home.makeFile(["name": "周报 (2).md", "content": "这台又改", "replace": true]).hasPrefix("存好了"))
+            a.apps[id]?.html = "那台又改"
+            a.at[id] = .now
+            try await a.pass()
+            for _ in 0..<4 { await home.syncOnce(); try await a.pass() }
+            let all = Set(names().compactMap(text))
+            #expect(names().count == 3 && all == ["这台自己写的", "这台又改", "那台又改"] && Set(a.apps.values.map(\.html)) == all, "\(names()) \(all)")
+            // 删
+            let u = try #require(home.fileURL("周报.md"))
+            #expect(home.tossDoc(u))
+            for _ in 0..<10 where a.apps[mine] != nil { await home.syncOnce(); try await a.pass() }
+            a.bin = Set(a.apps.keys)
+            a.apps = [:]
+            try await a.pass()
+            for _ in 0..<10 where !names().isEmpty { await home.syncOnce() }
+            #expect(names().isEmpty && a.apps.isEmpty)
+        }
+
         /// 自带应用走 Home 那一趟：别处记过账的，这台自己装上、放进去；这台记的过去；这台删了不再自己装，装回来数据就回来；AI 清空的不会又补回来
         @MainActor @Test func builtInAppsTravel() async throws {
             let wire = SyncFake(), a = try SyncMemoryTests.Rig("甲", wire), dir = SyncTests.tmp(), home = Home(shelf: Shelf(dir)), deck = SyncDeck.shared
