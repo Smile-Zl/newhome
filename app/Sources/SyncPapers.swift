@@ -53,9 +53,9 @@ extension Home {
     func notePapers(_ desk: SyncDesk, _ off: () -> Bool) async throws {
         let deck = SyncDeck.shared, bin = binned(.paper)
         guard !off(), let all = hold.sure, deck.papers != all || !bin.isEmpty else { return }
-        try await desk.notePapers(hold, all, gone: bin)
+        let stuck = try await desk.notePapers(hold, all, gone: bin)
         deck.papers = all
-        emptied(.paper, bin)
+        emptied(.paper, bin.subtracting(stuck))
     }
 
     func placePapers(_ desk: SyncDesk) async throws {
@@ -85,10 +85,17 @@ extension Home {
 }
 
 nonisolated extension SyncDesk {
-    @concurrent func notePapers(_ hold: Hold, _ all: [Carried], gone: Set<UUID>) async throws {
+    /// 回：对方删了、本机这会儿没清成的那几份，下一趟接着删
+    @discardableResult @concurrent func notePapers(_ hold: Hold, _ all: [Carried], gone: Set<UUID>) async throws -> Set<UUID> {
         let here = all.compactMap(hold.paper).filter { !gone.contains($0.id) }, again = try await book.note(.paper, here, gone: gone) { $0.at }
         try await book.lift(here.map(\.id), gone: gone)
-        for c in all { if let id = UUID(uuidString: c.id), gone.contains(id) || again[id] != nil { try? hold.drop(c, told: true) } }      // 删到一半被关掉的、别处删掉了这台上还在的：照删
+        var stuck = Set<UUID>()
+        for c in all {      // 删到一半被关掉的、别处删掉了这台上还在的：照删
+            guard let id = UUID(uuidString: c.id), gone.contains(id) || again[id] != nil else { continue }
+            do { try hold.drop(c, told: true) } catch { stuck.insert(id) }
+        }
+        for id in gone { hold.clear(id) }      // 正取着原件的时候删的：取来的那份也扔掉
+        return stuck
     }
 
     /// 收来的放进「资料」。原件还没到的先去取，取到了再放。gone：这会儿对方又删了哪几份（不再放回来）；nil 是这一趟不作数了。回：动过没有

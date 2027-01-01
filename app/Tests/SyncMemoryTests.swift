@@ -157,7 +157,10 @@ struct SyncMemoryTests {
         // 删
         a.bin[.paper] = [key]
         try a.hold.drop(one, told: true)
+        try FileManager.default.createDirectory(at: a.hold.spot(key).deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("甲的报价".utf8).write(to: a.hold.spot(key))      // 删的时候正好取来一份
         for r in [a, b, c, a] { try await r.pass() }
+        #expect(a.hold.size(key) == nil)
         for r in [a, b, c] { #expect(r.hold.all().count == 2 && !r.files().values.contains("甲的报价"), "\(r.name)：\(r.files())") }
         let left = await wire.fileNames, ops = await wire.ops
         #expect(left.count == 2 && !left.contains(Sync.Paper.blob(key)) && !ops.values.contains { $0.body.contains(one.id.uppercased()) })
