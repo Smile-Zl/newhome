@@ -1,6 +1,6 @@
 """自己做的应用怎么同步（app/Sources/SyncWorks.swift 账本那一层），照着搬成 Python，随机跑几万组：
 两三台设备，做应用、记一笔、改开关、改代码、删、开着、断网、半路被杀、乱序。看丢没丢、几台一不一样、停不停得下来。
-跑：python tools/syncmodel.py 1000 6000（从第几号到第几号）。没过的会列出号，再用 run(号, 步数, 几台, True) 看每一步。
+跑：python tools/syncmodel.py 1 1000（从第几号到第几号，一号跑七种）。没过的会列出号，再用 run(号, 步数, 几台, True) 看每一步。
 改合并的规矩：先改这里跑过，再动 Swift。两边要一样。"""
 import random, hashlib, json, copy, sys
 DEPTH=24
@@ -328,17 +328,56 @@ def run(seed,steps=60,rigs=3,trace=False):
     if {i:w.mark for i,w in late.apps.items()}!=M[0]: bad.append('新设备不一样')
     return bad,R,len(R[0].apps),ids
 
-def one(a):
-    s,steps,k=a
-    try: bad,R,na,ni=run(s,steps,k); return a,bad,na,ni
-    except Exception as e: return a,['出错'+repr(e)[:100]],0,0
+# 同上，再加两样：中途关了同步再开（账重新建）、换回旧备份
+def run2(seed,steps,rigs,backup):
+    g=random.Random(seed); T[0]=1000000; wire=Wire(random.Random(seed+1)); R=[Rig('abc'[i],wire) for i in range(rigs)]; n=0; words=set(); gone=set(); ids=0; gen=0; saved={}
+    for _ in range(steps):
+        T[0]+=g.randrange(1,60); r=g.choice(R); n+=1; w=f'字{n}'; L=sorted(r.apps); id=g.choice(L) if L else None; k=g.randrange(19); when=T[0]
+        if k<2 and len(L)<3: ids+=1; i=f'A{ids}'; r.apps[i]=Work(f'应用{ids}',f'h{n}',{'items':add(None,w),'x':'0'},n); r.at[i]=when; words.add(w)
+        elif 2<=k<7 and id: a=r.apps[id].cp(); a.data['items']=add(a.data.get('items'),w); r.apps[id]=a; r.at[id]=when; words.add(w)
+        elif k==7 and id: a=r.apps[id].cp(); a.data['x']=str(n); r.apps[id]=a; r.at[id]=when
+        elif k==8 and id: a=r.apps[id].cp(); a.html,a.date=f'h{n}',n; r.apps[id]=a; r.at[id]=when
+        elif k==9 and id and g.random()<.4: gone|=set(json.loads(r.apps[id].data.get('items','[]'))); r.apps.pop(id); r.based.pop(id,None); r.bin.add(id); r.open.discard(id)
+        elif k in(10,11) and id: r.open={id} if g.random()<.6 else set()
+        elif k==12: wire.flaky=g.choice([0,.1,.4]); wire.chunk=g.choice([3,7,400])
+        elif k==13: saved[r.name]=({i:x.cp() for i,x in r.apps.items()},dict(r.based),dict(r.at))
+        elif k==14 and g.random()<.35:      # 关了再开；或者换回备份
+            gen+=1; 
+            if backup and r.name in saved and g.random()<.6:
+                for x in r.apps.values(): gone|=set(json.loads(x.data.get('items','[]')))      # 换回备份：这台上之后写的本来就没了
+                A,B,C=saved[r.name]; r.apps={i:x.cp() for i,x in A.items()}; r.based=dict(B); r.at=dict(C)
+            r.bin=set(); r.open=set(); r.book=Book(r.name*4+f'{gen:04d}')
+        else:
+            stop=g.randrange(1,7) if g.random()<.3 else 10**9
+            try: r.go(stop)
+            except (Snag,Stop): pass
+    for r in R: r.open=set()
+    wire.flaky=.05; wire.chunk=5
+    for _ in range(6):
+        for r in R: r.settle()
+    wire.flaky=0
+    for _ in range(3):
+        for r in R: r.settle()
+    X=[{i:w.mark for i,w in r.apps.items()} for r in R]; bad=[]
+    if any(m!=X[0] for m in X): bad.append('不一样')
+    here=set()
+    for w in R[0].apps.values(): here|=set(json.loads(w.data.get('items','[]')))
+    if words-gone-here: bad.append('丢了'+str(sorted(words-gone-here)))
+    ops=set(wire.ops)
+    for r in R+R: r.settle()
+    if set(wire.ops)!=ops: bad.append('停不下来')
+    return bad,len(R[0].apps)
+def both(a):
+    try: return a,*(run(*a[:3])[::2] if a[3] is None else run2(*a))
+    except Exception as e: return a,['出错'+repr(e)[:100]],0
+
 if __name__=='__main__':
     from multiprocessing import Pool
-    lo,hi=int(sys.argv[1]),int(sys.argv[2]); jobs=[(s,st,k) for s in range(lo,hi) for st,k in((40,2),(90,3),(160,3))]
-    from collections import Counter; C=Counter(); ex={}; f=0; m=0
+    from collections import Counter
+    lo,hi=int(sys.argv[1]),int(sys.argv[2]); C=Counter(); ex={}
+    jobs=[(s,st,k,b) for s in range(lo,hi) for st,k,b in((40,2,None),(90,3,None),(160,3,None),(50,2,False),(90,3,False),(50,2,True),(90,3,True))]
     with Pool(12) as p:
-        for a,bad,na,ni in p.imap_unordered(one,jobs,chunksize=20):
-            m=max(m,na); f+=na>ni-1 and na>0
+        for a,bad,na in p.imap_unordered(both,jobs,chunksize=20):
             for b in bad: C[b[:2]]+=1; ex.setdefault(b[:2],[]).append((a,b))
-    print(len(jobs),C,'最多',m); 
+    print(len(jobs),'组，没过的：',dict(C) or '没有')
     for k,v in ex.items(): print(k,sorted(v,key=lambda t:t[0][1])[:4])
