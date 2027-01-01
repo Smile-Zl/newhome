@@ -716,7 +716,10 @@ struct SyncTests {
             #expect(a.apps.count == 1 && a.apps[id]?.html == page("二") && a.apps[id]?.data["items"] == #"["早上","中午"]"# && a.apps[id]?.files == ["app.js": "var a = 1"])
             // 那台又改了一版：这台接成第三版，以前的都在；正开着的先不换
             home.playing = home.apps.first
-            a.change(id) { ($0.html, $0.date) = (page("三"), Date.now.timeIntervalSince1970); $0.data["items"] = #"["早上","中午","晚上"]"# }
+            a.apps[id]?.html = page("三")      // 不用 change：闭包写在主线程的测试里，编译器会说 a 两头都在用
+            a.apps[id]?.date = Date.now.timeIntervalSince1970
+            a.apps[id]?.data["items"] = #"["早上","中午","晚上"]"#
+            a.at[id] = .now
             try await a.pass()
             for _ in 0..<2 { await home.syncOnce() }
             #expect(home.things.count == 2 && home.stash.state(t.root)["items"] == #"["早上","中午"]"#)
