@@ -248,6 +248,9 @@ import WebKit
         }
     }
 
+    /// 从别的设备上收来的：数据已经在这儿了，打开时不用再去浏览器里找
+    func arrived(_ root: Int) { moved.insert(root) }
+
     /// 打开之前：这个小程序要是早先做的（first 是它头一版的日子）、数据还在浏览器里，先搬过来。
     /// 全都搬进来、落了盘才记下；读不出来、装不下、半路被删都不算，下回再搬。回搬成没有
     @discardableResult func prepare(_ root: Int, first: Date) async -> Bool {

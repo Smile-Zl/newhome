@@ -11,22 +11,29 @@ nonisolated extension Sync {
         var date: Double                        // 现在这一版代码是什么时候的
         var html: String, files: [String: String] = [:]
         var data: [String: String] = [:]        // 存的数据：一项一项原样，不拆
+        var from: [String] = []                 // 从哪几份一路改过来的（每份的 mark，最近的在后）：合的时候拿它找两边共同的那一份
         var code: String { Sync.print(html + "\u{0}" + Sync.write(files)) }
-        /// 同不同看这个：日期不算
+        /// 同不同看这个：日期、来历不算
         var mark: String { Sync.print([name, icon ?? "", tint ?? "", code, Sync.write(data)].joined(separator: "\u{0}")) }
-        var past: Past { Past(name: name, icon: icon, tint: tint, code: code, data: data) }
+        var line: [String] { from + [mark] }
+        var past: Past { Past(mark: mark, from: from, name: name, icon: icon, tint: tint, code: code, data: data) }
     }
-    /// 这台见过的一版，代码只留指纹：两台各改了各的，拿都见过的那版当底，才知道哪边改了哪几项
-    struct Past: Codable, Equatable, Sendable { var name: String, icon: String?, tint: String?, code: String, data: [String: String] }
+    /// 这台见过的一份，代码只留指纹：两台各改了各的，拿两边共同的那一份当底，才知道哪边改了哪几项
+    struct Past: Codable, Equatable, Sendable { var mark: String, from: [String], name: String, icon: String?, tint: String?, code: String, data: [String: String] }
     static func work(_ s: String) -> Work? { try? JSONDecoder().decode(Work.self, from: Data(s.utf8)) }
+    private static let depth = 24      // 来历留多长
 
     /// 写 w 的那台，写的时候见没见过这一刻的
     static func knows(_ w: Op, _ stamp: String) -> Bool {
         let who = author(stamp)
         return author(w.stamp) == who && w.stamp >= stamp || w.born.split(separator: ",").contains { author(String($0)) == who && $0 >= stamp }
     }
+    static func later(_ from: [String], _ one: String) -> [String] { Array((from.filter { $0 != one } + [one]).suffix(depth)) }
+    /// 删掉的时候见过哪几份：从旧备份来的、跟它们一样的，也算删掉的，不当成别处的新改动
+    static func grave(_ line: [String]) -> String { write(["seen": line]) }
+    static func buried(_ o: Op, _ w: Work?) -> Bool { o.dead && w.map { ((try? JSONDecoder().decode([String: [String]].self, from: Data(o.body.utf8)))?["seen"] ?? []).contains($0.mark) } == true }
 
-    /// 两台各改了各的，合成一份。只有一边改过的照改过的；开关、时间这种小东西两边都改了，后改的算；
+    /// 两台各改了各的，合成一份。base：两边都是从它改过来的。只有一边改过的照改过的；开关、时间这种两边都改了，后改的算；
     /// 一串记录、一段字两边都改了：合不了，回 nil。later：a 是后改的
     static func merge(_ a: Work, _ b: Work, base: Past?, later: Bool) -> Work? {
         func pick<T: Equatable>(_ x: T, _ y: T, _ o: T?) -> T { x == y ? x : o == x ? y : o == y ? x : later ? x : y }
@@ -42,10 +49,12 @@ nonisolated extension Sync {
                 w.data[k] = later ? x : y
             } else { w.data[k] = x ?? y }      // 一边拿掉、一边改过：留改过的
         }
+        var seen = Set<String>()
+        w.from = Array((a.from + b.from + [a.mark, b.mark]).reversed().filter { seen.insert($0).inserted }.prefix(depth).reversed())
         return w
     }
-    /// 开关、时间、名字这种：后改的盖掉也不心疼
-    private static func small(_ s: String) -> Bool { s.count <= 40 && !s.contains { "[{\n".contains($0) } || s == "[]" || s == "{}" }
+    /// 开关、时间、颜色这种：后改的盖掉也不心疼。有空格、中文的可能是对方写的字，不算
+    private static func small(_ s: String) -> Bool { ["[]", "{}", "\"\""].contains(s) || s.count <= 32 && s.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "\"-+_.:/#%".contains($0)) } }
 }
 
 // MARK: 账本
@@ -54,40 +63,53 @@ extension SyncBook {
     func work(_ id: UUID) throws -> Sync.Node? { try db.one("SELECT * FROM nodes WHERE kind='A' AND id=?", .text(id.uuidString)).flatMap(SyncBook.read) }
     func looseWorks() throws -> [Sync.Node] { try db.rows("SELECT * FROM nodes WHERE kind='A' AND applied=0 ORDER BY stamp").compactMap(SyncBook.read) }
 
-    /// 记下这台见过的这一版。只留最近四版
+    /// 这台见过的几份，最近的在前
+    private func pasts(_ id: UUID) throws -> [Sync.Past] {
+        try db.rows("SELECT * FROM nodes WHERE kind='B' AND chat=? ORDER BY stamp DESC", [.text(id.uuidString)]).compactMap(SyncBook.read).compactMap { try? JSONDecoder().decode(Sync.Past.self, from: Data($0.op.body.utf8)) }
+    }
+    /// 记下这台见过的这一份。只留最近四份
     private func keep(_ id: UUID, _ stamp: String, _ w: Sync.Work) throws {
         try write(Sync.Node(op: Sync.Op(kind: .past, chat: id, id: Sync.derive(id, stamp), tag: stamp, stamp: stamp, born: stamp, body: Sync.write(w.past)), sent: true, placed: true))
         for r in try db.rows("SELECT id FROM nodes WHERE kind='B' AND chat=? ORDER BY stamp DESC LIMIT -1 OFFSET 4", [.text(id.uuidString)]) { try db.run("DELETE FROM nodes WHERE kind='B' AND id=?", .text(r["id"].s ?? "")) }
     }
-    /// 这台见过、写那条的那台也见过的，最近的一版
-    private func base(_ id: UUID, for o: Sync.Op) throws -> Sync.Past? {
-        try db.rows("SELECT * FROM nodes WHERE kind='B' AND chat=? ORDER BY stamp DESC", [.text(id.uuidString)]).compactMap(SyncBook.read).first { Sync.knows(o, $0.op.stamp) }.flatMap { try? JSONDecoder().decode(Sync.Past.self, from: Data($0.op.body.utf8)) }
+    /// 两边共同的那一份：都是从它改过来的，光是见过不算
+    private func base(_ id: UUID, _ a: Sync.Work, _ b: Sync.Work) throws -> Sync.Past? {
+        let x = Set(a.line), y = Set(b.line)
+        return try pasts(id).first { x.contains($0.mark) && y.contains($0.mark) }
     }
-    /// 合不了的那一份另存成一个应用。编号是算出来的，几台各存一回也是同一个
-    private func fork(_ id: UUID, _ w: Sync.Work, _ stamp: String) throws {
-        let new = Sync.derive(id, stamp), tail = String(localized: "（冲突副本）")
-        guard try work(new) == nil else { return }
+    /// 合不了的那一份另存成一个应用。编号照内容算，几台各存一回、同一份存两回也是同一个
+    @discardableResult private func fork(_ id: UUID, _ w: Sync.Work, _ stamp: String) throws -> Sync.Work {
+        let new = Sync.derive(id, w.mark), tail = String(localized: "（冲突副本）")
         var c = w
         if !c.name.hasSuffix(tail) { c.name += tail }
-        try write(Sync.Node(op: Sync.Op(kind: .work, chat: new, id: new, tag: clock.tick(), stamp: stamp, born: stamp, body: Sync.write(c)), applied: false))
+        c.from = Sync.later(w.from, w.mark)
+        if try work(new) == nil { try write(Sync.Node(op: Sync.Op(kind: .work, chat: new, id: new, tag: clock.tick(), stamp: stamp, born: stamp, body: Sync.write(c)), applied: false)) }
+        return c
     }
+    /// 这台上开着、还没换成别处那份的，已经另存过了：接着在上面写的也算在副本上，不再争原来那个
+    private nonisolated struct Aside: Codable { var copy: UUID, mine: String, theirs: String }      // 哪个副本、这台上那份的样子、副本当时的样子
+    private func aside(_ id: UUID) throws -> Aside? { try meta("aside." + id.uuidString).flatMap { try? JSONDecoder().decode(Aside.self, from: Data($0.utf8)) } }
+    private func set(aside a: Aside?, _ id: UUID) throws { try put("aside." + id.uuidString, a.map { Sync.write($0) }) }
+
     /// 另写一条
-    private func turn(_ n: inout Sync.Node, _ w: Sync.Work?, _ stamp: String, knowing: String) {
-        Sync.touch(&n, w.map { Sync.write($0) } ?? "", &clock)
-        (n.op.stamp, n.op.born, n.op.dead) = (stamp, knowing, w == nil)
+    private func turn(_ n: inout Sync.Node, _ body: String, dead: Bool = false, _ stamp: String, knowing: String) {
+        Sync.touch(&n, body, &clock)
+        (n.op.stamp, n.op.born, n.op.dead) = (stamp, knowing, dead)
         clock.see(stamp)
     }
 
     /// 本机的一个应用现在什么样。nil：对方点了删除。at：改的那一刻
-    func noteWork(_ id: UUID, _ w: Sync.Work?, at: Date) throws {
+    func noteWork(_ id: UUID, _ now: Sync.Work?, at: Date) throws {
         try tx {
-            let had = try work(id), seen = had.map { $0.mask.isEmpty ? stamp(nil) : $0.mask } ?? stamp(nil)
+            let had = try work(id), seen = had.map { $0.mask.isEmpty ? stamp(nil) : $0.mask } ?? stamp(nil), last = try pasts(id).first
             func when(_ old: String) -> String { let t = stamp(at); return Sync.later(t, old) ? t : clock.tick() }      // 看过再改的总得排在后面
-            guard let w else {
+            guard var w = now else {
                 guard var n = had else { return }
+                try set(aside: nil, id)
                 if !n.op.dead {
+                    if !n.applied { (n.placed, n.face) = (false, ""); return try write(n) }      // 别处有对方在这台上没见过的改动：留着，再放回来
                     let t = when(n.op.stamp)
-                    turn(&n, nil, t, knowing: seen)
+                    turn(&n, Sync.grave(last.map { Sync.later($0.from, $0.mark) } ?? []), dead: true, t, knowing: seen)
                     n.mask = Sync.known(seen, t)
                 }
                 (n.face, n.applied, n.placed) = ("", true, false)
@@ -96,6 +118,7 @@ extension SyncBook {
                 return
             }
             let mark = w.mark
+            w.from = last.map { $0.mark == mark ? $0.from : Sync.later($0.from, $0.mark) } ?? []
             guard var n = had else {
                 let t = stamp(at), tag = clock.tick()
                 clock.see(t)
@@ -103,42 +126,53 @@ extension SyncBook {
                 return try keep(id, t, w)
             }
             guard !n.placed || n.face != mark else { return }
-            if !n.op.dead, Sync.work(n.op.body)?.mark == mark {      // 跟账上一样：同一份备份来的、上回放完没来得及记账的
-                (n.face, n.placed) = (mark, true)
-                return try write(n)
-            }
-            if n.applied, n.placed || n.op.dead {      // 照着账上这份改的
-                let t = when(n.op.stamp)
-                turn(&n, w, t, knowing: seen)
-                (n.face, n.mask, n.placed) = (mark, Sync.known(seen, t), true)
+            let far = n.op, there = far.dead ? nil : Sync.work(far.body), was = n.face, known = n.placed
+            (n.face, n.placed) = (mark, true)
+            if there?.mark == mark { return try write(n) }      // 跟账上一样：同一份备份来的、上回放完没来得及记账的
+            if n.applied {      // 照着账上这份改的
+                let t = when(far.stamp)
+                turn(&n, Sync.write(w), t, knowing: seen)
+                n.mask = Sync.known(seen, t)
                 try write(n)
                 return try keep(id, t, w)
             }
             // 账上有别处来的、还没放：两台各改了各的
-            let t = stamp(at), far = n.op, all = Sync.known(seen, t, far.born, far.stamp)
-            (n.face, n.placed) = (mark, true)
-            guard !far.dead, let there = Sync.work(far.body) else {      // 别处删了，这台有它没见过的改动：活过来
-                let now = when(far.stamp)
-                turn(&n, w, now, knowing: all)
+            let t = stamp(at), all = Sync.known(seen, t, far.born, far.stamp)
+            n.mask = Sync.known(seen, t)
+            guard let there else {
+                if !known, Sync.buried(far, w) { return try write(n) }      // 从旧备份来的，跟删掉的那份一样：照删
+                let now = when(far.stamp)      // 别处删了，这台有它没见过的改动：活过来
+                turn(&n, Sync.write(w), now, knowing: all)
                 (n.applied, n.mask) = (true, Sync.known(all, now))
                 try write(n)
                 return try keep(id, now, w)
             }
+            if var a = try aside(id), a.mine == was, var k = try work(a.copy), !k.op.dead, var c = Sync.work(k.op.body), c.mark == a.theirs {
+                let old = c
+                c = w
+                (c.name, c.from) = (old.name, Sync.later(old.from, old.mark))
+                turn(&k, Sync.write(c), clock.tick(), knowing: Sync.known(k.mask, k.op.born, k.op.stamp))
+                k.applied = false
+                try write(k)
+                (a.mine, a.theirs) = (mark, c.mark)
+                try set(aside: a, id)
+                return try write(n)
+            }
             let later = t > far.stamp
-            n.mask = Sync.known(seen, t)
-            if let both = Sync.merge(w, there, base: try base(id, for: far), later: later) {
+            if let both = Sync.merge(w, there, base: try base(id, w, there), later: later) {
                 if both.mark != there.mark {      // 别处那份里没有我的改动：合好的另写一条
-                    turn(&n, both, clock.tick(), knowing: all)
+                    turn(&n, Sync.write(both), clock.tick(), knowing: all)
                     n.applied = both.mark == mark
                     if n.applied { n.mask = Sync.known(all, n.op.stamp); try keep(id, n.op.stamp, both) }
                 }
+            } else if later {
+                try fork(id, there, far.stamp)
+                turn(&n, Sync.write(w), t, knowing: all)
+                (n.applied, n.mask) = (true, Sync.known(all, t))
+                try keep(id, t, w)
             } else {
-                try fork(id, later ? there : w, later ? far.stamp : t)
-                if later {
-                    turn(&n, w, t, knowing: all)
-                    (n.applied, n.mask) = (true, Sync.known(all, t))
-                    try keep(id, t, w)
-                }
+                let c = try fork(id, w, t)
+                try set(aside: Aside(copy: Sync.derive(id, mark), mine: mark, theirs: c.mark), id)
             }
             try write(n)
         }
@@ -167,19 +201,23 @@ extension SyncBook {
                 guard r.dead || b != nil else { continue }
                 var win = (r.stamp, r.tag) > (o.op.stamp, o.op.tag)      // 一模一样的两条：留晚的那条
                 if o.op.dead != r.dead || a?.mark != b?.mark, r.stamp != o.op.stamp {
-                    if Sync.knows(r, o.op.stamp) { win = true } else if Sync.knows(o.op, r.stamp) { win = false } else {      // 各改了各的
+                    if Sync.knows(r, o.op.stamp) || Sync.buried(r, a) { win = true } else if Sync.knows(o.op, r.stamp) || Sync.buried(o.op, b) { win = false } else {      // 各改了各的
                         let later = o.op.stamp > r.stamp, all = Sync.known(o.op.born, o.op.stamp, r.born, r.stamp)
-                        let both: Sync.Work? = if let a, let b { Sync.merge(a, b, base: try base(r.id, for: r), later: later) } else { a ?? b }      // 一边删了、一边有它没见过的改动：留着
+                        var both = a ?? b      // 一边删了、一边有它没见过的改动：留着
+                        if let a, let b { both = Sync.merge(a, b, base: try base(r.id, a, b), later: later) }
                         if let both {
                             n.was.append(r.tag)
-                            turn(&n, both, clock.tick(), knowing: all)
+                            turn(&n, Sync.write(both), clock.tick(), knowing: all)
                             n.applied = n.placed && both.mark == n.face
                             if n.applied { n.mask = Sync.known(n.mask, all, n.op.stamp); try keep(r.id, n.op.stamp, both) }
                             try write(n)
                             continue
                         }
-                        if let a, let b { try fork(r.id, later ? b : a, later ? r.stamp : o.op.stamp) }
                         win = !later
+                        if let a, let b {
+                            let c = try fork(r.id, later ? b : a, later ? r.stamp : o.op.stamp)
+                            if win, n.placed, n.face == a.mark { try set(aside: Aside(copy: Sync.derive(r.id, a.mark), mine: a.mark, theirs: c.mark), r.id) }
+                        }
                     }
                 }
                 if win { n.was.append(o.op.tag); n.op = r; n.sent = true } else { n.was.append(r.tag) }
@@ -197,7 +235,8 @@ extension SyncBook {
             guard var n = try work(id), n.op.tag == tag else { return }
             (n.applied, n.placed, n.face, n.mask) = (true, mark != nil, mark ?? "", Sync.known(n.mask, n.op.born, n.op.stamp))
             try write(n)
-            if mark != nil, let w = Sync.work(n.op.body) { try keep(id, n.op.stamp, w) }
+            try set(aside: nil, id)
+            if mark != nil, let w = Sync.work(n.op.body) { try keep(id, n.op.stamp, w) } else { try db.run("DELETE FROM nodes WHERE kind='B' AND chat=?", .text(id.uuidString)) }
         }
     }
 }
@@ -223,7 +262,7 @@ nonisolated extension SyncDesk {
 
 extension Home {
     /// 归这一步管的：自己做的应用。背景、带着「资料」的（资料只在这台上）、自带的不算
-    private var ours: [Thing] { apps.filter { $0.carry == nil && !stock($0) } }
+    func syncs(_ t: Thing) -> Bool { !t.scene && t.carry == nil && !stock(t) }
 
     /// 几台都认的编号。以前做的没有：照头一版的编号和日子算，从同一份备份来的两台算出来一样
     private func uid(_ t: Thing) -> UUID? {
@@ -233,12 +272,14 @@ extension Home {
         return keepThings { all in for i in all.indices where all[i].root == t.root { all[i].uid = u.uuidString } } ? u : nil
     }
 
-    /// 现在什么样。读不全的回 nil：不当成空的。head：账上叫什么。这台上重了名、后面加了数字的，算还叫那个
-    private func snapshot(_ t: Thing, head: String?) async -> Sync.Work? {
-        guard let s = await contents(t), let html = try? String(contentsOf: box.page(t.id), encoding: .utf8), let icon = packed(t.icon) else { return nil }
-        let alias = head.map { h in t.name.hasPrefix(h + " ") && Int(t.name.dropFirst(h.count + 1)) != nil } ?? false
-        return Sync.Work(name: alias ? head ?? t.name : t.name, icon: icon.isEmpty ? nil : icon, tint: t.tint, made: first(t.root).timeIntervalSince1970, date: t.date.timeIntervalSince1970, html: html, files: box.read(t.id), data: s)
+    /// 现在什么样。读不全的、读的这会儿又变了的回 nil：不当成空的，也不拿旧代码配新数据
+    private func snapshot(_ t: Thing) async -> Sync.Work? {
+        guard let s = await contents(t), things.last(where: { $0.root == t.root })?.id == t.id, stash.sure(t.root) == s,
+              let html = try? String(contentsOf: box.page(t.id), encoding: .utf8), let files = box.whole(t.id), let icon = packed(t.icon) else { return nil }
+        return Sync.Work(name: t.called ?? t.name, icon: icon.isEmpty ? nil : icon, tint: t.tint, made: first(t.root).timeIntervalSince1970, date: t.date.timeIntervalSince1970, html: html, files: files, data: s)
     }
+    /// 正开着、正要打开的
+    private func inUse(_ t: Thing) -> Bool { stash.open(t.root) || playing?.root == t.root }
 
     /// 本机改了什么，记进账。开着的不记：数据天天在变，关了再传一份
     private func noteWorks(_ book: SyncBook, _ off: () -> Bool) async throws {
@@ -246,13 +287,11 @@ extension Home {
         for id in gone { try await book.noteWork(id, nil, at: .now) }
         emptied(.work, gone)
         func sig(_ u: URL) -> String { (try? FileManager.default.attributesOfItem(atPath: u.path(percentEncoded: false))).map { "\(($0[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0)|\($0[.size] ?? 0)" } ?? "" }
-        for t in ours where !stash.open(t.root) {
+        for t in apps where syncs(t) && !inUse(t) {
             guard !off(), let id = uid(t) else { return }
             stash.flush()
             let trace = [String(t.id), t.name, t.icon ?? "", t.tint ?? "", sig(box.page(t.id)), sig(box.data(t.root))].joined(separator: "|")
-            guard deck.works[id] != trace else { continue }
-            let head = try await book.work(id).flatMap { Sync.work($0.op.body)?.name }
-            guard let w = await snapshot(t, head: head), !off(), !stash.open(t.root) else { continue }
+            guard deck.works[id] != trace, let w = await snapshot(t), !off(), !inUse(t) else { continue }
             try await book.noteWork(id, w, at: Backup.exists(box.data(t.root)) ? max(t.date, wrote(t)) : t.date)
             deck.works[id] = trace
         }
@@ -264,63 +303,61 @@ extension Home {
     private func placeWorks(_ book: SyncBook, _ off: () -> Bool) async throws {
         for n in try await book.looseWorks() {
             guard !off(), !writing, drifting == 0 else { return }
-            let id = n.op.id, t = apps.first { $0.uid == id.uuidString }
-            func busy(_ t: Thing) -> Bool { stash.open(t.root) || playing?.root == t.root || off() || writing || drifting != 0 }
-            if n.op.dead {
-                if let t {
-                    guard !busy(t), let now = await snapshot(t, head: nil), now.mark == n.face || n.face.isEmpty, !busy(t) else { continue }
+            let id = n.op.id, t = things.last { $0.uid == id.uuidString }, w = n.op.dead ? nil : Sync.work(n.op.body)
+            guard n.op.dead || w != nil, t.map({ syncs($0) && !inUse($0) }) ?? true else { continue }      // 在这台上改成背景、带上资料了的，不动
+            if let t {      // 刚又改了的：下一趟先记下来
+                guard let now = await snapshot(t), now.mark == n.face, !off(), !writing, drifting == 0, !inUse(t), things.last(where: { $0.root == t.root }) == t, stash.sure(t.root) == now.data else { continue }
+                guard let w else {
                     bin(t, told: true)
-                    guard !things.contains(where: { $0.root == t.root }) else { continue }
+                    if !things.contains(where: { $0.root == t.root }) { try await book.laidWork(id, tag: n.op.tag, mark: nil) }
+                    continue
                 }
-                try await book.laidWork(id, tag: n.op.tag, mark: nil)
-                continue
-            }
-            guard let w = Sync.work(n.op.body) else { continue }
-            var root: Int?
-            if let t {
-                guard !busy(t), let now = await snapshot(t, head: w.name), now.mark == n.face, !busy(t) else { continue }      // 刚又改了：下一趟先记下来
-                root = put(w, id, over: t, sameCode: now.code == w.code)
+                guard put(w, id, over: t, sameCode: now.code == w.code) else { continue }
             } else {
-                guard !things.contains(where: { $0.uid == id.uuidString }) else { continue }      // 在这台上改成背景了
-                root = put(w, id, over: nil, sameCode: false)
+                guard let w else { try await book.laidWork(id, tag: n.op.tag, mark: nil); continue }
+                guard put(w, id, over: nil, sameCode: false) else { continue }
             }
-            guard let root, let made = things.last(where: { $0.root == root }), let now = await snapshot(made, head: w.name) else { continue }
             SyncDeck.shared.works[id] = nil
+            guard let made = things.last(where: { $0.uid == id.uuidString }), let now = await snapshot(made) else { continue }
             try await book.laidWork(id, tag: n.op.tag, mark: now.mark)
         }
     }
 
-    /// 换上收来的这一份。代码变了的接成新的一版，以前的还在「历史版本」里。回本机的编号，没存成是 nil
-    private func put(_ w: Sync.Work, _ uid: UUID, over t: Thing?, sameCode: Bool) -> Int? {
+    /// 换上收来的这一份。代码变了的接成新的一版，以前的还在「历史版本」里。回存成了没有
+    private func put(_ w: Sync.Work, _ uid: UUID, over t: Thing?, sameCode: Bool) -> Bool {
         var icon = w.icon
-        if let i = icon, i.hasPrefix("pic:") { let got = unpacked(i); guard got.ok else { return nil }; icon = got.mark }
-        guard sameCode, let t else {
-            let id = UserDefaults.standard.integer(forKey: "thing") + 1, root = t?.root ?? id
-            UserDefaults.standard.set(id, forKey: "thing")
-            do {
-                try FileManager.default.createDirectory(at: box.home, withIntermediateDirectories: true)
-                try w.html.write(to: box.page(id), atomically: true, encoding: .utf8)
-                for (p, c) in w.files where Box.okPath(p) {
-                    let u = box.files(id).appending(path: p)
-                    try FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
-                    try c.write(to: u, atomically: true, encoding: .utf8)
-                }
-            } catch { return nil }
-            var name = t?.name ?? w.name, n = 1
-            while t == nil, things.contains(where: { $0.name == name }) { n += 1; name = "\(w.name) \(n)" }      // 名字是 AI 认应用的办法，不能重
-            var date = Date(timeIntervalSince1970: w.date)
-            if let last = things.last(where: { $0.root == root })?.date, last >= date { date = last.addingTimeInterval(0.001) }
-            let one = Thing(id: id, root: root, name: name, scene: false, date: date, icon: icon, tint: w.tint, uid: uid.uuidString)
-            guard keepThings({ all in
-                for i in all.indices where all[i].root == root { (all[i].icon, all[i].tint) = (icon, w.tint) }
-                all.insert(one, at: t == nil ? all.firstIndex { $0.date > one.date } ?? all.count : all.count)      // 头一回过来的几十个旧应用，照日子插进去，不顶到最前面
-            }) else { return nil }
-            return stash.restore(root, w.data) ? finish(root) : nil
+        if let i = icon, i.hasPrefix("pic:") { let got = unpacked(i); guard got.ok else { return false }; icon = got.mark }
+        if sameCode, let t {
+            guard keepThings({ all in for i in all.indices where all[i].root == t.root { (all[i].icon, all[i].tint) = (icon, w.tint) } }), stash.restore(t.root, w.data) else { return false }
+            reshoot(t.root)
+            return true
         }
-        guard keepThings({ all in for i in all.indices where all[i].root == t.root { (all[i].icon, all[i].tint) = (icon, w.tint) } }), stash.restore(t.root, w.data) else { return nil }
-        return finish(t.root)
+        let id = UserDefaults.standard.integer(forKey: "thing") + 1, root = t?.root ?? id
+        UserDefaults.standard.set(id, forKey: "thing")
+        do {
+            try FileManager.default.createDirectory(at: box.home, withIntermediateDirectories: true)
+            try w.html.write(to: box.page(id), atomically: true, encoding: .utf8)
+            for (p, c) in w.files where Box.okPath(p) {
+                let u = box.files(id).appending(path: p)
+                try FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try c.write(to: u, atomically: true, encoding: .utf8)
+            }
+        } catch { return false }
+        guard stash.restore(root, w.data) else { return false }      // 数据先写、清单后写：半路被关掉，新装的那个还看不见，不会拿空数据打开
+        if t == nil { stash.arrived(root) }
+        var name = t?.name ?? w.name, n = 1
+        while t == nil, things.contains(where: { $0.name == name }) { n += 1; name = "\(w.name) \(n)" }      // 名字是 AI 认应用的办法，不能重
+        var date = Date(timeIntervalSince1970: w.date)
+        if let last = things.last(where: { $0.root == root })?.date, last >= date { date = last.addingTimeInterval(0.001) }
+        let one = Thing(id: id, root: root, name: name, scene: false, date: date, icon: icon, tint: w.tint, uid: uid.uuidString, called: name == w.name ? nil : w.name)
+        guard keepThings({ all in
+            for i in all.indices where all[i].root == root { (all[i].icon, all[i].tint) = (icon, w.tint) }
+            all.insert(one, at: t == nil ? all.firstIndex { $0.date > one.date } ?? all.count : all.count)      // 头一回过来的几十个旧应用，照日子插进去，不顶到最前面
+        }) else { return false }
+        quiet(root, html: w.html, files: w.files)
+        reshoot(root)
+        return true
     }
-    private func finish(_ root: Int) -> Int { reshoot(root); return root }
 
     /// 应用的一趟
     func syncWorks(_ me: String, _ off: () -> Bool) async throws {

@@ -46,8 +46,8 @@ enum DeleteNote {
 
 extension Home {
     func deleteNote(_ t: Thing) -> String {
-        guard Sync.on, !t.scene else { return DeleteNote.app }
+        guard Sync.on else { return DeleteNote.app }
         if preset(t).map({ Sync.apps.contains($0.name) }) == true { return DeleteNote.synced }
-        return t.carry == nil && !stock(t) ? DeleteNote.everywhere : DeleteNote.app
+        return syncs(t) ? DeleteNote.everywhere : DeleteNote.app
     }
 }

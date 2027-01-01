@@ -14,6 +14,7 @@ nonisolated struct Thing: Codable, Identifiable, Hashable, Sendable {
     var icon: String? = nil      // 图标：一个 Emoji，或 pic:照片名；没有就按名字挑
     var tint: String? = nil      // 图标底色 #RRGGBB
     var uid: String? = nil       // 几台设备都认的编号（同步用，见 SyncWorks）；以前做的没有，头一回同步时算一个
+    var called: String? = nil    // 别的设备上叫什么：名字跟这台上的重了、这里改叫「X 2」的才有
 }
 
 nonisolated struct Box: Sendable {
@@ -45,6 +46,11 @@ nonisolated struct Box: Sendable {
             if Box.okPath(p), let s = try? String(contentsOf: u, encoding: .utf8) { out[p] = s }
         }
         return out
+    }
+    /// 拆开的文件，读得全才算：有一个读不出来回 nil
+    func whole(_ id: Int) -> [String: String]? {
+        let all = (FileManager.default.enumerator(at: files(id), includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []).filter { !$0.hasDirectoryPath && Box.kinds[$0.pathExtension.lowercased()] != nil }, got = read(id)
+        return got.count == all.count ? got : nil
     }
     /// 小程序存的数据：一个小程序（连同它改过的每一版）一个文件，跟着备份走
     func data(_ root: Int) -> URL { home.appending(path: "data/\(root).json") }
@@ -974,7 +980,7 @@ extension Home {
             guard found.size <= Carried.inPage else { return "「\(found.name)」太大（超过 2MB），应用一次装不下，现在还倒不进去" }
             carry = found.id
         }
-        let t = Thing(id: id, root: old?.root ?? id, name: name, scene: (d["kind"] as? String).map { $0 == "background" } ?? old?.scene ?? false, date: .now, carry: carry, icon: icon ?? old?.icon, tint: tint ?? old?.tint, uid: old == nil ? UUID().uuidString : old?.uid)
+        let t = Thing(id: id, root: old?.root ?? id, name: name, scene: (d["kind"] as? String).map { $0 == "background" } ?? old?.scene ?? false, date: .now, carry: carry, icon: icon ?? old?.icon, tint: tint ?? old?.tint, uid: old == nil ? UUID().uuidString : old?.uid, called: old?.called)
         do {
             try FileManager.default.createDirectory(at: box.home, withIntermediateDirectories: true)
             try html.write(to: box.page(id), atomically: true, encoding: .utf8)
@@ -1009,9 +1015,14 @@ extension Home {
         drafts[name] = nil
         draftFiles[name] = nil
         if !stash.peek(t.root).isEmpty { reshoot(t.root) }      // 里面已经有东西的：试跑是空着拍的，照真的再拍一张
-        if old != nil, !html.contains("widget"), !files.values.contains(where: { $0.contains("widget") }) { note(t.root, title: "", value: "") }      // 这一版不往小组件上放了：上一版那条摘掉
+        if old != nil { quiet(t.root, html: html, files: files) }
         if let c = carry.flatMap({ id in hold.all().first { $0.id == id } }) { hold.mark(c, used: name) }
         return t.scene ? "做好了，跑起来没报错。要铺上就用 change_look，scene 写「\(name)」" : "做好了，跑起来没报错，聊天里已经摆出来了，对方点开就能用" + (old == nil ? "" : "。改之前那版留着：对方觉得不如原来，你用 back 退回，或者对方在作品详情的「历史版本」里选")
+    }
+
+    /// 这一版不往小组件上放了：上一版那条摘掉
+    func quiet(_ root: Int, html: String, files: [String: String]) {
+        if !html.contains("widget"), !files.values.contains(where: { $0.contains("widget") }) { note(root, title: "", value: "") }
     }
 
     /// 屏幕上这会儿是不是深色（外观里定死了深浅的，不看系统的）

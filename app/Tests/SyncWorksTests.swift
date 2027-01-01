@@ -47,6 +47,7 @@ struct SyncWorksTests {
         func settle() async throws { for _ in 0..<80 { do { try await pass(); return } catch let s as Sync.Snag where s == .offline {} }; Issue.record("一直没连上") }
         func change(_ id: UUID, at t: Date = .now, _ go: (inout Sync.Work) -> Void) { if var w = apps[id] { go(&w); apps[id] = w; at[id] = t } }
         var names: [String] { apps.values.map(\.name).sorted() }
+        var marks: [UUID: String] { apps.mapValues(\.mark) }
     }
     private struct Dice {
         var s: UInt64
@@ -64,7 +65,7 @@ struct SyncWorksTests {
         (b.data["theme"], b.html, b.date) = ("dark", "<p>二</p>", 200)
         for later in [true, false] {
             let m = try #require(Sync.merge(a, b, base: base.past, later: later))
-            #expect(m == Sync.merge(b, a, base: base.past, later: !later) && m.html == "<p>二</p>" && m.data == ["items": #"["早上","中午"]"#, "theme": "dark", "goal": "8"])
+            #expect(m.mark == Sync.merge(b, a, base: base.past, later: !later)?.mark && m.html == "<p>二</p>" && m.data == ["items": #"["早上","中午"]"#, "theme": "dark", "goal": "8"])
         }
         (a.data["goal"], b.data["goal"]) = ("6", "10")
         #expect(Sync.merge(a, b, base: base.past, later: true)?.data["goal"] == "6" && Sync.merge(a, b, base: base.past, later: false)?.data["goal"] == "10")
@@ -74,7 +75,7 @@ struct SyncWorksTests {
         (a.data["items"], b.data) = (nil, a.data.merging(["items": #"["早上","晚上"]"#]) { $1 })
         #expect(Sync.merge(a, b, base: base.past, later: true)?.data["items"] == #"["早上","晚上"]"#)
         let x = Self.work("甲", "<p>一</p>", ["n": "写给明天的自己：先把水喝了，再去开会，会上别着急说话，听完再说，回来把纪要发出去。"]), y = Self.work("甲", "<p>一</p>", ["n": "买菜"])
-        #expect(Sync.merge(x, y, base: nil, later: true) == nil && Sync.merge(x, x, base: nil, later: true) == x)
+        #expect(Sync.merge(x, y, base: nil, later: true) == nil && Sync.merge(x, x, base: nil, later: true)?.mark == x.mark)
         // 两边都改了代码：数据一样的，日子晚的算；数据也不一样的不合
         var c = base, d = base
         (c.html, c.date, d.html, d.date) = ("<p>三</p>", 300, "<p>四</p>", 400)
@@ -89,7 +90,7 @@ struct SyncWorksTests {
         func at(_ m: Double) -> Date { t.addingTimeInterval(m * 60 - 7200) }
         a.apps[id] = Self.work("喝水", "<p>一</p>", ["items": #"["1"]"#]); a.at[id] = at(1)
         for r in [a, b, c] { try await r.settle() }
-        #expect(b.apps == a.apps && c.apps == a.apps)
+        #expect(b.marks == a.marks && c.marks == a.marks)
         b.change(id, at: at(2)) { $0.data["items"] = #"["1","2"]"# }
         for r in [b, a, c] { try await r.settle() }
         #expect([a, b, c].allSatisfy { $0.apps[id]?.data["items"] == #"["1","2"]"# })
@@ -105,7 +106,7 @@ struct SyncWorksTests {
         for r in [a, b, c] {
             #expect(r.apps[id]?.data["items"] == #"["1","2","3","乙"]"# && r.names == ["喝水", "喝水（冲突副本）"], "\(r.name)：\(r.names)")
             #expect(r.apps.values.first { $0.name != "喝水" }.map { $0.data["items"] == #"["1","2","3","甲"]"# && $0.html == "<p>二</p>" } == true)
-            #expect(r.apps == a.apps)
+            #expect(r.marks == a.marks)
         }
         // 接着用：不会再为上一回的事另存
         a.change(id, at: at(7)) { $0.data["items"] = #"["1","2","3","乙","合好了"]"# }
@@ -134,10 +135,64 @@ struct SyncWorksTests {
         b.apps = a.apps
         b.change(y) { $0.data = ["items": #"["1","2"]"#, "last": "20"] }
         for r in [a, b, a, b] { try await r.settle() }
-        #expect(a.apps == b.apps && a.names == ["一样的", "各记过的", "各记过的（冲突副本）"].sorted(), "\(a.names) \(b.names)")
+        #expect(a.marks == b.marks && a.names == ["一样的", "各记过的", "各记过的（冲突副本）"].sorted(), "\(a.names) \(b.names)")
         a.apps[x] = nil
         for _ in 0..<2 { try await a.settle() }
-        #expect(a.apps == b.apps)
+        #expect(a.marks == b.marks)
+        // 又来两台，都是从乙记之前那份备份来的：输掉的那份一样，只有一份副本
+        let old = a.apps
+        b.change(x) { $0.data["items"] = #"["1","新的"]"# }
+        for r in [b, a] { try await r.settle() }
+        let c = try Rig("丙", wire), d = try Rig("丁", wire)
+        for r in [c, d] { r.apps = old; r.change(x, at: Date(timeIntervalSince1970: 1000)) { $0.data["items"] = #"["1","旧备份里的"]"# } }
+        for r in [c, d, c, d, a, b] { try await r.settle() }
+        for r in [a, b, c, d] { #expect(r.marks == a.marks && r.names.filter { $0.hasPrefix("一样的") }.count == 2, "\(r.name)：\(r.names)") }
+        // 整个删了：又从旧备份来的一台，跟删的时候见过的一样的，照删；备份里有没见过的，留着
+        let dead = try #require(a.apps[x])
+        a.apps[x] = nil; a.bin = [x]
+        for r in [a, b] { try await r.settle() }
+        let e = try Rig("戊", wire), f = try Rig("己", wire)
+        e.apps = [x: dead]
+        for _ in 0..<2 { try await e.settle() }
+        #expect(e.apps[x] == nil)
+        f.apps = [x: dead]
+        f.change(x) { $0.data["items"] = #"["没见过的"]"# }
+        for r in [f, e, a] { try await r.settle() }
+        for r in [f, e, a] { #expect(r.apps[x]?.data["items"] == #"["没见过的"]"#, "\(r.name)") }
+    }
+
+    /// 输了的那台正开着应用，还在上面接着写：都写进同一份副本，不再争原来那个；两台又各改一个开关，几趟以后停得下来
+    @Test func openAppKeepsWriting() async throws {
+        let wire = SyncFake(), a = try Rig("甲", wire), b = try Rig("乙", wire), id = UUID()
+        a.apps[id] = Self.work("喝水", "<p>一</p>", ["items": #"["1"]"#, "x": "0", "y": "0"])
+        for r in [a, b] { try await r.settle() }
+        a.change(id) { $0.data["items"] = #"["1","甲"]"# }
+        try await a.settle()
+        b.change(id) { $0.data["items"] = #"["1","乙"]"# }
+        try await b.settle()      // 乙后记的：在原处，甲那份另存
+        a.open = [id]
+        try await a.settle()
+        #expect(a.apps[id]?.data["items"] == #"["1","甲"]"# && a.names == ["喝水", "喝水（冲突副本）"], "开着的先不换，副本先到")
+        for i in 1...3 {      // 开着接着记；关一下、又开
+            a.change(id) { $0.data["items"] = Self.add($0.data["items"], "甲\(i)"); $0.data["x"] = "\(i)" }
+            b.change(id) { $0.data["y"] = "\(i)" }
+            a.open = []
+            try await a.desk.book.noteWork(id, a.apps[id], at: .now)
+            a.open = [id]
+            try await b.settle()
+            try await a.settle()
+        }
+        a.open = []
+        for r in [a, b, a, b, a] { try await r.settle() }
+        for r in [a, b] {
+            #expect(r.names == ["喝水", "喝水（冲突副本）"] && r.marks == a.marks, "\(r.name)：\(r.names)")
+            #expect(r.apps[id]?.data["items"] == #"["1","乙"]"# && r.apps[id]?.data["y"] == "3", "\(r.apps[id]?.data ?? [:])")
+            #expect(r.apps.first { $0.key != id }?.value.data["items"] == #"["1","甲","甲1","甲2","甲3"]"#, "\(r.apps.values.map(\.data))")
+        }
+        let ops = await wire.ops
+        for r in [a, b, a] { try await r.settle() }
+        let now = await wire.ops
+        #expect(now == ops, "停得下来")
     }
 
     /// 随机折腾：做、改代码、记一笔、改开关、删、开着、断网、做到一半被关。最后都连上：几台一样；记过的每一笔都在哪一份里，除非看见过它的人把那个应用删了
@@ -167,7 +222,7 @@ struct SyncWorksTests {
         await wire.set(flaky: 0)
         for _ in 0..<2 { for r in rigs { try await r.settle() } }
         let first = rigs[0], here = first.apps.values.compactMap { $0.data["items"] }.joined()
-        for r in rigs.dropFirst() { #expect(r.apps.mapValues(\.mark) == first.apps.mapValues(\.mark), "\(seed)：几台不一样 \(r.names) \(first.names)") }
+        for r in rigs.dropFirst() { #expect(r.marks == first.marks, "\(seed)：几台不一样 \(r.names) \(first.names)") }
         let lost = words.subtracting(gone).filter { !here.contains($0) }
         #expect(lost.isEmpty, "\(seed)：丢了 \(lost)")
         let ops = await wire.ops
@@ -177,6 +232,6 @@ struct SyncWorksTests {
         #expect(now == ops, "\(seed)：来回传停不下来")
         let late = try Rig("丁", wire)
         for _ in 0..<2 { try await late.settle() }
-        #expect(late.apps.mapValues(\.mark) == first.apps.mapValues(\.mark), "\(seed)：新设备不一样")
+        #expect(late.marks == first.marks, "\(seed)：新设备不一样")
     }
 }
