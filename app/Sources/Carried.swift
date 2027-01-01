@@ -80,7 +80,7 @@ nonisolated struct Hold: Sendable {
             // 同名但不是同一份：名字后面排个号。消息里记的是名字，重名了旧消息会指到新文件上；删掉的名字也不再给别的文件用
             let own = free(name, l)
             let c = Carried(id: UUID().uuidString.lowercased(), name: own, about: String((about ?? own).prefix(80)), from: String(from.prefix(60)), size: d.count, text: text, lines: lines, at: .now)
-            guard let f = file(c) else { throw Carried.Trouble.unreadable(free) }
+            guard let f = file(c) else { throw Carried.Trouble.unreadable(own) }
             try fm.createDirectory(at: f.deletingLastPathComponent(), withIntermediateDirectories: true)
             try d.write(to: f, options: .atomic)
             if let pulled { try? Data(pulled.utf8).write(to: f.deletingLastPathComponent().appending(path: "text"), options: .atomic) }
