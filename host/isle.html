@@ -154,8 +154,11 @@ function show(v, byUser = false) {
   for (const l of $$('.lay')) l.classList.toggle('on', l.id === 'l-' + v)
   size()
   if (mine && !byUser) post({ calm: true })
-  if (was !== v && byUser) { const f = $(`#l-${v} textarea`); if (f) setTimeout(() => f.focus({ preventScroll: true }), 60) }
+  if (was !== v && byUser) setTimeout(caret, 60)
 }
+/* 光标放进输入框：人点开的那一样才放，已经在这一样里的别处（选 AI 的单子）不抢。窗口刚拿到键盘时放不进去，多试几回 */
+function caret(n = 20) { const f = user && $(`#l-${view} textarea`); if (!f || $('#l-' + view).contains(document.activeElement)) return; f.focus({ preventScroll: true }); if (document.activeElement !== f && n) setTimeout(caret, 100, n - 1) }
+addEventListener('focus', () => setTimeout(caret))
 new ResizeObserver(size).observe($('#l-write')); for (const v of ['permit', 'tell', 'talk']) new ResizeObserver(() => view === v && size()).observe($('#l-' + v))
 addEventListener('resize', size)
 
@@ -208,7 +211,12 @@ function settle() {
   else { shown = null; put(null); if (stale || view !== 'nub') show('nub') }
   stale = false
 }
-function rest() { user = false; shown = null; stale = true; settle(); setTimeout(() => { if (!user) post({ calm: true }) }, 150) }      // 紧接着又点开别的（「接着做」），焦点别还回去；还得太早，刚点的那一下又把它要回来
+function rest() { user = false; shown = null; stale = true; settle(); giveBack() }
+/* 键盘还给刚才的程序。还得太早，刚点的那一下又把它要回来；紧接着又点开别的（「接着做」）就不还 */
+let back
+function giveBack() { clearTimeout(back); back = setTimeout(() => { if (!user) post({ calm: true }) }, 150) }
+addEventListener('pointerdown', () => clearTimeout(back), true)
+addEventListener('pointerup', () => { if (!user && !['permit', 'tell'].includes(view)) giveBack() })      // 点了没打开什么（旁边的空白、只是露出那张纸）；问的、答的里面可能在选字
 function work(x, text, n) {
   shown = x; put(null)
   const b = $('#l-work b'); if (b.textContent !== text) b.textContent = text
@@ -406,24 +414,26 @@ let hot      // 拖着的时候一直会来 dragover；断了就是拖走了、�
 function over(e) {
   if (!has(e)) return
   e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
-  clearTimeout(hot); hot = setTimeout(() => { if (view === 'hover') { view = 'nub'; rest() } }, 700)
+  clearTimeout(hot); if (!e.stay) hot = setTimeout(out, 700)
   if (view !== 'hover' && !user) { put(null); show('hover') }
 }
+const out = () => { if (view === 'hover') { view = 'nub'; rest() } }
 addEventListener('dragenter', over); addEventListener('dragover', over)
 addEventListener('drop', e => {
   e.preventDefault(); clearTimeout(hot); if (busy || carrying) return
   const d = e.dataTransfer
   if (d.files.length) { const one = {}; taking.add(one); setTimeout(() => { if (taking.delete(one)) ready() }, 5000); window.chrome?.webview?.postMessageWithAdditionalObjects?.('files', d.files); return compose() }
-  const s = (d.getData('text/uri-list').split('\n').find(x => x && x[0] !== '#') || d.getData('text/plain')).trim()
-  if (s) quotes.push(s.slice(0, 12000))
-  compose(); if (s.length > 12000) trouble(t('文字过长，仅添加了开头部分'))
+  said((d.getData('text/uri-list').split('\n').find(x => x && x[0] !== '#') || d.getData('text/plain')).trim())
 })
+function said(s) { if (s) quotes.push(s.slice(0, 12000)); compose(); if (s.length > 12000) trouble(t('文字过长，仅添加了开头部分')) }
 
 /* 窗口那边说的 */
 window.yowo = {
+  over() { over({ stay: true, preventDefault() {}, dataTransfer: { types: ['Files'] } }) }, out, said(s) { clearTimeout(hot); if (!busy) said(s.trim()) },      // Mac 上拖东西进来由窗口接
+  coming(n) { for (let i = 0; i < n; i++) { const one = {}; taking.add(one); setTimeout(() => { if (taking.delete(one)) ready() }, 60000) } compose() },      // 照片、邮件附件：别的程序还在写，写完了才说一声 given
   given(paths, lost) { taking.delete([...taking][0]); const to = busy ? late : files; for (const p of paths) if (!to.includes(p)) to.push(p); if (busy) return; compose(); if (lost) trouble(t('部分内容未能添加，请先存储到电脑')) },
   opened(ok, id) { const x = opening.get(id); opening.delete(id); if (x && ok) seen(x) },
-  dragged(ok) { const c = carrying; carrying = null; c?.node.classList.remove('held'); if (c?.item && ok) seen(c.item) },
+  dragged(ok) { const c = carrying; carrying = null; c?.node.classList.remove('held'); if (c?.item && ok) seen(c.item); else if (!user) giveBack() },
   trouble(s) { trouble(t(s)) },
   away(on) { away = on; if (!on) look() },
 }

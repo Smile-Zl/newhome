@@ -32,6 +32,8 @@ def say(s):
     for c in s:
         for down in (True, False): e = Q.CGEventCreateKeyboardEvent(None, 0, down); Q.CGEventSetFlags(e, 0); Q.CGEventKeyboardSetUnicodeString(e, len(c), c); post(e)
         time.sleep(.03)
+def move_held(x, y):
+    for i in range(3): mouse(Q.kCGEventLeftMouseDragged, x + i, y); time.sleep(.15)
 CMD = Q.kCGEventFlagMaskCommand
 def app(name): return [x for x in NSWorkspace.sharedWorkspace().runningApplications() if x.bundleIdentifier() == name]      # 不用 AppleScript：这种机器上它会停在「让不让控制」那个框上
 def front(): Q.CFRunLoopRunInMode(Q.kCFRunLoopDefaultMode, .05, False); return NSWorkspace.sharedWorkspace().frontmostApplication().localizedName()
@@ -86,6 +88,7 @@ def typed(s, name):
 typed('先写几个字', '字打得进别的程序')
 
 click(W0() + 320, TOP + 5); ok('点一下就能写', bool(until(lambda: view() == 'write' and js('document.hasFocus()&&document.activeElement===write'), 5)), view())
+print('头一回点开', js('[document.hasFocus(),document.activeElement.tagName,getComputedStyle(write).visibility,user]'), js('?窗口'))
 ok('没把正用的程序切走', front() == me, front()); time.sleep(.8); shot('写')
 say('一二三'); time.sleep(.4); key(0, CMD); time.sleep(.2); key(8, CMD); time.sleep(.4); ok('全选、拷贝', subprocess.run(['pbpaste'], capture_output=True, text=True).stdout == '一二三'); key(51); time.sleep(.3)
 ok('退格删掉', js('write.value') == '', js('write.value'))
@@ -114,14 +117,14 @@ ok('拖走以后纸收回去', bool(until(lambda: not js("paper.classList.contai
 
 give = ROOM + '/账单.csv'; open(give, 'w').write('日期,金额\n')
 src = subprocess.Popen([ROOM + '/drag', give, '100', '200']); time.sleep(1.5); shot('拖源')
-drag((145, size.height - 245), (W0() + 320, TOP + 6), hold=lambda: (print('拖着时', view()), shot('拖进来')))
-ok('拖进来拿得到原件在哪', bool(until(lambda: js('files.length') == 1, 5)) and js('files[0]').endswith('/账单.csv'), js('files')); src.kill()
-time.sleep(.6); shot('拖进来以后'); say('看看'); time.sleep(.4); ok('放下就能接着打字', js('write.value') == '看看', js('write.value')); js("write.value='';files.length=0;chips();grow(write)"); key(53); time.sleep(.6)
+drag((145, size.height - 245), (W0() + 320, TOP + 6), hold=lambda: (move_held(W0() + 318, TOP + 6), time.sleep(1), ok('拖到上面会张开', view() == 'hover', view()), shot('拖进来'), move_held(400, 500), ok('没放手拖走，合上', bool(until(lambda: view() != 'hover', 3)), view()), move_held(W0() + 320, TOP + 6), time.sleep(.5)))
+ok('拖进来拿得到原件在哪', bool(until(lambda: js('files.length') == 1, 5)) and js('files[0]').endswith('/账单.csv'), js('files'))
+time.sleep(.6); shot('拖进来以后'); say('看看'); time.sleep(.4); ok('放下就能接着打字', js('write.value') == '看看', js('write.value')); js("write.value='';files.length=0;chips();grow(write)"); key(53); time.sleep(.6); src.kill(); time.sleep(.6)
 src = subprocess.Popen([ROOM + '/drag', '答应', '100', '200']); time.sleep(1.5); drag((145, size.height - 245), (W0() + 320, TOP + 6))
-ok('照片、附件这种也拖得进来', bool(until(lambda: js('files.length') == 1, 8)) and os.path.exists(js('files[0]')), js('files')); src.kill()
-say('现在几点'); time.sleep(.4); key(36); ok('带着附件发得出去', bool(until(lambda: view() in ('work', 'tell'), 8)), [view(), js("$('#err').textContent")])
+ok('照片、附件这种也拖得进来', bool(until(lambda: js('files.length') == 1, 8)) and os.path.exists(js('files[0]')), js('files'))
+say('现在几点'); time.sleep(.4); key(36); ok('带着附件发得出去', bool(until(lambda: view() in ('work', 'tell'), 8)), [view(), js("[$('#err').textContent,write.value,files,busy,user,document.hasFocus()]"), js('?窗口'), js('now.tasks.map(x=>[x.title,x.seen,x.run&&x.run.state])')])
 ok('没有文件的，答案直接摆出来', bool(until(lambda: view() == 'tell', 20)), view()); time.sleep(.8); shot('答案')
-click(*at('#l-tell .two button:nth-child(2)')); time.sleep(1.5); ok('点「接着做」打开，不又收起来', view() == 'talk', view()); say('再说说'); time.sleep(.4); ok('打开就能接着说', js('more.value') == '再说说', js('more.value')); shot('接着说'); js("more.value='';grow(more)"); key(53); time.sleep(.6)
+click(*at('#l-tell .two button:nth-child(2)')); time.sleep(1.5); ok('点「接着做」打开，不又收起来', view() == 'talk', view()); say('再说说'); time.sleep(.4); ok('打开就能接着说', js('more.value') == '再说说', js('more.value')); shot('接着说'); js("more.value='';grow(more)"); key(53); time.sleep(.6); src.kill()
 
 me2 = app('com.apple.TextEdit')[0]; me2.unhide(); me2.activateWithOptions_(3); time.sleep(1.5); key(3, CMD | Q.kCGEventFlagMaskControl); time.sleep(4); shot('别人全屏'); ok('别的程序全屏时不在', window() is None, window())
 key(3, CMD | Q.kCGEventFlagMaskControl); time.sleep(4); ok('退出全屏又回来', bool(until(window, 5)))

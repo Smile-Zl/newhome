@@ -30,6 +30,30 @@ static void settle(void) {
   [panel setFrame:NSMakeRect(round(NSMidX(f) - full.width / 2 + want.origin.x), top - want.origin.y - want.size.height, want.size.width, want.size.height) display:YES];
 }
 
+// 别的程序把主屏幕整个占满了（全屏、游戏、放幻灯片）就躲起来，跟 Windows 上一样。
+// 正用着的是全屏程序，系统会说（currentSystemPresentationOptions）；人在副屏上、主屏放着片子的，看菜单栏在不在。
+// 菜单栏平时就设成自动隐藏的人，把窗口铺满也是这个样子：只听系统说的，不猜
+static void look(void) {
+  static BOOL away;
+  CGRect all = CGDisplayBounds(CGMainDisplayID());
+  BOOL bar = NO, full = NO;
+  int me = getpid();
+  NSArray *list = CFBridgingRelease(CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID));
+  for (NSDictionary *w in list) {
+    CGRect r;
+    if (!CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)w[(__bridge id)kCGWindowBounds], &r) || [w[(__bridge id)kCGWindowOwnerPID] intValue] == me) continue;
+    int layer = [w[(__bridge id)kCGWindowLayer] intValue];
+    if (layer == CGWindowLevelForKey(kCGMainMenuWindowLevelKey) && r.origin.y <= all.origin.y && r.size.height < 60 && CGRectIntersectsRect(r, all)) bar = YES;
+    if (layer == 0 && CGRectGetMinX(r) <= CGRectGetMinX(all) && CGRectGetMaxX(r) >= CGRectGetMaxX(all) && CGRectGetMaxY(r) >= CGRectGetMaxY(all) && r.origin.y < all.origin.y + 60) full = YES;
+  }
+  BOOL said = NSApp.currentSystemPresentationOptions & (NSApplicationPresentationFullScreen | NSApplicationPresentationHideMenuBar) ? YES : NO;
+  BOOL hides = [[NSUserDefaults.standardUserDefaults persistentDomainForName:NSGlobalDomain][@"_HIHideMenuBar"] boolValue];
+  if ((full && (said || (!bar && !hides))) == away) return;
+  away = !away;
+  if (away) [panel orderOut:nil]; else { settle(); [panel orderFrontRegardless]; }
+  isleEval(away ? "window.yowo&&yowo.away(true)" : "window.yowo&&yowo.away(false)", 0);
+}
+
 @interface Isle : NSPanel
 @end
 @implementation Isle
@@ -43,8 +67,7 @@ static void settle(void) {
 // 头一回拿到键盘时，网页早就是「要接字的那个」了，不会再被告诉一次，字就进不去：让开再回来
 - (void)becomeKeyWindow {
   [super becomeKeyWindow];
-  [self makeFirstResponder:nil];
-  [self makeFirstResponder:web];
+  later(^{ [self makeFirstResponder:nil]; [self makeFirstResponder:web]; });
 }
 - (NSRect)constrainFrameRect:(NSRect)r toScreen:(NSScreen *)s { return r; }
 // 没有菜单，拷贝粘贴这几个键要自己接
@@ -64,11 +87,25 @@ static void settle(void) {
 - (BOOL)isFlipped { return YES; }
 @end
 
+@class Ear;
+static Ear *ear;
 @interface Web : WKWebView
 @end
 @implementation Web
 - (BOOL)acceptsFirstMouse:(NSEvent *)e { return YES; }
-// 拖文件进来：样子照网页的来，放手时路径在这里取
+// 拖东西进来：全在这里接（网页只看得到名字；这一页没激活时，它连拖进来了都不知道），再告诉网页张开、收下
+- (NSDragOperation)over:(id<NSDraggingInfo>)info {
+  static CFAbsoluteTime said;
+  if (info.draggingSource == ear || ![info.draggingPasteboard canReadObjectForClasses:@[NSURL.class, NSFilePromiseReceiver.class, NSString.class] options:nil]) return NSDragOperationNone;
+  if (CFAbsoluteTimeGetCurrent() - said > .2) { said = CFAbsoluteTimeGetCurrent(); isleEval("window.yowo&&yowo.over()", 0); }
+  return NSDragOperationCopy;
+}
+- (NSDragOperation)draggingEntered:(id<NSDraggingInfo>)info { return [self over:info]; }
+- (NSDragOperation)draggingUpdated:(id<NSDraggingInfo>)info { return [self over:info]; }
+- (void)draggingExited:(id<NSDraggingInfo>)info { isleEval("window.yowo&&yowo.out()", 0); }
+- (void)draggingEnded:(id<NSDraggingInfo>)info { isleEval("window.yowo&&yowo.out()", 0); }      // 没放在这儿、按 Esc 取消了
+- (BOOL)prepareForDragOperation:(id<NSDraggingInfo>)info { return YES; }
+- (void)concludeDragOperation:(id<NSDraggingInfo>)info {}
 - (BOOL)performDragOperation:(id<NSDraggingInfo>)info {
   [self.window makeKeyWindow];      // 放下就接着打字
   NSPasteboard *b = info.draggingPasteboard;
@@ -76,15 +113,19 @@ static void settle(void) {
   NSMutableArray *paths = [NSMutableArray array];
   for (NSURL *u in urls) if (u.filePathURL.path) [paths addObject:u.filePathURL.path];
   if (paths.count) {
-    [super draggingExited:info];
     isleGiven((char *)[[NSString alloc] initWithData:[NSJSONSerialization dataWithJSONObject:paths options:0 error:nil] encoding:NSUTF8StringEncoding].UTF8String, 0);
     return YES;
   }
   // 照片、邮件附件、浏览器里的图：对方答应放手以后再写出来的文件
   NSArray<NSFilePromiseReceiver *> *all = [b readObjectsForClasses:@[NSFilePromiseReceiver.class] options:nil];
-  if (!all.count) return [super performDragOperation:info];
-  [super draggingExited:info];
-  isleGiven("[]", 0);      // 先摆开来等着，不然它以为没放手、自己收了
+  if (!all.count) {      // 网址、一段文字
+    NSString *s = [b stringForType:NSPasteboardTypeURL] ?: [b stringForType:NSPasteboardTypeString];
+    if (!s.length) return NO;
+    NSData *d = [NSJSONSerialization dataWithJSONObject:@[s] options:0 error:nil];
+    isleEval([NSString stringWithFormat:@"yowo.said(...%@)", [[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding]].UTF8String, 0);
+    return YES;
+  }
+  isleEval([NSString stringWithFormat:@"yowo.coming(%d)", (int)all.count].UTF8String, 0);      // 先摆开来等着：没写完发不出去
   NSURL *dir = [NSURL fileURLWithPath:[dropBox stringByAppendingPathComponent:NSUUID.UUID.UUIDString] isDirectory:YES];
   [NSFileManager.defaultManager createDirectoryAtURL:dir withIntermediateDirectories:YES attributes:nil error:nil];
   static NSOperationQueue *line;
@@ -117,14 +158,13 @@ static void settle(void) {
 - (void)draggingSession:(NSDraggingSession *)s endedAtPoint:(NSPoint)p operation:(NSDragOperation)o { isleDragged(o != NSDragOperationNone); }
 @end
 
-static Ear *ear;
 
 void isleFrame(int l, int t, int w, int h) { later(^{ want = NSMakeRect(l, t, w, h); settle(); }); }
 
 // 收起来了：打字的地方还给刚才用着的程序。它没被切走过，把面板拿开再放回来，系统自己就还给它了
 void isleCalm(void) {
   later(^{
-    if (!panel.isKeyWindow) return;
+    if (!panel.isKeyWindow || !panel.isVisible) return;
     [panel orderOut:nil];
     [panel orderFrontRegardless];
   });
@@ -154,6 +194,7 @@ void isleOpen(const char *s, int plain) { @autoreleasepool {
 void isleEval(const char *s, int back) { @autoreleasepool {
   NSString *js = text(s);
   later(^{
+    if (back && [js isEqual:@"?窗口"]) { isleSaid((char *)[NSString stringWithFormat:@"[\"key %d active %d first %@ 网页可见 %d\",null]", panel.isKeyWindow, NSApp.isActive, panel.firstResponder.className, panel.occlusionState & NSWindowOcclusionStateVisible ? 1 : 0].UTF8String); return; }      // 试验时看窗口这头
     [web evaluateJavaScript:js completionHandler:!back ? nil : ^(id r, NSError *e) {
       NSData *d = [NSJSONSerialization dataWithJSONObject:@[r ?: NSNull.null, e.userInfo[@"WKJavaScriptExceptionMessage"] ?: e.localizedDescription ?: NSNull.null] options:0 error:nil];
       isleSaid((char *)[[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding].UTF8String);
@@ -197,6 +238,7 @@ void isleRun(const char *page, int port, const char *drops, int w, int h, int te
     box.layer.masksToBounds = YES;
     panel.contentView = box;
     [box addSubview:web];
+    [web registerForDraggedTypes:[@[NSPasteboardTypeFileURL, NSPasteboardTypeURL, NSPasteboardTypeString] arrayByAddingObjectsFromArray:NSFilePromiseReceiver.readableDraggedTypes]];
     want = NSMakeRect(w / 2 - 60, 0, 120, 14);
     settle();
     [panel orderFrontRegardless];
@@ -205,7 +247,8 @@ void isleRun(const char *page, int port, const char *drops, int w, int h, int te
     [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown | NSEventMaskLeftMouseDragged handler:^NSEvent *(NSEvent *e) { if (e.window == panel) pressed = e; return e; }];
     [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidChangeScreenParametersNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) { settle(); }];      // 换了屏幕、分辨率
     for (NSNotificationName n in @[NSWorkspaceDidWakeNotification, NSWorkspaceActiveSpaceDidChangeNotification])      // 睡醒、换了桌面：菜单栏可能藏起来、放出来过
-      [NSWorkspace.sharedWorkspace.notificationCenter addObserverForName:n object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *x) { settle(); }];
+      [NSWorkspace.sharedWorkspace.notificationCenter addObserverForName:n object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *x) { settle(); look(); }];
+    [NSTimer scheduledTimerWithTimeInterval:1.5 repeats:YES block:^(NSTimer *t) { look(); }];
     [web loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:text(page)]]];
     [NSApp run];
   }
