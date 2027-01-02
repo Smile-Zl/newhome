@@ -1,0 +1,58 @@
+name: relay
+# 接力：电脑关了也能打包。推 relay 分支（tools/relay.sh 会推它），它在线上守着全套测试，过了就发起打包传 TestFlight；没过就停，什么都不打
+# 走到哪写在 relay-1 分支的 now.txt。一律不报失败（报了会给人发邮件）
+on: { push: { branches: [relay] } }
+concurrency: { group: relay, cancel-in-progress: true }
+permissions: { actions: write, contents: write }
+jobs:
+  relay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      MSG: ${{ github.event.head_commit.message }}
+    steps:
+      - run: |
+          set +e
+          mkdir s && cd s && git init -q -b relay-1
+          say() { echo "$(date -u +%H:%M:%S) $*" | tee -a now.txt; git add -A; git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "$WANT"; git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GH_REPO.git" relay-1; }
+          read -r word REQ WANT rest <<< "$MSG"
+          [[ "$word" = 接力 && "$REQ" =~ ^[0-9A-Za-z-]{6,30}$ && "$WANT" =~ ^[0-9a-f]{40}$ ]] || { echo 看不懂这次的说明; exit 0; }
+          say "守着 ${WANT:0:8} 的全套测试"
+          # 一步没跑、没分到机器的才算没排到
+          idle() { [ "$(gh api "repos/$GH_REPO/actions/runs/$1/jobs" --jq '[.jobs[] | select((.steps | length) > 0 or (.runner_name // "") != "")] | length')" = 0 ]; }
+          file() { gh api "repos/$GH_REPO/contents/$1?ref=ci" -H "Accept: application/vnd.github.raw+json"; }
+          again=0
+          while :; do
+            [ $SECONDS -lt 15600 ] || { say 等了四个多钟头测试还没完，没打; exit 0; }
+            if [ "$(gh api "repos/$GH_REPO/commits/ci" --jq .commit.message | head -1)" = "$WANT" ]; then
+              code=$(file code.txt | tr -d '[:space:]'); file log.txt > /tmp/log.txt; file gotest.txt > /tmp/go.txt
+              :      # 三样都要好：测试全过、没有闪退、电脑后台的测试也过
+              if [ "$code" = 0 ] && grep -aq "闪退报告 0 份" /tmp/log.txt && grep -aq "^ok" /tmp/go.txt && ! grep -aq FAIL /tmp/go.txt; then say 全套过了; break; fi
+              say "没过（code ${code:-读不到}），没打"; exit 0
+            fi
+            read -r id state <<< "$(gh api "repos/$GH_REPO/actions/workflows/check.yml/runs?head_sha=$WANT&per_page=1" --jq '.workflow_runs[0] | [.id, .status] | join(" ")')"
+            if [ "$state" = completed ]; then
+              sleep 60      # 结果可能刚推上去，再看一眼
+              if [ "$(gh api "repos/$GH_REPO/commits/ci" --jq .commit.message | head -1)" != "$WANT" ]; then
+                if idle "$id" && [ $again -lt 4 ]; then again=$((again + 1)); say "测试没排到机器，第 $again 回重排"; gh workflow run check.yml --ref main; sleep 60
+                else say "测试停了、没有结果，没打"; exit 0; fi
+              fi
+            fi
+            sleep 90
+          done
+          for n in 1 2 3 4 5 6; do
+            gh workflow run testflight.yml --ref main -f want="$WANT" -f req="$REQ-$n" || { say 打包没发起; exit 0; }
+            say "发起打包，第 $n 回"
+            id=; end=
+            while [ $SECONDS -lt 21000 ]; do
+              sleep 60
+              read -r id state end <<< "$(gh api "repos/$GH_REPO/actions/workflows/testflight.yml/runs?event=workflow_dispatch&per_page=10" --jq "[.workflow_runs[] | select(.display_title | endswith(\" $REQ-$n\"))][0] | [.id, .status, .conclusion // \"-\"] | join(\" \")")"
+              [ "$state" = completed ] && break
+            done
+            [ "$end" = success ] && { say 打好传上去了; exit 0; }
+            [ "$state" = completed ] && idle "$id" || { say "打包没成（$state $end）"; exit 0; }
+            say 打包没排到机器
+          done
+          exit 0
