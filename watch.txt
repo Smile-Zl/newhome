@@ -1,0 +1,167 @@
+Monitoring boot status for Apple Watch Series 11 (46mm) (B982F1AF-20A0-4635-A99D-684D00237B0F).
+[2027-01-02 01:12:02 +0000] Status=2, isTerminal=NO, Elapsed=00:27.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:21 seconds
+
+[2027-01-02 01:12:04 +0000] Status=2, isTerminal=NO, Elapsed=00:30.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.securityd.KeychainMigrator (KeychainMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:22 seconds
+
+[2027-01-02 01:12:05 +0000] Status=2, isTerminal=NO, Elapsed=00:30.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.managedconfiguration.migrator (MCProfile.migrator, user-agnostic)
+		Migration Elapsed:00:23 seconds
+
+[2027-01-02 01:12:05 +0000] Status=2, isTerminal=NO, Elapsed=00:30.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.managedconfiguration.migrator (MCProfile.migrator, user-agnostic)
+		Migration Elapsed:00:24 seconds
+
+[2027-01-02 01:12:06 +0000] Status=2, isTerminal=NO, Elapsed=00:31.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.managedconfiguration.migrator (MCProfile.migrator, user-agnostic)
+		Migration Elapsed:00:25 seconds
+
+[2027-01-02 01:12:07 +0000] Status=2, isTerminal=NO, Elapsed=00:32.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.managedconfiguration.migrator (MCProfile.migrator, user-agnostic)
+		Migration Elapsed:00:26 seconds
+
+[2027-01-02 01:12:08 +0000] Status=2, isTerminal=NO, Elapsed=00:34.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.managedconfiguration.migrator (MCProfile.migrator, user-agnostic)
+		Migration Elapsed:00:27 seconds
+
+[2027-01-02 01:12:09 +0000] Status=2, isTerminal=NO, Elapsed=00:34.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.managedconfiguration.migrator (MCProfile.migrator, user-agnostic)
+		Migration Elapsed:00:28 seconds
+
+[2027-01-02 01:12:10 +0000] Status=2, isTerminal=NO, Elapsed=00:35.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.managedconfiguration.migrator (MCProfile.migrator, user-agnostic)
+		Migration Elapsed:00:29 seconds
+
+[2027-01-02 01:12:11 +0000] Status=2, isTerminal=NO, Elapsed=00:36.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.managedconfiguration.migrator (MCProfile.migrator, user-agnostic)
+		Migration Elapsed:00:30 seconds
+
+[2027-01-02 01:12:12 +0000] Status=2, isTerminal=NO, Elapsed=00:37.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.managedconfiguration.migrator (MCProfile.migrator, user-agnostic)
+		Migration Elapsed:00:31 seconds
+
+[2027-01-02 01:12:13 +0000] Status=2, isTerminal=NO, Elapsed=00:38.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.managedconfiguration.migrator (MCProfile.migrator, user-agnostic)
+		Migration Elapsed:00:32 seconds
+
+[2027-01-02 01:12:14 +0000] Status=2, isTerminal=NO, Elapsed=00:39.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.addressbook.migrator (AddressBookLegacy.migrator)
+		Migration Elapsed:00:33 seconds
+
+[2027-01-02 01:12:15 +0000] Status=4, isTerminal=NO, Elapsed=00:41.
+	Waiting on System App
+
+[2027-01-02 01:12:16 +0000] Status=4, isTerminal=NO, Elapsed=00:41.
+	Waiting on System App
+
+[2027-01-02 01:12:17 +0000] Status=4, isTerminal=NO, Elapsed=00:42.
+	Waiting on System App
+
+[2027-01-02 01:12:19 +0000] Status=4, isTerminal=NO, Elapsed=00:45.
+	Waiting on System App
+
+[2027-01-02 01:12:21 +0000] Status=4, isTerminal=NO, Elapsed=00:46.
+	Waiting on System App
+
+[2027-01-02 01:12:22 +0000] Status=4, isTerminal=NO, Elapsed=00:47.
+	Waiting on System App
+
+[2027-01-02 01:12:22 +0000] Status=4, isTerminal=NO, Elapsed=00:48.
+	Waiting on System App
+
+[2027-01-02 01:12:23 +0000] Status=4, isTerminal=NO, Elapsed=00:48.
+	Waiting on System App
+
+[2027-01-02 01:12:24 +0000] Status=4, isTerminal=NO, Elapsed=00:49.
+	Waiting on System App
+
+[2027-01-02 01:12:25 +0000] Status=4, isTerminal=NO, Elapsed=00:51.
+	Waiting on System App
+
+[2027-01-02 01:12:26 +0000] Status=4, isTerminal=NO, Elapsed=00:51.
+	Waiting on System App
+
+[2027-01-02 01:12:27 +0000] Status=4, isTerminal=NO, Elapsed=00:52.
+	Waiting on System App
+
+[2027-01-02 01:12:28 +0000] Status=4, isTerminal=NO, Elapsed=00:54.
+	Waiting on System App
+
+[2027-01-02 01:12:29 +0000] Status=4, isTerminal=NO, Elapsed=00:54.
+	Waiting on System App
+
+[2027-01-02 01:12:31 +0000] Status=4, isTerminal=NO, Elapsed=00:56.
+	Waiting on System App
+
+[2027-01-02 01:12:33 +0000] Status=4, isTerminal=NO, Elapsed=00:58.
+	Waiting on System App
+
+[2027-01-02 01:12:34 +0000] Status=4, isTerminal=NO, Elapsed=00:59.
+	Waiting on System App
+
+[2027-01-02 01:12:34 +0000] Status=4, isTerminal=NO, Elapsed=01:00.
+	Waiting on System App
+
+[2027-01-02 01:12:35 +0000] Status=4, isTerminal=NO, Elapsed=01:00.
+	Waiting on System App
+
+[2027-01-02 01:12:36 +0000] Status=4, isTerminal=NO, Elapsed=01:01.
+	Waiting on System App
+
+[2027-01-02 01:12:38 +0000] Status=4294967295, isTerminal=YES, Elapsed=01:03.
+	Finished
+
+An error was encountered processing the command (domain=NSPOSIXErrorDomain, code=45):
+Simulator device failed to complete the requested operation.
+Operation not supported
+Underlying error (domain=NSPOSIXErrorDomain, code=45):
+	Status bar overrides not supported on this platform.
+	Operation not supported
+æ‰‹è¡¨ zh-Hans ¼šå¥½
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: C6DF8FF7-FD28-44AB-BADC-452E393A3E3E (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/newhome/newhome/app/../out/watch-zh-Hans-ask.png
+æ‰‹è¡¨ zh-Hans ¼šå¥½
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: C6DF8FF7-FD28-44AB-BADC-452E393A3E3E (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/newhome/newhome/app/../out/watch-zh-Hans-today.png
+æ‰‹è¡¨ zh-Hans ¼šå¥½
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: C6DF8FF7-FD28-44AB-BADC-452E393A3E3E (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/newhome/newhome/app/../out/watch-zh-Hans-heart.png
+æ‰‹è¡¨ zh-Hans ¼šå¥½
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: C6DF8FF7-FD28-44AB-BADC-452E393A3E3E (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/newhome/newhome/app/../out/watch-zh-Hans-flip.png
+æ‰‹è¡¨ en ¼šå¥½
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: C6DF8FF7-FD28-44AB-BADC-452E393A3E3E (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/newhome/newhome/app/../out/watch-en-ask.png
+æ‰‹è¡¨ en ¼šå¥½
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: C6DF8FF7-FD28-44AB-BADC-452E393A3E3E (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/newhome/newhome/app/../out/watch-en-today.png
+æ‰‹è¡¨ en ¼šå¥½
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: C6DF8FF7-FD28-44AB-BADC-452E393A3E3E (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/newhome/newhome/app/../out/watch-en-heart.png
+æ‰‹è¡¨ en ¼šå¥½
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: C6DF8FF7-FD28-44AB-BADC-452E393A3E3E (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/newhome/newhome/app/../out/watch-en-flip.png

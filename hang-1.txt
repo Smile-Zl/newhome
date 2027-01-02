@@ -1,0 +1,67 @@
+Fri Jan  1 23:43:31 UTC 2027
+CPU 0，记录静了 49 秒
+    /usr/bin/codesign --force --sign - --timestamp\=none --generate-entitlement-der /Users/runner/work/newhome/newhome/app/build/Build/Products/Debug-iphonesimulator/NewhomeUITests-Runner.app
+/Users/runner/work/newhome/newhome/app/build/Build/Products/Debug-iphonesimulator/NewhomeUITests-Runner.app: replacing existing signature
+
+Sampling process 23164 for 2 seconds with 1 millisecond of run time between samples
+Couldn't find _sigtramp symbol in expected dylibs
+Sampling completed, processing symbols...
+Sample analysis of process 23164 written to file /tmp/Newhome_2027-01-01_234332_4XHg.sample.txt
+
+Analysis of sampling Newhome (pid 23164) every 1 millisecond
+Process:         Newhome [23164]
+Path:            /Users/USER/Library/Developer/CoreSimulator/Devices/8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F/data/Containers/Bundle/Application/5F0B7F5C-8588-4772-8A2A-D71874B335E7/Newhome.app/Newhome
+Load Address:    0x104c24000
+Identifier:      Newhome
+Version:         ???
+Code Type:       ARM64
+Parent Process:  launchd_sim [2195]
+Target Type:     live task
+
+Date/Time:       2027-01-01 23:43:32.188 +0000
+Launch Time:     2027-01-01 23:43:22.236 +0000
+OS Version:      macOS 26.7.3 (25G342)
+Report Version:  7
+Analysis Tool:   /usr/bin/sample
+
+Physical footprint:         192K
+Physical footprint (peak):  288K
+Idle exit:                  untracked
+----
+
+Call graph:
+    1169 Thread_66661: Main Thread   DispatchQueue_<multiple>
+      600 start  (in dyld) + 6904  [0x10504448c]
+      + 600 dyld4::start(dyld4::KernelArgs*, void*, void*, unsigned long long)::$_1::operator()() const  (in dyld) + 320  [0x105044b30]
+      +   600 dyld4::prepare(dyld4::APIs&, mach_o::UnsafeHeader const*)  (in dyld) + 340  [0x105044ca0]
+      +     599 dyld4::prepareSim(dyld4::RuntimeState&, char const*)  (in dyld) + 1300  [0x105046840]
+      +     ! 599 ???  (in <unknown binary>)  [0x104d86d34]
+      +     1 dyld4::prepareSim(dyld4::RuntimeState&, char const*)  (in dyld) + 820  [0x105046660]
+      +       1 dyld4::ExternallyViewableState::addDyldSimInfo(char const*, unsigned long long)  (in dyld) + 72  [0x10505e02c]
+      +         1 dyld4::ExternallyViewableState::notifyMonitorOfImageListChangesSim(bool, unsigned int, mach_header const**, char const**)  (in dyld) + 792  [0x10505e36c]
+      +           1 invocation function for block in dyld4::ExternallyViewableState::notifyMonitorOfImageListChangesSim(bool, unsigned int, mach_header const**, char const**)  (in dyld) + 2852  [0x105061ef0]
+      +             1 dyld4::ExternallyViewableState::triggerNotifications(dyld_image_mode, unsigned int, dyld_image_info const*)  (in dyld) + 296  [0x10505f524]
+      +               1 dyld4::RemoteNotificationResponder::blockOnSynchronousEvent(unsigned int)  (in dyld) + 48  [0x1050a5c90]
+      +                 1 dyld4::RemoteNotificationResponder::sendMessage(int, unsigned int, mach_msg_header_t*)  (in dyld) + 244  [0x1050a5904]
+      +                   1 mach_msg_overwrite  (in dyld) + 244  [0x1050bf18c]
+      +                     1 mach_msg2_internal  (in dyld) + 76  [0x1050befe4]
+      +                       1 mach_msg2_trap  (in dyld) + 8  [0x10502572c]
+      568 _dyld_start  (in dyld) + 0  [0x1050289c0]
+      1 start  (in dyld) + 4700  [0x105043bf0]
+        1 dyld4::ExternallyViewableState::createMinimalInfo(lsl::Allocator&, unsigned long long, char const*, unsigned long long, char const*, DyldSharedCache const*)  (in dyld) + 2116  [0x10505ec54]
+          1 dyld4::ExternallyViewableState::triggerNotifications(dyld_image_mode, unsigned int, dyld_image_info const*)  (in dyld) + 296  [0x10505f524]
+            1 dyld4::RemoteNotificationResponder::blockOnSynchronousEvent(unsigned int)  (in dyld) + 48  [0x1050a5c90]
+              1 dyld4::RemoteNotificationResponder::sendMessage(int, unsigned int, mach_msg_header_t*)  (in dyld) + 244  [0x1050a5904]
+                1 mach_msg_overwrite  (in dyld) + 244  [0x1050bf18c]
+                  1 mach_msg2_internal  (in dyld) + 76  [0x1050befe4]
+                    1 mach_msg2_trap  (in dyld) + 8  [0x10502572c]
+
+Total number in stack (recursive counted multiple, when >=5):
+
+Sort by top of stack, same collapsed (when >= 5):
+        ???  (in <unknown binary>)  [0x104d86d34]        599
+        _dyld_start  (in dyld)        568
+
+Binary images description not available
+
+

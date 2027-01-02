@@ -1,0 +1,33 @@
+app.newhome: 4262
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 7C6E51BE-A103-4E13-9BCF-CF0408EA5410 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/newhome/newhome/app/../out/ipad-warm.png
+app.newhome: 5736
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 7C6E51BE-A103-4E13-9BCF-CF0408EA5410 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/newhome/newhome/app/../out/ipad-home.png
+app.newhome: 6445
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 7C6E51BE-A103-4E13-9BCF-CF0408EA5410 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/newhome/newhome/app/../out/ipad-list.png
+app.newhome: 7140
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 7C6E51BE-A103-4E13-9BCF-CF0408EA5410 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/newhome/newhome/app/../out/ipad-works.png
+app.newhome: 8103
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 7C6E51BE-A103-4E13-9BCF-CF0408EA5410 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/newhome/newhome/app/../out/ipad-works-neon.png
+app.newhome: 8884
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 7C6E51BE-A103-4E13-9BCF-CF0408EA5410 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/newhome/newhome/app/../out/ipad-split.png
+app.newhome: 9524
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 7C6E51BE-A103-4E13-9BCF-CF0408EA5410 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/newhome/newhome/app/../out/ipad-settings.png
+app.newhome: 10275
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 7C6E51BE-A103-4E13-9BCF-CF0408EA5410 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/newhome/newhome/app/../out/ipad-chat.png
+截好了
